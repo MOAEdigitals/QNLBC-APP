@@ -3,65 +3,55 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { formatAccountCredentials } from '../src/utils/accountCredentials.ts';
 
-const source = readFileSync('src/components/SettingsTab.tsx', 'utf8');
-const handler = (name: string, next: string) => source.slice(source.indexOf(`  const ${name} =`), source.indexOf(`  const ${next} =`));
+const source = readFileSync('src/services/accountAccess.ts', 'utf8');
 
-test('only confirmed password updates are exposed for account handoff', async () => {
-  for (const fail of [false, true]) {
-    let credentials: any = {};
-    let notice: any = null;
-    let error = '';
-    let draft: any;
-    const user = { id: 'member', username: 'oldname' };
-    const code = handler('handleUpdateMember', 'handleCopyMemberCredentials');
-    const save = runInNewContext(ts.transpileModule(`${code}\nhandleUpdateMember;`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, {
-      memberSaveLock: { current: false }, memberEdit: { displayName: 'Name', directoryMemberId: 'directory-person-id', username: ' NewName ', password: 'new-password' }, users: [user],
-      copyAfterSaveId: null,
-      updateManagedUser: async () => { if (fail) throw new Error('Save failed'); },
-      refreshDirectory: async () => {},
-      fetchAllProfiles: async () => [], onUpdateUsers() {}, setMemberNotice() {}, setManagingUserId() {}, setEditingMemberId() {},
-      setMemberEdit: (value: any) => { draft = value; },
-      setMemberEditError: (value: string) => { error = value; },
-      setMemberCredentials: (update: any) => { credentials = update(credentials); },
-      setCredentialNotice: (value: any) => { notice = typeof value === 'function' ? value(notice) : value; },
-    });
-    await save({ preventDefault() {} }, user);
-    if (fail) {
-      assert.equal(notice, null);
-      assert.deepEqual(credentials, {});
-      assert.equal(error, 'Save failed');
-    } else {
-      assert.equal(credentials.member.username, 'newname');
-      assert.equal(credentials.member.password, 'new-password');
-      assert.equal(notice.password, 'new-password');
-      assert.equal(draft.password, '', 'clear the edit draft after saving');
-    }
+function harness(status: number, profile: () => Promise<unknown> = async () => ({ id: 'member', active: true })) {
+  const calls: { name: string; body?: any }[] = [];
+  const exports: Record<string, any> = {};
+  const supabase = {
+    functions: { invoke: async (name: string, options: any) => {
+      calls.push({ name, body: options.body });
+      assert.equal(options.timeout, 20_000);
+      return status === 200
+        ? { data: { access_token: 'access', refresh_token: 'refresh' } }
+        : { error: { context: Response.json({ error: 'The setup or reset code is invalid or expired.' }, { status }) } };
+    } },
+    auth: { setSession: async () => {
+      calls.push({ name: 'setSession' });
+      return { data: { user: { id: 'member' } } };
+    } },
+  };
+  runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
+    exports, Error,
+    require: (name: string) => name === './supabaseData' ? { fetchCurrentUserProfile: profile } : {
+      supabase,
+      allowDeviceAuthSession: () => calls.push({ name: 'allow' }),
+      clearDeviceAuthSession: () => calls.push({ name: 'clear' }),
+      revokeDeviceAuthSession: async () => { calls.push({ name: 'revoke' }); },
+    },
+  });
+  return { signIn: exports.signInWithUsername, calls };
+}
+
+test('a setup code uses the same endpoint and enables only a verified session', async () => {
+  const h = harness(200);
+  const code = 'a'.repeat(48);
+  assert.equal((await h.signIn('member', 'new-password', code)).id, 'member');
+  assert.equal(h.calls[0].body.accessCode, code);
+  assert.deepEqual(h.calls.map(call => call.name), ['username-auth', 'allow', 'setSession']);
+});
+
+test('throttling and service outages never fall back to direct password sign-in', async () => {
+  for (const status of [429, 503]) {
+    const h = harness(status);
+    await assert.rejects(h.signIn('member', 'existing-password'), status === 429 ? /Too many/ : /temporarily unavailable/);
+    assert.deepEqual(h.calls.map(call => call.name), ['username-auth']);
   }
 });
 
-test('copy credentials uses exact username and password without sending a message', async () => {
-  let copied = '';
-  const code = handler('handleCopyMemberCredentials', 'handleCopyAccountDetails');
-  const copy = runInNewContext(ts.transpileModule(`${code}\nhandleCopyMemberCredentials;`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, {
-    copyWithFeedback: async (text: string) => { copied = text; return true; }, credentialCopyRequest:{current:0}, credentialCopyTimer:{current:null}, clearTimeout() {},
-    users: [{ id: 'member', displayName: 'Sample Member' }], formatAccountCredentials,
-    setCopiedCredentialId() {}, setTimeout() {}, setMemberNotice() {},
-  });
-  await copy('member', 'sample_user', 'new-password');
-  assert.equal(copied, 'Webapp: https://moaedigitals.github.io/QNLBC-APP/\nName: Sample Member\nUsername: sample_user\nPassword: new-password');
+test('an inactive or unverifiable profile clears the newly opened device session', async () => {
+  const h = harness(200, async () => ({ id: 'member', active: false }));
+  await assert.rejects(h.signIn('member', 'old-password'), /account is unavailable/);
+  assert.deepEqual(h.calls.map(call => call.name), ['username-auth', 'allow', 'setSession', 'clear', 'revoke']);
 });
-
-test('missing session password opens an explicit reset form without copying partial credentials', async () => {
-  let editing = ''; let pending = ''; let copied = false;
-  const code = handler('handleCopyAccountDetails', 'handleDeleteMember');
-  const copy = runInNewContext(ts.transpileModule(`${code}\nhandleCopyAccountDetails;`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, {
-    memberCredentials: {}, startEditingMember: (user: any) => { editing = user.id; },
-    setCopyAfterSaveId: (id: string) => { pending = id; }, setMemberNotice() {},
-    handleCopyMemberCredentials: async () => { copied = true; },
-  });
-  await copy({ id: 'member', username: 'sample_user' });
-  assert.equal(editing, 'member'); assert.equal(pending, 'member'); assert.equal(copied, false);
-});
-

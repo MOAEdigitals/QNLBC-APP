@@ -1,160 +1,311 @@
-// R2 binding: AUDIO_BUCKET -> worship-audio. No storage credentials in the app.
-const ORIGINS = new Set(['https://moaedigitals.github.io', 'http://localhost:5173',
-  'http://127.0.0.1:5173', 'https://localhost', 'http://localhost', 'capacitor://localhost']);
+const ORIGINS = new Set(['http://localhost:3000', 'http://127.0.0.1:3000',
+  'http://localhost:5173', 'http://127.0.0.1:5173', 'https://localhost', 'http://localhost', 'capacitor://localhost']);
 const MAX_BYTES = 50 * 1024 * 1024;
+const PREVIEW_LIMIT = 3 * 1024 * 1024;
+const PLAYBACK_SECONDS = 10 * 60;
+const PREVIEW_MS = 7 * 86400 * 1000;
 const SUPABASE_URL = 'https://gprarwhcvqxjguswmkbe.supabase.co';
-const PUBLIC_URL = 'https://pub-aaa45e93104541548f563b3496acae00.r2.dev';
+const APP_URL = 'https://moaedigitals.github.io/QNLBC-APP/';
+const WORKER_ORIGIN = 'https://qnlbc-media.aigems2026.workers.dev';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MEDIA_KEY = /^worship_media\/(?:verified\/[a-f0-9]{64}|[^/\\\u0000-\u001f\u007f]{1,255})$/u;
+const SHARE_PATH = /^\/share\/v3\/([a-f0-9]{64})\/([a-f0-9]{32})(\/image\.png)?$/;
+const PNG_HEADER = [137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82];
+const encoder = new TextEncoder();
+const toHex = buffer => Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join('');
+const digest = async data => toHex(await crypto.subtle.digest('SHA-256', data));
+
+function allowedOrigin(origin, env) {
+  if (ORIGINS.has(origin)) return true;
+  try { return origin === new URL(env.APP_URL || APP_URL).origin; }
+  catch { return false; }
+}
+
+function responseHeaders(request, env) {
+  const headers = new Headers({
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    Vary: 'Origin',
+  });
+  const origin = request.headers.get('Origin');
+  if (origin && allowedOrigin(origin, env)) headers.set('Access-Control-Allow-Origin', origin);
+  return headers;
+}
+
+class RequestError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+async function requireMember(request, env) {
+  const authorization = request.headers.get('Authorization') || '';
+  if (!authorization.startsWith('Bearer ')) throw new RequestError(401, 'Please sign in.');
+  if (!env.SUPABASE_PUBLISHABLE_KEY) throw new RequestError(503, 'Authentication is unavailable.');
+  const headers = { apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: authorization };
+  const supabase = new URL(env.SUPABASE_URL || SUPABASE_URL).origin;
+  const auth = await fetch(supabase + '/auth/v1/user', { headers, signal: AbortSignal.timeout(15000) });
+  if (auth.status === 401 || auth.status === 403) throw new RequestError(401, 'Please sign in again.');
+  if (!auth.ok) throw new RequestError(503, 'Could not verify the account.');
+  const user = await auth.json();
+  if (!UUID.test(user.id)) throw new RequestError(401, 'Please sign in again.');
+  const result = await fetch(supabase + '/rest/v1/profiles?id=eq.' + user.id + '&select=active,role,can_upload',
+    { headers, signal: AbortSignal.timeout(15000) });
+  if (!result.ok) throw new RequestError(503, 'Could not verify the account.');
+  const [profile] = await result.json();
+  if (!profile?.active) throw new RequestError(403, 'An active account is required.');
+  return { user, profile, headers, supabase };
+}
+
+async function readBytes(request, max, label) {
+  if (Number(request.headers.get('Content-Length')) > max) throw new RequestError(413, label + ' is too large.');
+  if (!request.body) throw new RequestError(400, label + ' is empty.');
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      throw new RequestError(413, label + ' is too large.');
+    }
+    chunks.push(value);
+  }
+  if (!size) throw new RequestError(400, label + ' is empty.');
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return bytes;
+}
+
+function mediaPath(key) {
+  return '/media/' + key.split('/').map(encodeURIComponent).join('/');
+}
+
+function mediaKey(path) {
+  try {
+    const key = path.slice('/media/'.length).split('/').map(decodeURIComponent).join('/');
+    return MEDIA_KEY.test(key) && key !== 'worship_media/.' && key !== 'worship_media/..' ? key : null;
+  } catch { return null; }
+}
+
+async function signingKey(env) {
+  if (!env.PRIVATE_MEDIA_BUCKET || typeof env.MEDIA_SIGNING_SECRET !== 'string' || env.MEDIA_SIGNING_SECRET.length < 32) {
+    throw new RequestError(503, 'Private media storage is not configured.');
+  }
+  return crypto.subtle.importKey('raw', encoder.encode(env.MEDIA_SIGNING_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+
+function signaturePayload(key, expiry) {
+  return encoder.encode(JSON.stringify(['qnlbc-media-v1', key, expiry]));
+}
+
+async function uploadMedia(request, env, member, workerOrigin) {
+  if (member.profile.role !== 'admin' && member.profile.can_upload !== true) {
+    throw new RequestError(403, 'Upload permission is required.');
+  }
+  await signingKey(env);
+  const type = (request.headers.get('Content-Type') || '').split(';')[0].toLowerCase();
+  if (!/^(audio|video)\/[a-z0-9.+-]+$/.test(type) && type !== 'application/octet-stream') {
+    throw new RequestError(415, 'Choose an audio or video file.');
+  }
+  const bytes = await readBytes(request, MAX_BYTES, 'Recording');
+  const sha256 = await digest(bytes);
+  const key = 'worship_media/verified/' + sha256;
+  let fileName;
+  try { fileName = decodeURIComponent(request.headers.get('X-File-Name') || 'recording').slice(0, 255); }
+  catch { throw new RequestError(400, 'The file name is invalid.'); }
+  await env.PRIVATE_MEDIA_BUCKET.put(key, bytes, {
+    onlyIf: { etagDoesNotMatch: '*' },
+    sha256,
+    httpMetadata: { contentType: type },
+    customMetadata: { sha256, uploadedBy: member.user.id, fileName },
+  });
+  const saved = await env.PRIVATE_MEDIA_BUCKET.head(key);
+  if (!saved || saved.size !== bytes.byteLength || saved.customMetadata?.sha256 !== sha256) {
+    throw new RequestError(502, 'Recording verification failed. Please retry.');
+  }
+  return { success: true, url: workerOrigin + mediaPath(key), fileName, size: bytes.byteLength,
+    sha256, isCloudUrl: true, provider: 'cloudflare-r2' };
+}
+
+function byteRange(header, size) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header);
+  if (!match || (!match[1] && !match[2]) || !size) return null;
+  const offset = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(size - 1, Number(match[2])) : size - 1;
+  if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(end) || offset >= size || end < offset) return null;
+  return { offset, length: end - offset + 1 };
+}
+
+async function readMedia(request, env, url, headers) {
+  if (!['GET', 'HEAD'].includes(request.method)) throw new RequestError(405, 'Method not allowed.');
+  const key = mediaKey(url.pathname);
+  const expires = Number(url.searchParams.get('expires'));
+  const signature = url.searchParams.get('sig') || '';
+  const now = Math.floor(Date.now() / 1000);
+  if (!key || !/^[a-f0-9]{64}$/.test(signature) || !Number.isSafeInteger(expires) || expires <= now || expires > now + PLAYBACK_SECONDS) {
+    throw new RequestError(403, 'A valid playback link is required.');
+  }
+  const valid = await crypto.subtle.verify('HMAC', await signingKey(env),
+    Uint8Array.from(signature.match(/../g), hex => parseInt(hex, 16)), signaturePayload(key, expires));
+  if (!valid) throw new RequestError(403, 'A valid playback link is required.');
+
+  let bucket = env.PRIVATE_MEDIA_BUCKET;
+  let metadata = await bucket.head(key);
+  if (!metadata && env.AUDIO_BUCKET) {
+    bucket = env.AUDIO_BUCKET;
+    metadata = await bucket.head(key);
+  }
+  if (!metadata) throw new RequestError(404, 'Recording unavailable.');
+  const requestedRange = request.headers.get('Range');
+  const range = requestedRange ? byteRange(requestedRange, metadata.size) : undefined;
+  headers.set('Accept-Ranges', 'bytes');
+  headers.set('Access-Control-Expose-Headers', 'Accept-Ranges, Content-Length, Content-Range');
+  headers.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  if (requestedRange && !range) {
+    headers.set('Content-Range', 'bytes */' + metadata.size);
+    return new Response(null, { status: 416, headers });
+  }
+  const type = metadata.httpMetadata?.contentType || '';
+  headers.set('Content-Type', /^(audio|video)\/[a-z0-9.+-]+$/i.test(type) ? type : 'application/octet-stream');
+  headers.set('Content-Length', String(range ? range.length : metadata.size));
+  if (range) headers.set('Content-Range', 'bytes ' + range.offset + '-' + (range.offset + range.length - 1) + '/' + metadata.size);
+  if (request.method === 'HEAD') return new Response(null, { status: range ? 206 : 200, headers });
+  const object = await bucket.get(key, range ? { range } : undefined);
+  if (!object) throw new RequestError(404, 'Recording unavailable.');
+  return new Response(object.body, { status: range ? 206 : 200, headers });
+}
+
+const sharePrefix = async id => 'setlist_previews_v3/' + await digest(encoder.encode(id)) + '/';
+const shareUrl = (key, workerOrigin) => workerOrigin + '/share/v3/' + key.slice('setlist_previews_v3/'.length);
+const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+
+async function readPublicPreview(request, env, url, headers, workerOrigin) {
+  if (!['GET', 'HEAD'].includes(request.method)) throw new RequestError(405, 'Method not allowed.');
+  const match = SHARE_PATH.exec(url.pathname);
+  if (!match) throw new RequestError(404, 'Preview not found.');
+  if (!env.PRIVATE_MEDIA_BUCKET) throw new RequestError(503, 'Preview storage is unavailable.');
+  const key = 'setlist_previews_v3/' + match[1] + '/' + match[2];
+  const object = match[3] && request.method === 'GET' ? await env.PRIVATE_MEDIA_BUCKET.get(key) : await env.PRIVATE_MEDIA_BUCKET.head(key);
+  const meta = object?.customMetadata;
+  if (!meta || !UUID.test(meta.setlistId) || !Number.isFinite(Number(meta.expiresAt)) || Number(meta.expiresAt) <= Date.now()) {
+    throw new RequestError(404, 'Preview not found.');
+  }
+  headers.set('X-Robots-Tag', 'noindex, nofollow');
+  if (match[3]) {
+    headers.set('Content-Type', 'image/png');
+    return new Response(request.method === 'HEAD' ? null : object.body, { headers });
+  }
+  const preview = shareUrl(key, workerOrigin), image = preview + '/image.png';
+  const appUrl = new URL(env.APP_URL || APP_URL);
+  appUrl.search = ''; appUrl.hash = 'home'; appUrl.searchParams.set('setlist', meta.setlistId);
+  const app = appUrl.href;
+  const title = escapeHtml(meta.title);
+  const description = 'QNLBC service preview. Sign in to view the setlist.';
+  const nonce = crypto.randomUUID().replaceAll('-', '');
+  headers.set('Content-Type', 'text/html; charset=utf-8');
+  headers.set('Content-Security-Policy', "default-src 'none'; img-src 'self'; script-src 'nonce-" + nonce + "'; base-uri 'none'; frame-ancestors 'none'");
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · QNLBC</title>
+<meta property="og:type" content="website"><meta property="og:site_name" content="QNLBC"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${preview}"><meta property="og:image" content="${image}"><meta property="og:image:type" content="image/png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${image}"></head>
+<body><h1>${title}</h1><p><a href="${app}">Open setlist in QNLBC</a></p><img src="${image}" alt="${title}" width="390"><script nonce="${nonce}">location.replace(${JSON.stringify(app)})</script></body></html>`;
+  return new Response(request.method === 'HEAD' ? null : html, { headers });
+}
+
+async function managePreview(request, env, url, member, workerOrigin) {
+  if (!env.PRIVATE_MEDIA_BUCKET) throw new RequestError(503, 'Preview storage is unavailable.');
+  const id = url.searchParams.get('setlist');
+  if (!id || !UUID.test(id)) throw new RequestError(400, 'Save this setlist before sharing it.');
+  const prefix = await sharePrefix(id);
+  const bucket = env.PRIVATE_MEDIA_BUCKET;
+  const mayManage = meta => meta && meta.setlistId === id &&
+    (meta.creatorId === member.user.id || member.profile.role === 'admin');
+  if (request.method === 'DELETE') {
+    const token = url.searchParams.get('preview') || '';
+    if (!/^[a-f0-9]{32}$/.test(token)) throw new RequestError(400, 'Invalid preview link.');
+    const key = prefix + token;
+    const object = await bucket.head(key);
+    if (!mayManage(object?.customMetadata)) throw new RequestError(404, 'Preview not found.');
+    await bucket.delete(key);
+    return { revoked: true };
+  }
+  if (request.method === 'GET') {
+    const previews = [];
+    let cursor;
+    do {
+      const page = await bucket.list({ prefix, cursor, include: ['customMetadata'] });
+      for (const object of page.objects) {
+        const meta = object.customMetadata;
+        if (mayManage(meta) && Number(meta.expiresAt) > Date.now()) previews.push({ url: shareUrl(object.key, workerOrigin), expiresAt: Number(meta.expiresAt) });
+      }
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+    return { previews: previews.sort((a, b) => b.expiresAt - a.expiresAt) };
+  }
+  // Publish only when the caller can read the saved setlist under its RLS.
+  const result = await fetch(member.supabase + '/rest/v1/setlists?id=eq.' + id + '&deleted_at=is.null&select=id,type,service_date',
+    { headers: member.headers, signal: AbortSignal.timeout(15000) });
+  if (!result.ok) throw new RequestError(403, 'This setlist is unavailable.');
+  const [setlist] = await result.json();
+  if (setlist?.id !== id) throw new RequestError(404, 'This setlist is unavailable.');
+  if (request.headers.get('Content-Type')?.split(';')[0] !== 'image/png') throw new RequestError(415, 'A PNG setlist card is required.');
+  const bytes = await readBytes(request, PREVIEW_LIMIT, 'Preview image');
+  if (bytes.byteLength < 24 || !PNG_HEADER.every((byte, index) => bytes[index] === byte)) throw new RequestError(415, 'Invalid PNG image.');
+  const view = new DataView(bytes.buffer), width = view.getUint32(16), height = view.getUint32(20);
+  if (!width || !height || width > 4096 || height > 8192) throw new RequestError(400, 'Invalid preview dimensions.');
+  const expiresAt = Date.now() + PREVIEW_MS;
+  const key = prefix + crypto.randomUUID().replaceAll('-', '');
+  const label = { sunday: 'Sunday Service', prayer_meeting: 'Midweek Prayer Meeting', fellowship: 'Fellowship', event: 'Special Event' }[setlist.type] || 'Church Service';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(setlist.service_date) ? ' · ' + setlist.service_date : '';
+  const object = await bucket.put(key, bytes, {
+    onlyIf: { etagDoesNotMatch: '*' },
+    httpMetadata: { contentType: 'image/png' },
+    customMetadata: { creatorId: member.user.id, setlistId: id, title: label + date, expiresAt: String(expiresAt) },
+  });
+  if (!object || object.size !== bytes.byteLength) throw new RequestError(502, 'Preview could not be verified.');
+  return { url: shareUrl(key, workerOrigin), expiresAt };
+}
 
 export default {
   async fetch(request, env) {
-    const path = new URL(request.url).pathname;
-    if (path.startsWith('/share/') || path === '/api/share-setlist') return handleSetlistPreview(request, env);
+    const url = new URL(request.url), { pathname } = url;
+    const headers = responseHeaders(request, env);
     const origin = request.headers.get('Origin');
-    const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin' };
-    if (origin && ORIGINS.has(origin)) headers['Access-Control-Allow-Origin'] = origin;
-    const reply = (status, body) => new Response(JSON.stringify(body), { status, headers });
-    if (origin && !ORIGINS.has(origin)) return reply(403, { error: 'Origin not allowed.' });
-    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: {
-      ...headers, 'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-File-Name',
-      'Access-Control-Max-Age': '600',
-    } });
-    if (new URL(request.url).pathname !== '/api/upload-media' || request.method !== 'POST') {
-      return reply(404, { error: 'Not found.' });
-    }
-    const authorization = request.headers.get('Authorization') || '';
-    if (!authorization.startsWith('Bearer ')) return reply(401, { error: 'Please sign in.' });
-    if (!env.SUPABASE_PUBLISHABLE_KEY || !env.AUDIO_BUCKET) return reply(503, { error: 'Media storage is not configured.' });
     try {
-      const authHeaders = { apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: authorization };
-      const userResponse = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: authHeaders });
-      if (!userResponse.ok) return reply(401, { error: 'Please sign in again.' });
-      const user = await userResponse.json();
-      if (!user.id) return reply(401, { error: 'Please sign in again.' });
-      const profileResponse = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=active,role,can_upload`, { headers: authHeaders });
-      if (!profileResponse.ok) return reply(503, { error: 'Could not verify upload permission.' });
-      const profiles = await profileResponse.json();
-      const profile = profiles[0];
-      if (!profile?.active || !(profile.role === 'admin' || profile.can_upload === true)) {
-        return reply(403, { error: 'You do not have upload permission.' });
+      const workerOrigin = new URL(env.MEDIA_WORKER_ORIGIN || WORKER_ORIGIN).origin;
+      if (workerOrigin !== WORKER_ORIGIN && (!env.SUPABASE_URL || !env.APP_URL)) {
+        throw new RequestError(503, 'Media service environment is incomplete.');
       }
-      const type = (request.headers.get('Content-Type') || '').split(';')[0].toLowerCase();
-      if (!/^(audio|video)\/[a-z0-9.+-]+$/.test(type) && type !== 'application/octet-stream') {
-        return reply(415, { error: 'Choose an audio or video file.' });
+      // Social crawlers can request public cards independently of app CORS.
+      if (pathname.startsWith('/share/')) return await readPublicPreview(request, env, url, headers, workerOrigin);
+      if (origin && !allowedOrigin(origin, env)) throw new RequestError(403, 'Origin not allowed.');
+      if (request.method === 'OPTIONS') {
+        headers.set('Access-Control-Allow-Methods', 'GET, HEAD, POST, DELETE, OPTIONS');
+        headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, Range, X-File-Name');
+        headers.set('Access-Control-Max-Age', '600');
+        return new Response(null, { status: 204, headers });
       }
-      if (Number(request.headers.get('Content-Length')) > MAX_BYTES) return reply(413, { error: 'Maximum file size is 50 MB.' });
-      if (!request.body) return reply(400, { error: 'The file is empty.' });
-      const reader = request.body.getReader();
-      const chunks = [];
-      let size = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > MAX_BYTES) { await reader.cancel(); return reply(413, { error: 'Maximum file size is 50 MB.' }); }
-        chunks.push(value);
-      }
-      if (!size) return reply(400, { error: 'The file is empty.' });
-      const bytes = new Uint8Array(size);
-      let offset = 0;
-      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-      const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
-        .map(byte => byte.toString(16).padStart(2, '0')).join('');
-      // Immutable content keys make retries safe and never overwrite another recording.
-      const key = `worship_media/verified/${sha256}`;
-      const fileName = decodeURIComponent(request.headers.get('X-File-Name') || 'recording').slice(0, 255);
-      await env.AUDIO_BUCKET.put(key, bytes, { sha256,
-        httpMetadata: { contentType: type, cacheControl: 'public, max-age=31536000, immutable' },
-        customMetadata: { sha256, uploadedBy: user.id, fileName },
-      });
-      const saved = await env.AUDIO_BUCKET.head(key);
-      if (!saved || saved.size !== size || saved.customMetadata?.sha256 !== sha256) {
-        return reply(502, { error: 'Recording verification failed. Please retry.' });
-      }
-      return reply(200, { success: true, url: `${PUBLIC_URL}/${key}`, fileName, size,
-        sha256, isCloudUrl: true, provider: 'cloudflare-r2' });
-    } catch {
-      return reply(503, { error: 'Unable to save recording. Please retry.' });
+      if (pathname.startsWith('/media/')) return await readMedia(request, env, url, headers);
+      if (pathname === '/api/upload-media') throw new RequestError(426, 'Update QNLBC to upload private recordings.');
+      const upload = pathname === '/api/upload-private-media' && request.method === 'POST';
+      const grant = pathname === '/api/media-access' && request.method === 'POST';
+      const preview = pathname === '/api/share-setlist' && ['GET', 'POST', 'DELETE'].includes(request.method);
+      if (!upload && !grant && !preview) throw new RequestError(404, 'Not found.');
+      const member = await requireMember(request, env);
+      if (upload) return Response.json(await uploadMedia(request, env, member, workerOrigin), { headers });
+      if (preview) return Response.json(await managePreview(request, env, url, member, workerOrigin), { headers });
+      const key = mediaKey('/media/' + (url.searchParams.get('key') || '').split('/').map(encodeURIComponent).join('/'));
+      if (!key) throw new RequestError(400, 'Invalid recording.');
+      const expiresAt = Math.floor(Date.now() / 1000) + PLAYBACK_SECONDS;
+      const signature = toHex(await crypto.subtle.sign('HMAC', await signingKey(env), signaturePayload(key, expiresAt)));
+      return Response.json({ url: workerOrigin + mediaPath(key) + '?expires=' + expiresAt + '&sig=' + signature, expiresAt }, { headers });
+    } catch (error) {
+      headers.delete('Content-Length');
+      headers.delete('Content-Range');
+      headers.delete('Content-Type');
+      const status = error instanceof RequestError ? error.status : 503;
+      return Response.json({ error: error instanceof RequestError ? error.message : 'Media service unavailable. Please retry.' }, { status, headers });
     }
   },
 };
-
-const APP_URL = 'https://moaedigitals.github.io/QNLBC-APP/';
-const SHARE_ORIGIN = 'https://qnlbc-media.aigems2026.workers.dev';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PREVIEW_LIMIT = 3 * 1024 * 1024;
-const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-
-async function handleSetlistPreview(request, env) {
-  const url = new URL(request.url), origin = request.headers.get('Origin');
-  const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Origin' };
-  if (origin && ORIGINS.has(origin)) headers['Access-Control-Allow-Origin'] = origin;
-  const reply = (status, body) => new Response(JSON.stringify(body), { status, headers });
-  if (!env.AUDIO_BUCKET) return reply(503, { error: 'Preview storage is unavailable.' });
-  try {
-    if (url.pathname.startsWith('/share/')) {
-      if (!['GET', 'HEAD'].includes(request.method)) return reply(405, { error: 'Method not allowed.' });
-      const match = /^\/share\/([a-f0-9]{64})\/([a-f0-9]{32})(\/image.png)?$/.exec(url.pathname);
-      if (!match) return reply(404, { error: 'Preview not found.' });
-      const key = `setlist_previews/${match[1]}`;
-      const object = match[3] && request.method === 'GET' ? await env.AUDIO_BUCKET.get(key) : await env.AUDIO_BUCKET.head(key);
-      const meta = object?.customMetadata;
-      if (!meta || meta.token !== match[2] || !UUID.test(meta.setlistId)) return reply(404, { error: 'Preview not found.' });
-      const publicHeaders = { 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' };
-      if (match[3]) return new Response(request.method === 'HEAD' ? null : object.body, { headers: { ...publicHeaders, 'Content-Type': 'image/png' } });
-      const previewUrl = `${SHARE_ORIGIN}/share/${match[1]}/${match[2]}?v=2`;
-      const imageUrl = `${PUBLIC_URL}/${key}`;
-      const appUrl = `${APP_URL}?setlist=${meta.setlistId}#home`;
-      const title = escapeHtml(meta.title), description = 'QNLBC setlist · Open the setlist in QNLBC. Sign-in required in the app.';
-      const nonce = crypto.randomUUID().replaceAll('-', '');
-      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · QNLBC</title>
-<meta property="og:type" content="website"><meta property="og:site_name" content="QNLBC"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${previewUrl}"><meta property="og:image" content="${imageUrl}"><meta property="og:image:secure_url" content="${imageUrl}"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="${meta.width}"><meta property="og:image:height" content="${meta.height}"><meta property="og:image:alt" content="${title} setlist card"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${imageUrl}"></head>
-<body><h1>${title}</h1><p><a href="${appUrl}">Open setlist in QNLBC</a></p><img src="${imageUrl}" alt="${title}" width="390"><script nonce="${nonce}">location.replace(${JSON.stringify(appUrl)})</script></body></html>`;
-      return new Response(request.method === 'HEAD' ? null : html, { headers: { ...publicHeaders, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': `default-src 'none'; img-src 'self' ${PUBLIC_URL}; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'` } });
-    }
-    // Origin restrictions apply to authenticated creation, not already-public cards.
-    if (origin && !ORIGINS.has(origin)) return reply(403, { error: 'Origin not allowed.' });
-    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type' } });
-    if (request.method !== 'POST') return reply(405, { error: 'Method not allowed.' });
-    const id = url.searchParams.get('setlist');
-    if (!id || !UUID.test(id)) return reply(400, { error: 'Save this setlist before sharing it.' });
-    const authorization = request.headers.get('Authorization') || '';
-    if (!authorization.startsWith('Bearer ')) return reply(401, { error: 'Please sign in.' });
-    if (!env.SUPABASE_PUBLISHABLE_KEY) return reply(503, { error: 'Preview authentication is unavailable.' });
-    const authHeaders = { apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: authorization };
-    const userResponse = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: authHeaders, signal: AbortSignal.timeout(15000) });
-    if (!userResponse.ok) return reply(401, { error: 'Please sign in again.' });
-    const user = await userResponse.json();
-    if (!user.id) return reply(401, { error: 'Please sign in again.' });
-    const profileResponse = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=active`, { headers: authHeaders, signal: AbortSignal.timeout(15000) });
-    if (!profileResponse.ok) return reply(503, { error: 'Could not verify account.' });
-    const profiles = await profileResponse.json();
-    if (!profiles[0]?.active) return reply(403, { error: 'An active account is required.' });
-    // The caller's JWT and RLS, never a privileged key, determine access.
-    const setlistResponse = await fetch(`${SUPABASE_URL}/rest/v1/setlists?id=eq.${id}&deleted_at=is.null&select=id,title,type,service_date`, { headers: authHeaders, signal: AbortSignal.timeout(15000) });
-    if (!setlistResponse.ok) return reply(403, { error: 'This setlist is unavailable.' });
-    const setlists = await setlistResponse.json(), setlist = setlists[0];
-    if (!setlist || setlist.id !== id) return reply(404, { error: 'This setlist is unavailable.' });
-    if (request.headers.get('Content-Type')?.split(';')[0] !== 'image/png') return reply(415, { error: 'A PNG setlist card is required.' });
-    if (Number(request.headers.get('Content-Length')) > PREVIEW_LIMIT) return reply(413, { error: 'Preview must be under 3 MB.' });
-    if (!request.body) return reply(400, { error: 'Preview image is empty.' });
-    const reader = request.body.getReader(), chunks = []; let size = 0;
-    while (true) { const { done, value } = await reader.read(); if (done) break; size += value.byteLength; if (size > PREVIEW_LIMIT) { await reader.cancel(); return reply(413, { error: 'Preview must be under 3 MB.' }); } chunks.push(value); }
-    const bytes = new Uint8Array(size); let offset = 0;
-    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-    if (size < 24 || ![137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82].every((byte, index) => bytes[index] === byte)) return reply(415, { error: 'Invalid PNG image.' });
-    const view = new DataView(bytes.buffer), width = view.getUint32(16), height = view.getUint32(20);
-    if (!width || !height || width > 4096 || height > 8192) return reply(400, { error: 'Invalid preview dimensions.' });
-    const identity = new TextEncoder().encode(id), hashBytes = new Uint8Array(identity.length + bytes.length);
-    hashBytes.set(identity); hashBytes.set(bytes, identity.length);
-    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', hashBytes))].map(byte => byte.toString(16).padStart(2, '0')).join('');
-    const key = `setlist_previews/${hash}`;
-    const fallbackTitle = { sunday: 'Sunday Service', prayer_meeting: 'Midweek Prayer Meeting', fellowship: 'Fellowship', event: 'Special Event' }[setlist.type] || 'Setlist';
-    const title = `${String(setlist.title || fallbackTitle).trim().slice(0, 180)} · ${String(setlist.service_date || '').slice(0, 10)}`;
-    // Content-addressed, create-only snapshots preserve previously shared links.
-    await env.AUDIO_BUCKET.put(key, bytes, { onlyIf: { etagDoesNotMatch: '*' }, httpMetadata: { contentType: 'image/png', cacheControl: 'public, max-age=31536000, immutable' }, customMetadata: { token: crypto.randomUUID().replaceAll('-', ''), setlistId: id, title, width: String(width), height: String(height) } });
-    const saved = await env.AUDIO_BUCKET.head(key);
-    if (!saved || saved.size !== size || !saved.customMetadata?.token) return reply(502, { error: 'Preview could not be verified.' });
-    return reply(200, { url: `${SHARE_ORIGIN}/share/${hash}/${saved.customMetadata.token}?v=2` });
-  } catch { return reply(503, { error: 'Unable to prepare preview. Please retry.' }); }
-}

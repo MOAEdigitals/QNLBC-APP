@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
+import { createClient } from '@supabase/supabase-js';
+import { dataReadContext } from './dataReadContext.ts';
 
 const root = process.cwd();
 const source = fs.readFileSync(path.join(root, 'src/features/activities/Activities.tsx'), 'utf8').replace(/\r\n/g, '\n');
@@ -40,4 +44,28 @@ test('activities persist through a permission-protected Supabase table', () => {
   assert.match(migration, /has_permission\('delete'\)/);
   assert.match(descriptionMigration, /add column if not exists description text/);
   assert.match(data, /description: activity\.description\?\.trim\(\) \|\| null/);
+});
+
+test('activity deletion confirms the matching revision and rejects zero-row deletes', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const received: string[] = [];
+  const db = createClient('https://qnlbc-test.invalid', 'publishable-test', {
+    auth: { persistSession: false },
+    global: { fetch: async (input, options) => {
+      const query = new URL(String(input)).searchParams;
+      assert.equal(options?.method, 'DELETE');
+      assert.equal(query.get('id'), 'eq.' + id);
+      assert.equal(query.get('select'), 'id');
+      const revision = query.get('revision') || '';
+      received.push(revision);
+      return Response.json(revision === 'eq.2' ? [{ id }] : []);
+    } },
+  });
+  const exports: Partial<typeof import('../src/features/activities/data.ts')> = {};
+  runInNewContext(ts.transpileModule(data, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
+    dataReadContext({ exports, require: () => ({ supabase: db }) }));
+
+  await assert.rejects(exports.deleteActivity!(id, 1), { message: /changed or is unavailable/ });
+  await exports.deleteActivity!(id, 2);
+  assert.deepEqual(received, ['eq.1', 'eq.2']);
 });

@@ -22,6 +22,7 @@ test('actual realtime handler ignores an older response that finishes after the 
   let songs=[row(3,false)];const states:boolean[]=[];
   const pending:Array<(rows:Song[])=>void>=[];
   const context:any={isMounted:true,offlineReadOnlyRef:{current:false},signingOutRef:{current:false},
+    captureAccountScope:()=>()=>true,
     fetchSongs:()=>new Promise< Song[]>(resolve=>pending.push(resolve)),
     setSongs:(update:any)=>{songs=typeof update==='function'?update(songs):update;states.push(songs[0].isStarred!);},
     mergeSongSnapshot,scheduleOfflineSync(){},preserveOnRefreshFailure:()=>songs,
@@ -47,4 +48,32 @@ test('a delayed save response cannot replace a newer realtime version either',as
   runInNewContext(compile(code+'\nthis.save=handleSaveSong;'),context);
   await context.save(row(1,true));
   assert.equal(songs[0].revision,3);assert.equal(songs[0].isStarred,false);
+});
+
+test('old account reads stay invalid after reconnect or sign-in to the same account', () => {
+  const start = app.indexOf('  const captureAccountScope =');
+  const end = app.indexOf('  // Connection Status', start);
+  const context = {
+    useCallback: (fn: () => () => boolean) => fn,
+    signedInUserIdRef: { current: 'member' },
+    accountEpoch: { current: 1 },
+    offlineReadOnlyRef: { current: false },
+    signingOutRef: { current: false },
+  };
+  const capture = runInNewContext(compile(app.slice(start, end) + '\ncaptureAccountScope;'), context);
+  const before = capture();
+  assert.ok(before());
+  context.offlineReadOnlyRef.current = true;
+  context.accountEpoch.current++;
+  assert.equal(before(), false);
+  context.offlineReadOnlyRef.current = false;
+  const afterReconnect = capture();
+  assert.ok(afterReconnect());
+  assert.equal(before(), false);
+  context.signingOutRef.current = true;
+  context.accountEpoch.current++;
+  assert.equal(afterReconnect(), false);
+  context.signingOutRef.current = false;
+  assert.ok(capture()());
+  assert.equal(afterReconnect(), false);
 });

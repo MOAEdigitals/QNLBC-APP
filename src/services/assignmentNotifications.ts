@@ -11,6 +11,40 @@ const android = () => Capacitor.getPlatform() === 'android';
 const configured = () => import.meta.env.VITE_ANDROID_PUSH_CONFIGURED === 'true';
 let generation = 0;
 let registrationWork: Promise<void> = Promise.resolve();
+let nativeCleanup: Promise<unknown> = Promise.resolve();
+let revocationWork: Promise<void> | undefined;
+const installationKey = 'qnlbc_push_installation';
+const logoutProofKey = 'qnlbc_push_logout_proof';
+const revocationsKey = 'qnlbc_push_pending_revocations';
+const secretPattern = /^[a-f0-9]{64}$/;
+const uuidPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+type PushRevocation = { id: string; proof: string };
+
+function hex(bytes: Uint8Array) {
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function pendingRevocations(): PushRevocation[] {
+  try {
+    const queued = JSON.parse(localStorage.getItem(revocationsKey) || '[]');
+    return Array.isArray(queued) ? queued.filter(entry => uuidPattern.test(entry?.id) && secretPattern.test(entry?.proof)) : [];
+  } catch { return []; }
+}
+
+export async function flushPendingPushRevocations(): Promise<void> {
+  if (!android() || !configured() || !navigator.onLine) return;
+  if (revocationWork) return revocationWork;
+  revocationWork = (async () => {
+    await registrationWork.catch(() => {});
+    for (const { id, proof } of pendingRevocations()) {
+      const { error } = await supabase.rpc('revoke_push_device_after_logout', { p_device_id: id, p_logout_proof: proof })
+        .abortSignal(AbortSignal.timeout(10000));
+      if (!error) localStorage.setItem(revocationsKey, JSON.stringify(pendingRevocations().filter(entry => entry.id !== id)));
+    }
+  })();
+  try { await revocationWork; } finally { revocationWork = undefined; }
+}
 let permissionWork: Promise<PermissionStatus> | undefined;
 async function pushPermission(automatic: boolean): Promise<PermissionStatus> {
   if (permissionWork) return permissionWork;
@@ -30,10 +64,12 @@ export async function requestInitialPushPermission(): Promise<PushStatus> {
   const permission = await pushPermission(true);
   return permission.receive === 'denied' ? 'denied' : 'prompt';
 }
-function installationId(): string {
-  let id = localStorage.getItem('qnlbc_push_installation');
-  if (!id) { id = crypto.randomUUID(); localStorage.setItem('qnlbc_push_installation', id); }
-  return id;
+function pushInstallation(): PushRevocation {
+  const id = localStorage.getItem(installationKey) || crypto.randomUUID();
+  const proof = localStorage.getItem(logoutProofKey) || hex(crypto.getRandomValues(new Uint8Array(32)));
+  localStorage.setItem(logoutProofKey, proof);
+  localStorage.setItem(installationKey, id);
+  return { id, proof };
 }
 export function notificationSetlist(data: unknown, userId: string): string | null {
   if (!data || typeof data !== 'object') return null;
@@ -55,17 +91,39 @@ export async function dismissNotification(id: string, dismissed = true): Promise
   const { error } = await supabase.rpc('set_notification_dismissed', { notification_id: id, dismissed });
   if (error) throw new Error('Could not update this notification. Please try again.');
 }
-export async function fetchAssignmentNotifications(): Promise<AssignmentNotification[]> {
-  const { data, error } = await supabase.from('assignment_notifications').select('*').is('dismissed_at', null).order('created_at', { ascending: false }).limit(100);
+const inboxPageSize = 50;
+export type NotificationCursor = Pick<AssignmentNotification, 'created_at' | 'id'>;
+
+export async function fetchAssignmentNotifications(userId: string, cursor?: NotificationCursor): Promise<{
+  items: AssignmentNotification[];
+  next: NotificationCursor | undefined;
+}> {
+  let query = supabase.from('assignment_notifications').select('*')
+    .eq('user_id', userId).is('dismissed_at', null)
+    .order('created_at', { ascending: false }).order('id', { ascending: false });
+  if (cursor) {
+    const { created_at: stamp, id } = cursor;
+    // Preserve PostgreSQL's fractional seconds and allow only valid filter values.
+    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(stamp) || !uuidPattern.test(id)) {
+      throw new Error('Could not load older notifications. Refresh the inbox and try again.');
+    }
+    query = query.or(`created_at.lt."${stamp}",and(created_at.eq."${stamp}",id.lt.${id})`);
+  }
+  const { data, error } = await query.limit(inboxPageSize + 1).abortSignal(AbortSignal.timeout(15000));
   if (error) throw new Error('Notifications could not be loaded. Please try again.');
-  return data || [];
+  const items: AssignmentNotification[] = (data || []).slice(0, inboxPageSize);
+  const last = items.at(-1);
+  const next = last && (data?.length ?? 0) > inboxPageSize ? { created_at: last.created_at, id: last.id } : undefined;
+  return { items, next };
 }
 export async function markAssignmentNotificationRead(id: string): Promise<void> {
   const { error } = await supabase.rpc('mark_assignment_notification_read', { notification_id: id });
   if (error) throw new Error('Could not mark notification as read.');
 }
-export async function fetchUnreadNotificationCount(): Promise<number> {
-  const { count, error } = await supabase.from('assignment_notifications').select('id', { count: 'exact', head: true }).is('dismissed_at', null).is('read_at', null).is('completed_at', null);
+export async function fetchUnreadNotificationCount(userId: string): Promise<number> {
+  const { count, error } = await supabase.from('assignment_notifications').select('id', { count: 'exact', head: true })
+    .eq('user_id', userId).is('dismissed_at', null).is('read_at', null).is('completed_at', null)
+    .abortSignal(AbortSignal.timeout(15000));
   if (error) throw new Error('Unread notification count could not be loaded.');
   return count || 0;
 }
@@ -80,6 +138,7 @@ export async function completeNotifications(ids?: string[]): Promise<void> {
 export async function enableAssignmentPush(): Promise<PushStatus> {
   if (!android()) return 'web';
   if (!configured()) return 'setup';
+  await nativeCleanup;
   const permission = await pushPermission(false);
   if (permission.receive !== 'granted') return 'denied';
   await PushNotifications.register();
@@ -93,15 +152,29 @@ export async function refreshAssignmentPushPermission(): Promise<PushStatus | un
   if (permission.receive === 'granted') { await PushNotifications.register(); return undefined; }
   return permission.receive === 'denied' ? 'denied' : 'prompt';
 }
-export async function disableAssignmentPush(): Promise<void> {
+export async function disableAssignmentPush(accessToken?: string): Promise<void> {
   generation++;
+  if (!android() || !configured()) return;
+  nativeCleanup = Promise.allSettled([PushNotifications.unregister(), PushNotifications.removeAllDeliveredNotifications()]);
+  const id = localStorage.getItem(installationKey);
+  const proof = localStorage.getItem(logoutProofKey);
+  if (id && proof && uuidPattern.test(id) && secretPattern.test(proof)) {
+    localStorage.setItem(revocationsKey, JSON.stringify([...pendingRevocations().filter(entry => entry.id !== id), { id, proof }]));
+  }
+  localStorage.removeItem(installationKey);
+  localStorage.removeItem(logoutProofKey);
   await registrationWork.catch(() => {});
-  const id = localStorage.getItem('qnlbc_push_installation');
-  const tasks: Promise<unknown>[] = [];
-  if (id) tasks.push(Promise.resolve(supabase.rpc('unregister_push_device', { installation_id: id })).then(({ error }) => { if (error) throw error; }));
-  if (android() && configured()) tasks.push(PushNotifications.unregister(), PushNotifications.removeAllDeliveredNotifications());
+  const tasks = [nativeCleanup, flushPendingPushRevocations()];
+  if (id && !proof && accessToken && navigator.onLine) {
+    tasks.push(Promise.resolve(supabase.rpc('unregister_push_device', { installation_id: id })
+      .setHeader('Authorization', `Bearer ${accessToken}`).abortSignal(AbortSignal.timeout(10000)))
+      .then(({ error }) => { if (error) throw error; }));
+  }
   const results = await Promise.allSettled(tasks);
-  if (results.some(result => result.status === 'rejected')) throw new Error('Could not fully disconnect Android notifications.');
+  if (results.some(result => result.status === 'rejected' ||
+    (Array.isArray(result.value) && result.value.some(task => task.status === 'rejected')))) {
+    throw new Error('Could not fully disconnect Android notifications.');
+  }
 }
 export async function listenForAssignmentPush(userId: string, onOpen: (id: string) => void, onRefresh: () => void, onStatus: (status: PushStatus) => void, onAnnouncement?: () => void, onCalendar?: (kind: 'birthday' | 'event' | 'anniversary' | 'recognition') => void): Promise<() => void> {
   const ownGeneration = ++generation;
@@ -112,12 +185,20 @@ export async function listenForAssignmentPush(userId: string, onOpen: (id: strin
   if (!android()) { onStatus('web'); return stop; }
   if (!configured()) { onStatus('setup'); return stop; }
   try {
+    await nativeCleanup;
+    if (!live()) return stop;
+    void flushPendingPushRevocations().catch(() => {});
     handles.push(await PushNotifications.addListener('registration', token => {
       registrationWork = registrationWork.catch(() => {}).then(async () => {
         if (!live()) return;
         const { data } = await supabase.auth.getUser();
         if (!live() || data.user?.id !== userId) return;
-        const { error } = await supabase.rpc('register_push_device', { device_id: installationId(), registration_token: token.value });
+        const { id, proof } = pushInstallation();
+        const hash = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(proof))));
+        if (!live()) return;
+        const { error } = await supabase.rpc('register_push_device_with_logout', {
+          p_device_id: id, p_registration_token: token.value, p_logout_hash: hash,
+        }).abortSignal(AbortSignal.timeout(10000));
         if (live()) onStatus(error ? 'error' : 'enabled');
       }).catch(() => { if (live()) onStatus('error'); });
     }));

@@ -4,17 +4,21 @@ import path from 'path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {defineConfig, loadEnv} from 'vite';
+import { DEFAULT_APP_URL, validateReleaseConfig } from './src/utils/releaseConfig';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  const appUrl = new URL(env.VITE_PUBLIC_APP_URL || DEFAULT_APP_URL);
+  const appBase = appUrl.pathname.endsWith('/') ? appUrl.pathname : appUrl.pathname + '/';
   const build = process.env.GITHUB_SHA?.slice(0, 12) || execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { encoding: 'utf8' }).trim();
   return {
     // GitHub Pages is hosted below /QNLBC-APP/. Capacitor loads the same
     // bundle from its own origin and needs relative asset paths.
-    base: mode === 'android' ? './' : '/QNLBC-APP/',
+    base: mode === 'android' ? './' : appBase,
     plugins: [react(), tailwindcss(), {
       name: 'qnlbc-production-security',
       apply: 'build',
+      buildStart() { if (env.QNLBC_RELEASE === 'true') validateReleaseConfig(env); },
       transformIndexHtml: { order: 'post', handler(html) {
         const hashes = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
           .filter(match => match[1].trim())

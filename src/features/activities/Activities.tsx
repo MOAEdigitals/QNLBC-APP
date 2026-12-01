@@ -283,13 +283,14 @@ export default function Activities({ currentUser, collapseSignal, birthdays = []
   const remove = async (item: ChurchActivity) => {
     setOpenMenu(null);
     if (!(await confirmAction(`Delete “${item.title}”?`))) return;
+    setLoadError('');
     try {
-      await deleteActivity(item.id);
+      await deleteActivity(item.id, item.revision ?? 1);
       onActivitiesChanged?.();
       setItems(previous => previous.filter(existing => existing.id !== item.id));
     } catch (error) {
       console.error('Failed to delete activity:', error);
-      setLoadError('Could not delete activity.');
+      setLoadError(error instanceof Error ? error.message : 'Could not delete activity.');
     }
   };
 

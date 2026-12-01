@@ -23,7 +23,7 @@ import {
 import { downloadPracticeTrack, findPracticeDownload, removePracticeDownload, type PracticeDownload } from '../services/practiceDownloads';
 import { resolveMediaUrl } from '../utils/mediaUtils';
 import { uploadMediaToCloudStorage, syncLocalAudioToCloud, dataUrlToBlob } from '../services/cloudMediaStorage';
-import { mediaHash, R2_PUBLIC_URL } from '../services/r2Media';
+import { getMediaPlaybackUrl, isManagedMediaUrl, mediaHash, verifiedMediaHash } from '../services/r2Media';
 
 export interface PracticeAudioTrackRowProps {
   id: string;
@@ -40,7 +40,7 @@ export interface PracticeAudioTrackRowProps {
   practice?: Omit<PracticeDownload, 'trackId'>;
   offline?: boolean;
   onRecordNewAudio?: () => void;
-  onAudioUrlUpdated?: (newCloudUrl: string) => void;
+  onAudioUrlUpdated?: (newCloudUrl: string) => Promise<void>;
 }
 
 export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
@@ -65,8 +65,6 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
   const playbackBlobUrl = useRef<string | null>(null);
   const recoverPlayback = useRef<(() => Promise<void>) | null>(null);
   const recoveringAudio = useRef<HTMLAudioElement | null>(null);
-  const cloudUpdate = useRef(onAudioUrlUpdated);
-  cloudUpdate.current = onAudioUrlUpdated;
   const progressBarRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -80,6 +78,13 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
   const [downloadState, setDownloadState] = useState('');
   const [downloadBusy, setDownloadBusy] = useState(false);
   const downloadLock = useRef(false);
+  const privateRecording = isManagedMediaUrl(audioUrl);
+  const playbackRequest = useRef<object | null>(null);
+  const [authorizing, setAuthorizing] = useState(false);
+  useEffect(() => {
+    setAuthorizing(false);
+    return () => { playbackRequest.current = null; };
+  }, [audioUrl, offline]);
   useEffect(() => () => { if (playbackBlobUrl.current) URL.revokeObjectURL(playbackBlobUrl.current); }, []);
 
   useEffect(() => {
@@ -92,7 +97,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
       const previous = await findPracticeDownload({ ...downloadContext, sourceVersion: undefined });
       if (!previous || !active) return;
       // Existing downloads update quietly; tracks never downloaded remain opt-in.
-      const replacement = await downloadPracticeTrack(downloadContext, resolveMediaUrl(audioUrl));
+      const replacement = await downloadPracticeTrack(downloadContext, await getMediaPlaybackUrl(audioUrl));
       if (active) setLocalAudio(replacement);
     })().catch(error => recordDiagnostic('offline-download', error));
     return () => { active = false; };
@@ -111,7 +116,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
   const [isCheckingSync, setIsCheckingSync] = useState<boolean>(false);
 
   const isWebUrl = Boolean(
-    audioUrl && (audioUrl.startsWith('http://') || audioUrl.startsWith('https://'))
+    !privateRecording && audioUrl && (audioUrl.startsWith('http://') || audioUrl.startsWith('https://'))
   );
 
   const isIndexedDb = Boolean(audioUrl && audioUrl.trim().startsWith('indexeddb:'));
@@ -179,18 +184,6 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
             setResolvedAudioSrc(stored);
             setAudioError(null);
 
-            // If we have the audio in IndexedDB on THIS device (e.g. phone) AND it was only marked as local indexeddb:,
-            // auto-upload it to Universal Cloud Media Storage so all other devices (laptop, Ecosia!) get it!
-            if (raw.startsWith('indexeddb:') && cloudUpdate.current && !isUploadingCloud) {
-              syncLocalAudioToCloud(targetId, performerName, id).then((cloudUrl) => {
-                if (cloudUrl && !isCancelled) {
-                  console.log(`[Auto-Sync] Cloud-synced local track ${targetId} -> ${cloudUrl}`);
-                  cloudUpdate.current?.(cloudUrl);
-                }
-              }).catch((err) => {
-                console.warn('[Auto-Sync] Background sync to Cloud deferred:', err);
-              });
-            }
           } else {
             setResolvedAudioSrc('');
             setAudioError('Saved audio recording not found on this device');
@@ -206,7 +199,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
           setAudioError(null);
         } catch { if (!isCancelled) setAudioError('Could not load the saved recording.'); }
       } else {
-        const clean = resolveMediaUrl(raw);
+        const clean = privateRecording ? '' : resolveMediaUrl(raw);
         setResolvedAudioSrc(clean);
         setAudioError(null);
       }
@@ -217,7 +210,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
     // Listen for storage events (e.g. when an audio file finishes saving into IndexedDB or memcache)
     const unsubscribe = subscribeToAudioUpdates((audioId) => {
       const cleanRawId = audioUrl ? audioUrl.trim().replace(/^indexeddb:/, '') : '';
-      if (audioId === id || audioId === cleanRawId) {
+      if (!privateRecording && (audioId === id || audioId === cleanRawId)) {
         resolveSource();
       }
     });
@@ -226,7 +219,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
       isCancelled = true;
       unsubscribe();
     };
-  }, [id, audioUrl, localAudio, offline]);
+  }, [id, audioUrl, localAudio, offline, privateRecording]);
 
   // Keep onPause reference fresh
   const onPauseRef = useRef(onPause);
@@ -301,9 +294,10 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
       try {
       if (!offline && !attemptedFallback.current) {
         attemptedFallback.current = true;
-        const cloud = resolveMediaUrl(audioUrl);
-        const hash = cloud.startsWith(R2_PUBLIC_URL + '/worship_media/verified/') ? cloud.split('/').at(-1) : undefined;
-        let fallback = localAudio?.src === resolvedAudioSrc ? cloud : '';
+        const hash = verifiedMediaHash(audioUrl);
+        const cloud = await getMediaPlaybackUrl(audioUrl).catch(() => '');
+        const expired = privateRecording && Number(new URL(resolvedAudioSrc).searchParams.get('expires')) <= Date.now() / 1000;
+        let fallback = localAudio?.src === resolvedAudioSrc || expired ? cloud : '';
         if (!fallback && badgeCategory === 'vocal_part' && hash && /^[a-f0-9]{64}$/.test(hash)) {
           try {
             const cached = await getAudioFromStorage(id);
@@ -367,7 +361,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
       notifyAudioStopped(id);
       audioRef.current = null;
     };
-  }, [resolvedAudioSrc, id, audioUrl, badgeCategory, localAudio, offline]);
+  }, [resolvedAudioSrc, id, audioUrl, badgeCategory, localAudio, offline, privateRecording]);
 
   // Sync Loop state to audio element
   useEffect(() => {
@@ -407,6 +401,27 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
   const handleTogglePlay = (e: React.MouseEvent) => {
     e.stopPropagation();
     const audio = audioRef.current;
+    if (privateRecording && !localAudio && !offline && !isCurrentlyPlaying && !resolvedAudioSrc.startsWith('blob:')
+      && (!resolvedAudioSrc || Number(new URL(resolvedAudioSrc).searchParams.get('expires')) <= Date.now() / 1000 + 10)) {
+      if (playbackRequest.current) return;
+      const request = {};
+      playbackRequest.current = request;
+      setAuthorizing(true);
+      setAudioError(null);
+      attemptedFallback.current = false;
+      void getMediaPlaybackUrl(audioUrl).then(url => {
+        if (playbackRequest.current !== request) return;
+        setResolvedAudioSrc(url);
+        onPlay();
+      }).catch(error => {
+        if (playbackRequest.current === request) setAudioError(error instanceof Error ? error.message : 'Could not authorize playback. Try again.');
+      }).finally(() => {
+        if (playbackRequest.current !== request) return;
+        playbackRequest.current = null;
+        setAuthorizing(false);
+      });
+      return;
+    }
     if (!audio || !resolvedAudioSrc) {
       if (!offline) onRecordNewAudio?.();
       return;
@@ -427,7 +442,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
   // Direct upload of an MP3 file (e.g. from the laptop to fix missing track)
   const handleUploadTrackDirectly = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !onAudioUrlUpdated) return;
     setIsUploadingCloud(true);
     setUploadProgress(10);
     setAudioError(null);
@@ -441,11 +456,9 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
       );
 
       if (res.url) {
+        await onAudioUrlUpdated(res.url);
         setResolvedAudioSrc(res.url);
         setAudioError(null);
-        if (onAudioUrlUpdated) {
-          onAudioUrlUpdated(res.url);
-        }
       }
     } catch (err: any) {
       console.error('Direct audio upload error:', err);
@@ -473,17 +486,19 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
         if (onAudioUrlUpdated) {
           setIsUploadingCloud(true);
           const cloudUrl = await syncLocalAudioToCloud(targetId, performerName, id);
-          setIsUploadingCloud(false);
           if (cloudUrl) {
-            onAudioUrlUpdated(cloudUrl);
+            await onAudioUrlUpdated(cloudUrl);
+          } else {
+            setAudioError('Could not sync the recording. Your local copy is still available.');
           }
         }
       } else {
         setAudioError('Saved audio recording not found on this device');
       }
-    } catch (err) {
-      console.warn('Retry sync error:', err);
+    } catch (error) {
+      setAudioError(error instanceof Error ? error.message : 'Could not save the synced recording. Try again.');
     } finally {
+      setIsUploadingCloud(false);
       setIsCheckingSync(false);
     }
   };
@@ -588,7 +603,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
   async function handleOfflineDownload(event: React.MouseEvent) {
     event.stopPropagation();
     setIsMenuOpen(false);
-    if (!downloadContext || downloadLock.current || (!localAudio && (!resolvedAudioSrc || offline))) return;
+    if (!downloadContext || downloadLock.current || (!localAudio && ((!resolvedAudioSrc && !privateRecording) || offline))) return;
     downloadLock.current = true;
     setDownloadBusy(true);
     setDownloadState('');
@@ -598,10 +613,11 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
         await removePracticeDownload(localAudio.path);
         setLocalAudio(null);
       } else {
-        setLocalAudio(await downloadPracticeTrack(downloadContext, resolvedAudioSrc));
+        const source = privateRecording ? await getMediaPlaybackUrl(audioUrl) : resolvedAudioSrc;
+        setLocalAudio(await downloadPracticeTrack(downloadContext, source));
       }
     } catch (error) {
-      console.warn('Practice download failed', error);
+      recordDiagnostic('offline-download', error);
       setDownloadState(localAudio ? 'Could not remove download.' : 'Could not download audio. Try again.');
     } finally {
       downloadLock.current = false;
@@ -658,7 +674,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
           <button
             type="button"
             onClick={handleTogglePlay}
-            disabled={isUploadingCloud || (offline && !localAudio)}
+            disabled={isUploadingCloud || authorizing || (offline && !localAudio)}
             aria-label={`${isCurrentlyPlaying ? 'Pause' : 'Play'} ${badgeLabel} track`}
             className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border text-xs font-black uppercase ${getBadgeStyle(
               badgeLabel
@@ -746,7 +762,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
                 )}
 
                 {/* Initial upload only. Existing recordings are intentionally not replaceable here. */}
-                {!offline && !hasAudioSource && <button
+                {!offline && onAudioUrlUpdated && !hasAudioSource && <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
@@ -760,7 +776,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
                 </button>}
 
                 {/* If audio is in local IndexedDB, offer manual Cloud Sync */}
-                {!offline && !localAudio && isIndexedDb && resolvedAudioSrc && (
+                {!offline && onAudioUrlUpdated && !localAudio && isIndexedDb && resolvedAudioSrc && (
                   <button
                     type="button"
                     onClick={(e) => {
@@ -816,7 +832,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
                   <span>Edit Details</span>
                 </button>}
 
-                {downloadContext && (localAudio || (!offline && resolvedAudioSrc)) && (
+                {downloadContext && (localAudio || (!offline && (resolvedAudioSrc || privateRecording))) && (
                   <button type="button" disabled={downloadBusy} onClick={handleOfflineDownload}
                     className="w-full px-3.5 py-1.5 text-left text-xs font-semibold flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50">
                     <Download className="w-3.5 h-3.5" />
@@ -824,7 +840,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
                   </button>
                 )}
 
-                {!downloadContext && hasAudioSource && !isWebUrl && (
+                {!downloadContext && hasAudioSource && !isWebUrl && !privateRecording && (
                   <button
                     type="button"
                     onClick={handleDownloadAudio}
@@ -873,7 +889,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
                 </span>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-sky-500/20">
+            {!offline && onAudioUrlUpdated && <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-sky-500/20">
               <button
                 type="button"
                 onClick={(e) => {
@@ -902,7 +918,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
                 <RefreshCw className={`w-3 h-3 ${isCheckingSync ? 'animate-spin' : ''}`} />
                 <span>Check Cloud Sync</span>
               </button>
-            </div>
+            </div>}
           </div>
         ) : audioError ? (
           /* General error notice */

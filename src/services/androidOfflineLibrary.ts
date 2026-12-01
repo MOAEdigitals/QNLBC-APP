@@ -12,6 +12,10 @@ const library = registerPlugin<{
 }>('OfflineLibrary');
 
 export const isAndroidOfflineLibrary = () => Capacitor.getPlatform() === 'android';
+export const OFFLINE_LIBRARY_MAX_AGE = 24 * 60 * 60 * 1000;
+export function hasOfflineLibraryLease(verifiedAt: unknown, now = Date.now()) {
+  return typeof verifiedAt === 'number' && verifiedAt <= now && now - verifiedAt < OFFLINE_LIBRARY_MAX_AGE;
+}
 const SIGNED_OUT_KEY = 'qnlbc.android.signed-out';
 export const androidSignedOut = () => {
   try { return isAndroidOfflineLibrary() && window.localStorage.getItem(SIGNED_OUT_KEY) === 'true'; }
@@ -70,6 +74,7 @@ interface TextSections {
 
 export interface OfflineLibrary {
   user: OfflineAccount;
+  verifiedAt: number;
   songs: Song[];
   setlists: Setlist[];
   activities: ChurchActivity[];
@@ -82,7 +87,7 @@ export async function readOfflineLibrary(): Promise<OfflineLibrary | null> {
     const result = await library.read();
     if (!result?.value) return null;
     const value = JSON.parse(result.value) as OfflineLibrary;
-    if (value.user?.id && value.user.username && Array.isArray(value.songs)
+    if (value.user?.id && value.user.username && hasOfflineLibraryLease(value.verifiedAt) && Array.isArray(value.songs)
       && Array.isArray(value.setlists) && Array.isArray(value.activities)) return value;
   } catch (error) {
     console.warn('Offline library could not be opened', error);
@@ -92,16 +97,19 @@ export async function readOfflineLibrary(): Promise<OfflineLibrary | null> {
 
 let latestSync = 0;
 
-export async function writeOfflineLibrary(user: OfflineAccount, songs: Song[], setlists: Setlist[], activities: ChurchActivity[], isCurrent: () => boolean) {
-  if (!isCurrent()) return;
+export async function writeOfflineLibrary(user: OfflineAccount, songs: Song[], setlists: Setlist[], activities: ChurchActivity[], isCurrent: () => boolean, verifiedAt = Date.now()) {
+  if (!isCurrent() || !hasOfflineLibraryLease(verifiedAt)) return;
   const sync = ++latestSync;
   const previous = await readOfflineLibrary();
   if (!isCurrent()) return;
   const text = await fetchTextSections(user.id, previous?.user.id === user.id ? previous.text : undefined);
-  if (sync !== latestSync || !isCurrent()) return;
+  if (sync !== latestSync || !isCurrent() || !hasOfflineLibraryLease(verifiedAt)) return;
   const { id, username, displayName } = user;
   const textSongs = songs.map(({ attachments, minusOneLink, minus_one_link, ...song }) => song);
-  await library.write({ value: JSON.stringify({ user: { id, username, displayName }, songs: textSongs, setlists, activities, text }) });
+  await library.write({ value: JSON.stringify({ user: { id, username, displayName }, verifiedAt, songs: textSongs, setlists, activities, text }) });
 }
 
-export const clearOfflineLibrary = () => isAndroidOfflineLibrary() ? library.clear() : Promise.resolve();
+export const clearOfflineLibrary = () => {
+  latestSync++;
+  return isAndroidOfflineLibrary() ? library.clear() : Promise.resolve();
+};

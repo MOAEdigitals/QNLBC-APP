@@ -40,16 +40,12 @@ Deno.serve(async request => {
     for (let offset = 0; offset < deliveries.length; offset += 5) {
       await Promise.all(deliveries.slice(offset, offset + 5).map(async delivery => {
         let result = 'retry';
-        // Keep notification payloads within FCM's byte limit, including Unicode.
-        // The complete message remains available in the recipient's inbox.
-        const inlineGreeting = delivery.kind === 'birthday' || delivery.kind === 'anniversary';
-        const notificationBody = inlineGreeting ? `${delivery.title} ${delivery.body}` : String(delivery.body);
-        const characters = Array.from(notificationBody);
-        const pushBody = characters.length > 500 ? characters.slice(0, 500).join('') + '…' : notificationBody;
+        // A signed-out device may reconnect before its queued revocation reaches
+        // Supabase. Keep names and message content inside the authenticated inbox.
         try {
           const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`, {
             method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
-            body: JSON.stringify({ message: { token: delivery.token, notification: { ...(inlineGreeting ? {} : {title:delivery.title}), body: pushBody }, data: { userId: delivery.user_id, ...(delivery.setlist_id ? { setlistId: delivery.setlist_id } : { kind: delivery.kind || 'announcement' }), notificationId: delivery.notification_id }, android: { priority: 'high', ttl: '3600s', notification: { channel_id: 'assignments', sound: 'default', default_sound: true, tag: delivery.notification_id, icon: 'ic_notification' } } } }),
+            body: JSON.stringify({ message: { token: delivery.token, notification: { title: 'QNLBC', body: 'Open the app to view your notification.' }, data: { userId: delivery.user_id, ...(delivery.setlist_id ? { setlistId: delivery.setlist_id } : { kind: delivery.kind || 'announcement' }), notificationId: delivery.notification_id }, android: { priority: 'high', ttl: '3600s', notification: { channel_id: 'assignments', sound: 'default', default_sound: true, tag: delivery.notification_id, icon: 'ic_notification' } } } }),
           });
           if (response.ok) result = 'sent';
           else {
@@ -62,8 +58,13 @@ Deno.serve(async request => {
         counts[result]++;
       }));
     }
+    if (counts.sent || counts.invalid || counts.retry) {
+      const log = counts.retry ? console.warn : console.info;
+      log(JSON.stringify({ event: 'assignment_delivery', ...counts }));
+    }
     return Response.json(counts);
   } catch {
+    console.error(JSON.stringify({ event: 'assignment_delivery_failed' }));
     return new Response('Notification delivery failed; queued messages will retry', { status: 503 });
   }
 });

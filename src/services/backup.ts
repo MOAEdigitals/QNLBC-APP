@@ -1,5 +1,7 @@
 import { supabase } from '../supabase';
 import { getAudioFromStorage } from '../utils/audioStorage';
+import { getMediaPlaybackUrl, isManagedMediaUrl } from './r2Media';
+import { readAllPages } from './readAllPages';
 
 // Preserve database IDs and relationships, including records in tabs never opened.
 export const BACKUP_TABLES = ['profiles', 'directory_members', 'songs', 'setlists', 'setlist_items',
@@ -8,14 +10,10 @@ export const BACKUP_TABLES = ['profiles', 'directory_members', 'songs', 'setlist
   'visitors', 'recognitions', 'app_settings', 'church_activities', 'sermon_outlines'] as const;
 
 async function readTable(table: string): Promise<Record<string, any>[]> {
-  const rows: Record<string, any>[] = [];
-  for (let offset = 0; ; offset += 500) {
-    const { data, error } = await supabase.from(table).select('*')
-      .order(table === 'app_settings' ? 'key' : 'id').range(offset, offset + 499);
-    if (error) throw new Error(`Backup stopped at ${table}: ${error.message}`);
-    rows.push(...(data || []));
-    if (!data || data.length < 500) return rows;
-  }
+  const { data, error } = await readAllPages(() => supabase.from(table)
+    .select('*', { count: 'exact' }).order(table === 'app_settings' ? 'key' : 'id'));
+  if (error || !data) throw new Error(`Export stopped at ${table}. Please try again.`);
+  return data;
 }
 
 function asDataUrl(blob: Blob): Promise<string> {
@@ -27,7 +25,7 @@ function asDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-export async function createFullBackup(progress: (message: string) => void) {
+export async function exportChurchArchive(progress: (message: string) => void) {
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError || !auth.user) throw new Error('Please sign in again.');
   const { data: profile, error: profileError } = await supabase.from('profiles')
@@ -44,29 +42,31 @@ export async function createFullBackup(progress: (message: string) => void) {
   const references = new Set<string>();
   const collect = (value: unknown) => {
     if (typeof value === 'string') {
-      if (/^(firestore:media:|indexeddb:)/.test(value) || value.startsWith('https://pub-aaa45e93104541548f563b3496acae00.r2.dev/')) references.add(value);
+      if (/^(firestore:media:|indexeddb:)/.test(value) || isManagedMediaUrl(value)) references.add(value);
       else if (/^https?:\/\//.test(value)) externalLinks.add(value);
     } else if (Array.isArray(value)) value.forEach(collect);
     else if (value && typeof value === 'object') Object.values(value).forEach(collect);
   };
   collect(tables);
+  let mediaIndex = 0;
   for (const reference of references) {
-    progress(`Backing up media file ${Object.keys(assets).length + 1} of ${references.size} (all records, including deleted)...`);
+    mediaIndex++;
+    progress(`Exporting media file ${mediaIndex} of ${references.size}…`);
     let data: string | null;
-    if (reference.startsWith('https:')) {
+    if (isManagedMediaUrl(reference)) {
       let response: Response;
       try {
-        response = await fetch(reference, { signal: AbortSignal.timeout(180000) });
+        response = await fetch(await getMediaPlaybackUrl(reference), { signal: AbortSignal.timeout(180000) });
       } catch {
-        throw new Error(`Backup contains ${references.size} unique media files across all records (including deleted records). Could not download file ${Object.keys(assets).length + 1}; check your connection and retry. No completed backup was created.`);
+        throw new Error(`Could not download media file ${mediaIndex} of ${references.size}. Check your connection and retry.`);
       }
-      if (!response.ok) throw new Error('Recording download failed. Backup was not completed.');
+      if (!response.ok) throw new Error('Recording download failed. The export stopped.');
       data = await asDataUrl(await response.blob());
     } else {
       if (reference.startsWith('firestore:')) throw new Error('An unmigrated recording remains. Complete recording migration before exporting.');
       data = await getAudioFromStorage(reference.replace(/^indexeddb:/, ''));
     }
-    if (!data?.startsWith('data:')) throw new Error(`Recording unavailable: ${reference}. Backup was not completed.`);
+    if (!data?.startsWith('data:')) throw new Error('Recording unavailable. The export stopped.');
     assets[reference] = data;
   }
   for (const sermon of tables.sermon_outlines) {
@@ -89,6 +89,6 @@ export async function createFullBackup(progress: (message: string) => void) {
   return { format: 'qnlbc-database-archive', version: 1, startedAt,
     exportedAt: new Date().toISOString(), tables, assets,
     externalLinks: [...externalLinks],
-    scope: 'Database records and referenced R2 recordings/legacy recordings/sermon files. External links are preserved as links. Auth passwords and provider configuration are excluded.' };
+    scope: 'Selected church tables and referenced recordings and sermon attachments. External links are preserved as links. Auth accounts, personal notes, notifications, and provider configuration are excluded.' };
 }
 

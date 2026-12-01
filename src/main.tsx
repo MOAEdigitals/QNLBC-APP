@@ -6,17 +6,24 @@ import { AppDialogHost } from './components/AppDialogHost';
 import './index.css';
 import { installInputAssistance } from './utils/inputAssistance';
 import { installFormViewport } from './utils/formViewport';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
+import { recordDiagnostic } from './services/diagnostics';
 
 const removeInputAssistance = installInputAssistance();
 if (import.meta.hot) import.meta.hot.dispose(removeInputAssistance);
 
 const removeFormViewport = installFormViewport();
 if (import.meta.hot) import.meta.hot.dispose(removeFormViewport);
+const reportRejection = () => recordDiagnostic('app-runtime', { code: 'UNHANDLED_REJECTION' });
+window.addEventListener('unhandledrejection', reportRejection);
+if (import.meta.hot) import.meta.hot.dispose(() => window.removeEventListener('unhandledrejection', reportRejection));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
-    <AppDialogHost />
+    <AppErrorBoundary>
+      <App />
+      <AppDialogHost />
+    </AppErrorBoundary>
     <CopyFeedbackToast />
   </StrictMode>,
 );

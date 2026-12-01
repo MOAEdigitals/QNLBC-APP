@@ -66,10 +66,9 @@ import {
   buildSongUsageMap,
   SongUsageHistory,
 } from '../utils/songSearch';
-import {
-  resolveMediaUrl,
-  getYouTubeEmbedUrl,
-} from '../utils/mediaUtils';
+import { getYouTubeEmbedUrl } from '../utils/mediaUtils';
+import { isManagedMediaUrl } from '../services/r2Media';
+import { ManagedMediaPlayer } from './ManagedMediaPlayer';
 
 export const VALID_SONG_CATEGORIES = ['Hymn', 'Special', 'Contemporary', 'Choir', 'Tagalog'] as const;
 export type SongCategory = string;
@@ -1474,24 +1473,21 @@ if (isEditing && !savingSongRef.current) {
                             );
                           }
 
-                          const resolvedUrl = resolveMediaUrl(activeMedia.url);
-
                           if (activeMedia.type === 'video' || activeMedia.url.startsWith('data:video/')) {
                             return (
-                              <video
-                                src={resolvedUrl}
-                                controls
-                                autoPlay
+                              <ManagedMediaPlayer
+                                kind="video"
+                                source={activeMedia.url}
                                 loop={isLooping}
                                 className="w-full max-h-72 rounded-xl bg-black"
                               />
                             );
                           }
 
-                          if (activeMedia.type === 'audio' || activeMedia.url.startsWith('data:audio/')) {
+                          if (activeMedia.type === 'audio' || activeMedia.url.startsWith('data:audio/') || isManagedMediaUrl(activeMedia.url)) {
                             return (
                               <div className="p-2 bg-slate-800/80 rounded-xl">
-                                <audio src={resolvedUrl} controls autoPlay loop={isLooping} className="w-full" />
+                                <ManagedMediaPlayer kind="audio" source={activeMedia.url} loop={isLooping} className="w-full" />
                               </div>
                             );
                           }

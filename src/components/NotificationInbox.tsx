@@ -5,7 +5,21 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Award, Bell, Calendar, CalendarDays, Cake, Heart, Megaphone, Trash2, MoreHorizontal, CheckCheck, X, Music } from 'lucide-react';
 import { useBackLayer } from '../hooks/useBackLayer';
 import { dismissNotification, type AssignmentNotification, type PushStatus } from '../services/assignmentNotifications';
-interface Props { items: AssignmentNotification[]; unreadCount: number; loading: boolean; error: string; pushStatus: PushStatus; onComplete: (ids?: string[]) => Promise<void>; onEnable: () => Promise<void>; onRefresh: () => Promise<void>; onClose: () => void }
+interface Props {
+  items: AssignmentNotification[];
+  unreadCount: number;
+  loading: boolean;
+  error: string;
+  hasMore: boolean;
+  loadingMore: boolean;
+  moreError: string;
+  loadMore: () => Promise<void>;
+  pushStatus: PushStatus;
+  onComplete: (ids?: string[]) => Promise<void>;
+  onEnable: () => Promise<void>;
+  onRefresh: () => Promise<void>;
+  onClose: () => void;
+}
 const manilaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
 const manilaTime = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' });
 const manilaShortDate = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', weekday: 'long', month: 'short', day: 'numeric' });
@@ -23,7 +37,7 @@ const categories = {
   missing_lyrics: { label: 'Song Numbers', Icon: Music, color: 'bg-orange-600' },
 };
 
-export function NotificationInbox({ items, unreadCount, loading, error, pushStatus, onComplete, onEnable, onRefresh, onClose }: Props) {
+export function NotificationInbox({ items, unreadCount, loading, error, hasMore, loadingMore, moreError, loadMore, pushStatus, onComplete, onEnable, onRefresh, onClose }: Props) {
   const clock = useLiveClock();
   const now = new Date(clock);
   const [opening, setOpening] = useState<string | null>(null);
@@ -46,6 +60,8 @@ export function NotificationInbox({ items, unreadCount, loading, error, pushStat
     if (group) group.push(item);
     else groups.set(day, [item]);
   }
+  const oldestLoaded = items.at(-1);
+  const partialDay = hasMore && oldestLoaded ? manilaDate.format(new Date(oldestLoaded.created_at)) : undefined;
   const [menuOpen, setMenuOpen] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
@@ -89,10 +105,13 @@ export function NotificationInbox({ items, unreadCount, loading, error, pushStat
   return <div role="dialog" aria-modal="true" aria-labelledby="notifications-title" className="ui-viewport-screen fixed inset-0 z-[190] bg-white dark:bg-slate-950 flex flex-col" style={{ paddingTop: 'var(--app-safe-top)', paddingBottom: 'var(--app-safe-bottom)' }}>
     <header className="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 p-4">
       <button type="button" aria-label="Close notifications" className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800" onClick={onClose}><ArrowLeft className="h-5 w-5" /></button>
-      <h2 id="notifications-title" className="min-w-0 flex-1 truncate text-xl font-bold">Notifications</h2>
+      <div className="min-w-0 flex-1">
+        <h2 id="notifications-title" className="truncate text-xl font-bold">Notifications</h2>
+        {unreadCount > 0 && <p className="text-sm text-slate-600 dark:text-slate-300">{unreadCount} unread</p>}
+      </div>
       <div className="flex">
         <div className="relative" ref={menu}><button type="button" aria-label="Notification options" aria-haspopup="menu" aria-expanded={menuOpen} className="h-11 w-11 grid place-items-center" onClick={() => setMenuOpen(value => !value)}><MoreHorizontal className="h-5 w-5" /></button>
-          {menuOpen && <div role="menu" aria-label="Notification options" className="absolute right-0 top-full z-10 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"><button type="button" role="menuitem" className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50" disabled={!visible.some(item => !notificationDone(item,clock)) || !!opening || markingAll} onClick={() => void markAll()}><CheckCheck className="h-4 w-4" />Mark all as done</button><button type="button" role="menuitem" className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800" disabled={loading} onClick={() => { setMenuOpen(false); void onRefresh(); }}><RefreshCw className="h-4 w-4" />Refresh</button></div>}
+          {menuOpen && <div role="menu" aria-label="Notification options" className="absolute right-0 top-full z-10 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"><button type="button" role="menuitem" className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50" disabled={(!hasMore && !unreadCount && !visible.some(item => !notificationDone(item,clock))) || !!opening || markingAll} onClick={() => void markAll()}><CheckCheck className="h-4 w-4" />Mark all as done</button><button type="button" role="menuitem" className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800" disabled={loading || loadingMore} onClick={() => { setMenuOpen(false); void onRefresh(); }}><RefreshCw className="h-4 w-4" />Refresh</button></div>}
         </div>
       </div>
     </header>
@@ -104,13 +123,13 @@ export function NotificationInbox({ items, unreadCount, loading, error, pushStat
         {pushStatus !== 'setup' && <button type="button" className="ui-primary" onClick={() => void onEnable()}>Enable notifications</button>}
       </div>}
       {(error || readError) && <p role="alert" className="text-sm text-rose-600">{error || readError}</p>}
-      {loading && !visible.length ? <p role="status">Loading notifications…</p> : !error && !visible.length ? <div className="grid justify-items-center gap-3 py-14 text-slate-500 dark:text-slate-400"><Bell className="h-7 w-7" aria-hidden="true" /><p>No notifications yet.</p></div> : <div className="space-y-4">
+      {loading && !visible.length ? <p role="status">Loading notifications…</p> : !error && !visible.length && !hasMore ? <div className="grid justify-items-center gap-3 py-14 text-slate-500 dark:text-slate-400"><Bell className="h-7 w-7" aria-hidden="true" /><p>No notifications yet.</p></div> : <div className="space-y-4">
         {Array.from(groups, ([day, group]) => {
           const label = day === today ? 'Today' : day === yesterday ? 'Yesterday' : manilaShortDate.format(new Date(group[0].created_at));
           return <section key={day} aria-labelledby={`notification-day-${day}`} className="space-y-2">
             <div className="flex items-center justify-between pl-1">
               <h3 id={`notification-day-${day}`} className="text-lg font-semibold">{label}</h3>
-              <button type="button" aria-label={`Clear notifications for ${label}`} disabled={!!opening || markingAll} onClick={() => void remove(group.map(item => item.id))} className="grid h-11 w-11 place-items-center rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-slate-800">
+              <button type="button" aria-label={day === partialDay ? `Clear loaded notifications for ${label}` : `Clear notifications for ${label}`} disabled={!!opening || markingAll} onClick={() => void remove(group.map(item => item.id))} className="grid h-11 w-11 place-items-center rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-slate-800">
                 <span className="grid size-6 place-items-center rounded-full bg-slate-100 dark:bg-slate-800"><X className="size-3.5" aria-hidden="true" /></span>
               </button>
             </div>
@@ -136,6 +155,12 @@ export function NotificationInbox({ items, unreadCount, loading, error, pushStat
             })}
           </section>;
         })}
+      </div>}
+      {moreError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{moreError}</p>}
+      {hasMore && <div className="flex justify-center py-3" aria-busy={loadingMore}>
+        <button type="button" className="ui-secondary" disabled={loading || loadingMore} onClick={() => void loadMore()}>
+          {loadingMore ? 'Loading older notifications…' : moreError ? 'Retry older notifications' : 'Load older notifications'}
+        </button>
       </div>}
     </div>
   </div>;

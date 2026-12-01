@@ -2,6 +2,8 @@ name: Check assignment notifications
 on:
   push:
     branches: ['main', 'feature/android-assignment-notifications']
+  pull_request:
+    branches: ['main']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,24 +33,49 @@ jobs:
       PGPASSWORD: notifications-test-only
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Verify migration and assignment flows in isolated PostgreSQL
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Enable pg_cron in the disposable PostgreSQL service
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/assignment_schema_fixture.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261025031548_assignment_notifications.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261025162229_admin_announcements.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261025162408_private_announcement_operations.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261026012319_narrow_announcement_admin_endpoints.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/assignment_notifications.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/admin_announcements.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/personal_notes_ci_fixture.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261026065130_personal_notepad.sql
-          sed '/^select cron.schedule/d' supabase/migrations/20261026065759_calendar_notification_reminders.sql | psql -h localhost -U postgres -v ON_ERROR_STOP=1
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/personal_notes_and_reminders.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261028171857_security_hardening.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/security_hardening.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/optional_directory_accounts.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c 'alter table public.profiles add column avatar_url text;'
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261030161919_directory_profile_avatars.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/profile_avatars.sql
-          sed '/^select cron\./d' supabase/migrations/20261031024932_service_reminders_and_notification_read.sql | psql -h localhost -U postgres -v ON_ERROR_STOP=1
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f test/notification_schedules.sql
+          docker exec "$POSTGRES_CONTAINER" bash -euc '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends postgresql-17-cron
+            printf "\nshared_preload_libraries = pg_cron\ncron.database_name = qnlbc_migration_test\ncron.launch_active_jobs = off\n" >> "$PGDATA/postgresql.conf"
+          '
+          docker restart "$POSTGRES_CONTAINER"
+          for attempt in {1..30}; do
+            if pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          createdb -h 127.0.0.1 -U postgres qnlbc_migration_test
+          psql -h 127.0.0.1 -U postgres -d qnlbc_migration_test -v ON_ERROR_STOP=1 \
+            -c 'create extension pg_cron with schema pg_catalog;'
+      - name: Replay all repository migrations and run database checks
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: qnlbc_migration_test
+        run: node test/run_database_checks.mjs
+      - name: Back up and restore synthetic database records to a clean destination
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          psql -h 127.0.0.1 -U postgres -d qnlbc_migration_test -v ON_ERROR_STOP=1 -f test/restore_drill_seed.sql
+          createdb -h 127.0.0.1 -U postgres qnlbc_restore_test
+          psql -h 127.0.0.1 -U postgres -d qnlbc_restore_test -v ON_ERROR_STOP=1 -c 'drop schema public;'
+          docker exec -e PGPASSWORD "$POSTGRES_CONTAINER" pg_dump -h 127.0.0.1 -U postgres \
+            -Fc --no-publications --schema=public --schema=auth --schema=storage --schema=qnlbc_private \
+            qnlbc_migration_test > "$RUNNER_TEMP/qnlbc-restore-test.dump"
+          docker exec -i -e PGPASSWORD "$POSTGRES_CONTAINER" pg_restore -h 127.0.0.1 -U postgres \
+            --exit-on-error --single-transaction -d qnlbc_restore_test < "$RUNNER_TEMP/qnlbc-restore-test.dump"
+          psql -h 127.0.0.1 -U postgres -d qnlbc_restore_test -v ON_ERROR_STOP=1 -f test/restore_drill_verify.sql
+      - name: Verify atomic Practice save, replay, conflicts and permissions
+        run: |
+          createdb -h localhost -U postgres qnlbc_practice_test
+          psql -h localhost -U postgres -d qnlbc_practice_test -v ON_ERROR_STOP=1 \
+            -f test/atomic_practice_save_fixture.sql \
+            -f supabase/migrations/20261201101613_atomic_practice_save.sql \
+            -f test/atomic_practice_save.sql

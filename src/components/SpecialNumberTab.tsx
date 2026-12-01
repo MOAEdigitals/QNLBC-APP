@@ -1,3 +1,4 @@
+import { EditorDialog } from './EditorDialog';
 import { useLiveClock } from '../hooks/useLiveClock';
 import { SuccessIcon, CopyIcon as Copy, LoadingIcon as Loader2 } from './AnimatedIcons';
 import { copyWithFeedback } from '../services/clipboard';
@@ -48,10 +49,8 @@ import {
 } from '../utils/audioStorage';
 import { uploadMediaToCloudStorage, syncLocalAudioToCloud } from '../services/cloudMediaStorage';
 import { generateUUID, isUUID } from '../services/supabaseData';
-import {
-  resolveMediaUrl,
-  getYouTubeEmbedUrl,
-} from '../utils/mediaUtils';
+import { getYouTubeEmbedUrl } from '../utils/mediaUtils';
+import { ManagedMediaPlayer } from './ManagedMediaPlayer';
 import { AutofillInput } from './AutofillInput';
 import { PracticeAudioTrackRow } from './PracticeAudioTrackRow';
 import { recordDiagnostic } from '../services/diagnostics';
@@ -126,6 +125,7 @@ interface SpecialNumberTabProps {
     part: PracticePartTrack
   ) => Promise<PracticePartTrack | void> | void;
   onDeletePracticeVocalPart?: (part: PracticePartTrack) => Promise<void> | void;
+  onSyncPracticeAudio?: (practiceId: string, kind: 'practice' | 'vocal_part', trackId: string, previousUrl: string, cloudUrl: string) => Promise<void>;
   onSavePracticeTrack?: (
     practiceId: string,
     attachment: SongAttachment,
@@ -170,6 +170,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
   onDeleteSpecialNumber,
   onSavePracticeEntry,
   onSavePracticeVocalPart,
+  onSyncPracticeAudio,
   onDeletePracticeVocalPart,
   onSavePracticeTrack,
   onDeletePracticeTrack,
@@ -242,6 +243,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
 
   // Practice Audio Cloud Sync status & user feedback state
   const [isSyncingPracticeAudios, setIsSyncingPracticeAudios] = useState(false);
+  const practiceAudioSyncRef = useRef(false);
   const [syncStatusBanner, setSyncStatusBanner] = useState<{
     type: 'syncing' | 'success' | 'info';
     message: string;
@@ -1091,11 +1093,12 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
     try {
 
     const trimmedTitle = editingPractice.songTitle.trim();
-    const isNew = !editingPractice.id || !practiceEntries.some((p) => p.id === editingPractice.id);
+    const isNew = editingPractice.revision === undefined;
     const lyrics = editingPractice.lyrics ?? '';
 
     const entryToSave: Partial<PracticeGroupEntry> = {
-      ...(isNew ? {} : { id: editingPractice.id }),
+      id: editingPractice.id,
+      revision: editingPractice.revision,
       groupName: editingPractice.groupName?.trim() || '',
       songTitle: trimmedTitle,
       songId: scheduledSongMode === 'select' ? editingPractice.songId : undefined,
@@ -1109,8 +1112,6 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
       lyricsMode: editingPractice.lyricsMode ?? editingPractice.lyrics_mode ?? 'live',
       lyricsSnapshot: lyrics,
       notes: editingPractice.notes?.trim() || '',
-      customAttachments: editingPractice.customAttachments || [],
-      vocalParts: editingPractice.vocalParts || [],
       isDone: editingPractice.isDone || false,
     };
 
@@ -1447,280 +1448,95 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
     }
   };
 
-  const handleDeleteTrack = async (group: PracticeGroupEntry, trackIndex: number, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    const liveGroup = practiceEntries.find((p) => p.id === group.id) || group;
-    const currentList = [...(liveGroup.customAttachments || liveGroup.attachments || [])];
-    const deleted = currentList[trackIndex];
-    if (deleted && onDeletePracticeTrack) {
-      await onDeletePracticeTrack(deleted);
-      return;
-    }
-    const updated = currentList.filter((_, i) => i !== trackIndex);
-    const currentVocalParts = liveGroup.vocalParts && liveGroup.vocalParts.length > 0
-      ? liveGroup.vocalParts
-      : liveGroup.parts || [];
+  const canSyncPracticeAudio = Boolean(onSyncPracticeAudio &&
+    (currentUser?.role === 'admin' || currentUser?.permissions?.canUpload));
 
-    if (onSavePracticeEntry) {
-      onSavePracticeEntry({
-        ...liveGroup,
-        customAttachments: updated,
-        attachments: updated,
-        vocalParts: currentVocalParts,
-        parts: currentVocalParts,
-        updatedAt: new Date().toISOString(),
-      });
+  const handleDeleteTrack = async (track: SongAttachment, event?: React.MouseEvent) => {
+    event?.stopPropagation();
+    try {
+      await onDeletePracticeTrack?.(track);
+    } catch (error) {
+      setSyncStatusBanner({ type: 'info', message: error instanceof Error ? error.message : 'Could not delete the track. Refresh before retrying.' });
     }
   };
 
-  const handleUpdateTrackAudioUrl = (group: PracticeGroupEntry, trackIndex: number, newCloudUrl: string) => {
-    if (!group || !newCloudUrl) return;
-    const liveGroup = practiceEntries.find((p) => p.id === group.id) || group;
-    const currentList = [...(liveGroup.customAttachments || liveGroup.attachments || [])];
-    if (!currentList[trackIndex]) return;
-
-    const updated = currentList.map((att, idx) => {
-      if (idx === trackIndex) {
-        return { ...att, url: newCloudUrl };
-      }
-      return att;
-    });
-
-    const currentVocalParts = liveGroup.vocalParts && liveGroup.vocalParts.length > 0
-      ? liveGroup.vocalParts
-      : liveGroup.parts || [];
-
-    if (onSavePracticeEntry) {
-      onSavePracticeEntry({
-        ...liveGroup,
-        customAttachments: updated,
-        attachments: updated,
-        vocalParts: currentVocalParts,
-        parts: currentVocalParts,
-        updatedAt: new Date().toISOString(),
-      });
-    }
-  };
-
-  const handleUpdateVocalPartAudioUrl = (group: PracticeGroupEntry, partIndex: number, newCloudUrl: string) => {
-    if (!group || !newCloudUrl) return;
-    const liveGroup = practiceEntries.find((p) => p.id === group.id) || group;
-    const currentList = [...(liveGroup.vocalParts || liveGroup.parts || [])];
-    if (!currentList[partIndex]) return;
-
-    const updated = currentList.map((part, idx) => {
-      if (idx === partIndex) {
-        return { ...part, audioUrl: newCloudUrl };
-      }
-      return part;
-    });
-
-    const currentAttachments = liveGroup.customAttachments && liveGroup.customAttachments.length > 0
-      ? liveGroup.customAttachments
-      : liveGroup.attachments || [];
-
-    if (onSavePracticeEntry) {
-      onSavePracticeEntry({
-        ...liveGroup,
-        vocalParts: updated,
-        parts: updated,
-        customAttachments: currentAttachments,
-        attachments: currentAttachments,
-        updatedAt: new Date().toISOString(),
-      });
-    }
-  };
-
-  // Auto-sync any tracks stuck in local IndexedDB to Cloudflare R2 if this device holds the audio data
-  useEffect(() => {
-    if (readOnly || !practiceEntries || practiceEntries.length === 0 || !onSavePracticeEntry) return;
-
-    let isCancelled = false;
-
-    const runAutoSync = async () => {
-      let syncedAny = 0;
-      for (const group of practiceEntries) {
-        let hasChanges = false;
-        let updatedAtts = [...(group.customAttachments || group.attachments || [])];
-        let updatedParts = [...(group.vocalParts || group.parts || [])];
-
-        for (let i = 0; i < updatedAtts.length; i++) {
-          const att = updatedAtts[i];
-          const rawUrl = (att.url || '').trim();
-          if (rawUrl.startsWith('indexeddb:') || rawUrl.startsWith('data:')) {
-            const cleanId = rawUrl.replace(/^indexeddb:/, '');
-            const localData = rawUrl.startsWith('data:') ? rawUrl : await getAudioFromStorage(cleanId, att.id);
-            if (localData && !isCancelled) {
-              try {
-                const cloudUrl = await syncLocalAudioToCloud(cleanId, att.name || 'track', att.id);
-                if (cloudUrl && !isCancelled) {
-                  updatedAtts[i] = { ...att, url: cloudUrl };
-                  hasChanges = true;
-                  syncedAny++;
-                  console.log(`[Auto-Sync] Cloud-synced practice track ${att.name || att.id} -> ${cloudUrl}`);
-                }
-              } catch (err) {
-                console.warn('[Auto-Sync] Could not upload local track to Cloud:', err);
-              }
-            }
-          }
-        }
-
-        for (let i = 0; i < updatedParts.length; i++) {
-          const part = updatedParts[i];
-          const rawUrl = (part.audioUrl || '').trim();
-          if (rawUrl.startsWith('indexeddb:') || rawUrl.startsWith('data:')) {
-            const cleanId = rawUrl.replace(/^indexeddb:/, '');
-            const localData = rawUrl.startsWith('data:') ? rawUrl : await getAudioFromStorage(cleanId, part.id);
-            if (localData && !isCancelled) {
-              try {
-                const cloudUrl = await syncLocalAudioToCloud(cleanId, part.partLabel || 'vocal_part', part.id);
-                if (cloudUrl && !isCancelled) {
-                  updatedParts[i] = { ...part, audioUrl: cloudUrl };
-                  hasChanges = true;
-                  syncedAny++;
-                  console.log(`[Auto-Sync] Cloud-synced vocal part ${part.partLabel || part.id} -> ${cloudUrl}`);
-                }
-              } catch (err) {
-                console.warn('[Auto-Sync] Could not upload local vocal part to Cloud:', err);
-              }
-            }
-          }
-        }
-
-        if (hasChanges && !isCancelled) {
-          const updatedGroup = {
-            ...group,
-            customAttachments: updatedAtts,
-            attachments: updatedAtts,
-            vocalParts: updatedParts,
-            parts: updatedParts,
-            updatedAt: new Date().toISOString(),
-          };
-          onSavePracticeEntry(updatedGroup);
-        }
-      }
-
-      if (syncedAny > 0 && !isCancelled) {
-        setSyncStatusBanner({
-          type: 'success',
-          message: `Auto-synced ${syncedAny} practice audio track${syncedAny > 1 ? 's' : ''} to Cloud Media Storage! Now available on all devices.`,
-        });
-        setTimeout(() => setSyncStatusBanner(null), 8000);
-      }
-    };
-
-    const timeout = setTimeout(runAutoSync, 1200);
-    return () => {
-      isCancelled = true;
-      clearTimeout(timeout);
-    };
-  }, [practiceEntries, onSavePracticeEntry, readOnly]);
-
-  // Manual trigger for user to upload all local practice audio tracks to Cloud Media Storage
-  const handleSyncAllLocalPracticeAudios = async () => {
-    if (readOnly || !practiceEntries || practiceEntries.length === 0 || !onSavePracticeEntry) return;
-    setIsSyncingPracticeAudios(true);
-    setSyncStatusBanner({
-      type: 'syncing',
-      message: 'Checking local device storage and uploading audio files to cloud media storage...',
-    });
-
-    let uploadedCount = 0;
-    let totalLocalFound = 0;
-
-    for (const group of practiceEntries) {
-      let hasChanges = false;
-      const updatedAtts = [...(group.customAttachments || group.attachments || [])];
-      const updatedParts = [...(group.vocalParts || group.parts || [])];
-
-      for (let i = 0; i < updatedAtts.length; i++) {
-        const att = updatedAtts[i];
-        const rawUrl = (att.url || '').trim();
-        if (rawUrl.startsWith('indexeddb:') || rawUrl.startsWith('data:')) {
-          totalLocalFound++;
-          const cleanId = rawUrl.replace(/^indexeddb:/, '');
-          const localData = rawUrl.startsWith('data:') ? rawUrl : await getAudioFromStorage(cleanId, att.id);
-          if (localData) {
-            try {
-              setSyncStatusBanner({
-                type: 'syncing',
-                message: `Uploading "${att.name || 'track'}" to Cloudflare R2 media storage...`,
-              });
-              const cloudUrl = await syncLocalAudioToCloud(cleanId, att.name || 'track', att.id);
-              if (cloudUrl) {
-                updatedAtts[i] = { ...att, url: cloudUrl };
-                hasChanges = true;
-                uploadedCount++;
-              }
-            } catch (err) {
-              console.warn('Error syncing track:', err);
-            }
-          }
-        }
-      }
-
-      for (let i = 0; i < updatedParts.length; i++) {
-        const part = updatedParts[i];
-        const rawUrl = (part.audioUrl || '').trim();
-        if (rawUrl.startsWith('indexeddb:') || rawUrl.startsWith('data:')) {
-          totalLocalFound++;
-          const cleanId = rawUrl.replace(/^indexeddb:/, '');
-          const localData = rawUrl.startsWith('data:') ? rawUrl : await getAudioFromStorage(cleanId, part.id);
-          if (localData) {
-            try {
-              setSyncStatusBanner({
-                type: 'syncing',
-                message: `Uploading vocal part "${part.partLabel || 'vocal'}" to Cloudflare R2 media storage...`,
-              });
-              const cloudUrl = await syncLocalAudioToCloud(cleanId, part.partLabel || 'vocal_part', part.id);
-              if (cloudUrl) {
-                updatedParts[i] = { ...part, audioUrl: cloudUrl };
-                hasChanges = true;
-                uploadedCount++;
-              }
-            } catch (err) {
-              console.warn('Error syncing vocal part:', err);
-            }
-          }
-        }
-      }
-
-      if (hasChanges) {
-        const updatedGroup = {
-          ...group,
-          customAttachments: updatedAtts,
-          attachments: updatedAtts,
-          vocalParts: updatedParts,
-          parts: updatedParts,
-          updatedAt: new Date().toISOString(),
-        };
-        onSavePracticeEntry(updatedGroup);
-      }
-    }
-
-    setIsSyncingPracticeAudios(false);
-
-    if (uploadedCount > 0) {
-      setSyncStatusBanner({
-        type: 'success',
-        message: `Successfully uploaded ${uploadedCount} audio track${uploadedCount > 1 ? 's' : ''} to Cloud Media Storage! Now available on all devices.`,
-      });
-      setTimeout(() => setSyncStatusBanner(null), 8000);
-    } else if (totalLocalFound > 0) {
-      setSyncStatusBanner({
-        type: 'info',
-        message: `${totalLocalFound} track${totalLocalFound > 1 ? 's are' : ' is'} stored locally on another device (e.g. phone). Open the Practice tab on that phone to auto-sync to the cloud, or re-attach the MP3 here.`,
-      });
-      setTimeout(() => setSyncStatusBanner(null), 10000);
+  const handleUpdateTrackAudioUrl = async (group: PracticeGroupEntry, track: SongAttachment, cloudUrl: string) => {
+    const previousUrl = track.url || track.urlOrData;
+    if (previousUrl && onSyncPracticeAudio) {
+      await onSyncPracticeAudio(group.id, 'practice', track.id, previousUrl, cloudUrl);
+    } else if (!previousUrl && onSavePracticeTrack) {
+      await onSavePracticeTrack(group.id, { ...track, url: cloudUrl, urlOrData: cloudUrl }, track.position);
     } else {
-      setSyncStatusBanner({
-        type: 'success',
-        message: 'All practice audio tracks are synced to cloud storage and available on all devices!',
-      });
-      setTimeout(() => setSyncStatusBanner(null), 5000);
+      throw new Error('Could not save this track.');
     }
   };
+
+  const handleUpdateVocalPartAudioUrl = async (group: PracticeGroupEntry, part: PracticePartTrack, cloudUrl: string) => {
+    const previousUrl = part.audioUrl || part.urlOrData;
+    if (previousUrl && onSyncPracticeAudio) {
+      await onSyncPracticeAudio(group.id, 'vocal_part', part.id, previousUrl, cloudUrl);
+    } else if (!previousUrl && onSavePracticeVocalPart) {
+      await onSavePracticeVocalPart(group.id, { ...part, audioUrl: cloudUrl, urlOrData: cloudUrl });
+    } else {
+      throw new Error('Could not save this vocal part.');
+    }
+  };
+
+  const syncPracticeAudio = async (manual: boolean) => {
+    if (readOnly || !canSyncPracticeAudio || !onSyncPracticeAudio || practiceAudioSyncRef.current) return;
+    practiceAudioSyncRef.current = true;
+    setIsSyncingPracticeAudios(true);
+    if (manual) setSyncStatusBanner({ type: 'syncing', message: 'Checking and syncing local practice audio…' });
+    let synced = 0;
+    let unavailable = 0;
+    let failed = 0;
+    try {
+      for (const group of practiceEntries) {
+        const tracks = (group.customAttachments || group.attachments || []).map(track => ({
+          id: track.id, name: track.name || 'track', source: track.url || track.urlOrData, kind: 'practice' as const,
+        }));
+        const parts = (group.vocalParts || group.parts || []).map(part => ({
+          id: part.id, name: part.name || part.partLabel, source: part.audioUrl || part.urlOrData, kind: 'vocal_part' as const,
+        }));
+        for (const { id, name, source, kind } of [...tracks, ...parts]) {
+          if (!source || !/^(indexeddb:|data:)/.test(source)) continue;
+          try {
+            const cloudUrl = source.startsWith('data:')
+              ? (await uploadMediaToCloudStorage(source, id, name)).url
+              : await syncLocalAudioToCloud(source, name, id);
+            if (!cloudUrl) { unavailable++; continue; }
+            await onSyncPracticeAudio(group.id, kind, id, source, cloudUrl);
+            synced++;
+          } catch {
+            failed++;
+          }
+        }
+      }
+      if (failed || (manual && unavailable)) {
+        const details = [
+          synced && `${synced} synced.`,
+          failed && `${failed} could not be synced. Refresh and try again.`,
+          unavailable && `${unavailable} unavailable on this device.`,
+        ].filter(Boolean);
+        setSyncStatusBanner({ type: 'info', message: details.join(' ') });
+      } else if (synced || manual) {
+        setSyncStatusBanner({ type: 'success', message: synced
+          ? `Synced ${synced} practice audio track${synced === 1 ? '' : 's'}.`
+          : 'No local practice audio needed syncing.' });
+      }
+    } finally {
+      practiceAudioSyncRef.current = false;
+      setIsSyncingPracticeAudios(false);
+    }
+  };
+
+  const syncPracticeAudioRef = useRef(syncPracticeAudio);
+  syncPracticeAudioRef.current = syncPracticeAudio;
+  useEffect(() => {
+    if (activeSubTab !== 'practice' || readOnly || !canSyncPracticeAudio || !practiceTrackStats.local) return;
+    const timer = window.setTimeout(() => { void syncPracticeAudioRef.current(false); }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [activeSubTab, canSyncPracticeAudio, practiceTrackStats.local, readOnly]);
 
   // Handlers for Add/Edit Vocal Part Modal
   const handleOpenAddVocalPartModal = (
@@ -1887,20 +1703,16 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
     }
   };
 
-  const handleDeleteVocalPart = async (group: PracticeGroupEntry, partIndex: number, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    const currentList = [...(group.vocalParts && group.vocalParts.length > 0 ? group.vocalParts : (group.parts || []))];
-    const deletedPart = currentList[partIndex];
-    if (deletedPart && onDeletePracticeVocalPart) {
-      await onDeletePracticeVocalPart(deletedPart);
-      if (deletedPart.id) await deleteAudioFromStorage(deletedPart.id);
+  const handleDeleteVocalPart = async (part: PracticePartTrack) => {
+    if (!onDeletePracticeVocalPart) return;
+    try {
+      await onDeletePracticeVocalPart(part);
+    } catch (error) {
+      setSyncStatusBanner({ type: 'info', message: error instanceof Error ? error.message : 'Could not delete the vocal part. Refresh before retrying.' });
       return;
     }
-    if (deletedPart?.id) await deleteAudioFromStorage(deletedPart.id);
-    const updated = currentList.filter((_, i) => i !== partIndex);
-    if (onSavePracticeEntry) {
-      onSavePracticeEntry({ ...group, vocalParts: updated, parts: updated, updatedAt: new Date().toISOString() });
-    }
+    try { await deleteAudioFromStorage(part.id); }
+    catch { /* The database deletion has already completed. */ }
   };
 
   const renderScheduleEntries = (items: SpecialNumberEntry[], completed=false) => monthList(items, item => item.scheduledDate, ['song number', 'song numbers'], { hidden: completed, archive: !completed, revealArchive: !!scheduleSearchQuery.trim(), revealDate: filteredScheduleEntries.find(item => item.id === selectedEntryId)?.scheduledDate }).render((item) => {
@@ -2106,6 +1918,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
           {/* Cloud Media Sync Banner & Feedback */}
           {syncStatusBanner && (
             <div
+              role={syncStatusBanner.type === 'info' ? 'alert' : 'status'}
               className={`p-3 rounded-xl border flex items-start gap-2.5 text-xs transition-all animate-in fade-in slide-in-from-top-2 duration-200 ${
                 syncStatusBanner.type === 'syncing'
                   ? 'bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800 text-sky-900 dark:text-sky-200'
@@ -2142,10 +1955,10 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
 
               {/* Cloud Media Sync Status & Manual Sync Action */}
               <div className="flex items-center gap-2">
-                {practiceTrackStats.local > 0 ? (
+                {practiceTrackStats.local > 0 && canSyncPracticeAudio ? (
                   <button
                     type="button"
-                    onClick={handleSyncAllLocalPracticeAudios}
+                    onClick={() => void syncPracticeAudio(true)}
                     disabled={isSyncingPracticeAudios}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-400 border border-sky-500/30 transition-all cursor-pointer shadow-xs active:scale-98"
                     title="Upload local audio files stored on this device to Cloudflare R2 media storage"
@@ -2216,7 +2029,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                             type="button"
                             onClick={() => {
                               resetScheduledSong(group);
-                              setEditingPractice(group);
+                              setEditingPractice({ ...group, revision: group.revision ?? 1 });
                               setIsEditingPractice(true);
                             }}
                             className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
@@ -2325,9 +2138,9 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                                           setPlayingTrackId(current => current === part.id ? null : current);
                                         }}
                                         onEdit={readOnly ? undefined : () => handleOpenAddVocalPartModal(group, pIdx)}
-                                        onDelete={readOnly ? undefined : () => handleDeleteVocalPart(group, pIdx)}
+                                        onDelete={readOnly || !onDeletePracticeVocalPart ? undefined : () => handleDeleteVocalPart(part)}
                                         onRecordNewAudio={readOnly ? undefined : () => handleOpenAddVocalPartModal(group, pIdx, 'record')}
-                                        onAudioUrlUpdated={readOnly ? undefined : (newCloudUrl) => handleUpdateVocalPartAudioUrl(group, pIdx, newCloudUrl)}
+                                        onAudioUrlUpdated={readOnly || !canSyncPracticeAudio ? undefined : (newCloudUrl) => handleUpdateVocalPartAudioUrl(group, part, newCloudUrl)}
                                       />
                                     );
                                   })}
@@ -2397,7 +2210,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                                           </button>
                                           <button
                                             type="button"
-                                            onClick={(e) => handleDeleteTrack(group, aIdx, e)}
+                                            onClick={(e) => void handleDeleteTrack(att, e)}
                                             className="w-7 h-7 rounded-lg flex items-center justify-center text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                                             title="Delete Track"
                                           >
@@ -2427,8 +2240,8 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                                         setPlayingTrackId(current => current === att.id ? null : current);
                                       }}
                                       onEdit={readOnly ? undefined : () => handleOpenAddTrackModal(group, aIdx)}
-                                      onDelete={readOnly ? undefined : () => handleDeleteTrack(group, aIdx)}
-                                      onAudioUrlUpdated={readOnly ? undefined : (newCloudUrl) => handleUpdateTrackAudioUrl(group, aIdx, newCloudUrl)}
+                                      onDelete={readOnly || !onDeletePracticeTrack ? undefined : () => handleDeleteTrack(att)}
+                                      onAudioUrlUpdated={readOnly || !canSyncPracticeAudio ? undefined : (newCloudUrl) => handleUpdateTrackAudioUrl(group, att, newCloudUrl)}
                                     />
                                   );
                                 })}
@@ -2491,13 +2304,12 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                                     }
 
                                     return (
-                                      <video
-                                        ref={(el) => {
+                                      <ManagedMediaPlayer
+                                        kind="video"
+                                        videoRef={(el) => {
                                           practiceMediaRef.current = el;
                                         }}
-                                        src={resolveMediaUrl(activePracticeMedia.url)}
-                                        controls
-                                        autoPlay
+                                        source={activePracticeMedia.url}
                                         loop={isLooping}
                                         className="w-full max-h-64 rounded-xl bg-black"
                                       />
@@ -2656,7 +2468,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
       {/* SCHEDULE MODAL (Create / Edit Special Number) */}
       {/* ========================================================================= */}
       {!readOnly && isEditingSchedule && editingSchedule && (
-        <div role="dialog" aria-modal="true" className="ui-form-screen fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <EditorDialog label="Special song number editor" className="ui-form-screen fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden my-4">
             <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -2667,7 +2479,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                     : 'Schedule song'}
                 </span>
               </h3>
-              <button
+              <button data-dialog-close aria-label="Close editor"
                 disabled={isSavingSchedule}
                 onClick={() => { setScheduleSaveError(null); setIsEditingSchedule(false); }}
                 className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer"
@@ -2786,25 +2598,25 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
               </div>
             </form>
           </div>
-        </div>
+        </EditorDialog>
       )}
 
       {/* ========================================================================= */}
       {/* PRACTICE MODAL (Create / Edit Singing Group Practice) */}
       {/* ========================================================================= */}
       {!readOnly && isEditingPractice && editingPractice && (
-        <div role="dialog" aria-modal="true" className="ui-form-screen fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <EditorDialog label="Practice editor" className="ui-form-screen fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white dark:bg-slate-900 w-full max-w-xl rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden my-6">
             <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Users className="w-4 h-4 text-slate-700 dark:text-slate-300" />
                 <span>
-                  {editingPractice.id && practiceEntries.some((p) => p.id === editingPractice.id)
+                  {editingPractice.revision !== undefined
                     ? 'Edit practice'
                     : 'New practice'}
                 </span>
               </h3>
-              <button
+              <button data-dialog-close
                 type="button"
                 onClick={() => setIsEditingPractice(false)}
                 disabled={isSavingPractice}
@@ -2910,28 +2722,28 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                 >
                   {isSavingPractice
                     ? 'Saving…'
-                    : editingPractice.id && practiceEntries.some((p) => p.id === editingPractice.id)
+                    : editingPractice.revision !== undefined
                     ? 'Save changes'
                     : 'Create practice'}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </EditorDialog>
       )}
 
       {/* ========================================================================= */}
       {/* ADD / EDIT TRACK OR ATTACHMENT MODAL (IMAGE 2 STYLE) */}
       {/* ========================================================================= */}
       {!readOnly && isAddingTrackModal && trackModalGroup && (
-        <div role="dialog" aria-modal="true" className="ui-form-screen fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <EditorDialog label="Track or attachment editor" className="ui-form-screen fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden my-4">
             {/* Modal Header */}
             <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 {editingTrackIndex !== null ? 'Edit track or attachment' : 'Add track or attachment'}
               </h3>
-              <button
+              <button data-dialog-close
                 type="button"
                 onClick={() => {
                    if (savingTrackRef.current) return;
@@ -3113,21 +2925,21 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
               </div>
             </form>
           </div>
-        </div>
+        </EditorDialog>
       )}
 
       {/* ========================================================================= */}
       {/* ADD / EDIT VOCAL PART MODAL */}
       {/* ========================================================================= */}
       {!readOnly && isAddingVocalPartModal && vocalPartModalGroup && (
-        <div role="dialog" aria-modal="true" className="ui-form-screen fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <EditorDialog label="Vocal part editor" className="ui-form-screen fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden my-4">
             {/* Modal Header */}
             <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 {editingVocalPartIndex !== null ? 'Edit vocal part' : 'Add vocal part'}
               </h3>
-              <button
+              <button data-dialog-close
                 type="button"
                 onClick={handleCloseVocalPartModal}
                 disabled={isSavingVocalPart}
@@ -3429,14 +3241,14 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
               </fieldset>
             </form>
           </div>
-        </div>
+        </EditorDialog>
       )}
 
       {/* ========================================================================= */}
       {/* CHOIR MODAL (Create / Edit Choir Song Lineup) */}
       {/* ========================================================================= */}
       {!readOnly && isEditingChoir && editingChoir && (
-        <div role="dialog" aria-modal="true" className="ui-form-screen fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <EditorDialog label="Choir lineup editor" className="ui-form-screen fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-white dark:bg-slate-900 w-full max-w-xl rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden my-4">
             <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -3447,7 +3259,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                     : 'Line Up Choir Song'}
                 </span>
               </h3>
-              <button
+              <button data-dialog-close aria-label="Close editor"
                 type="button"
                 disabled={isSavingChoir}
                 onClick={() => { setChoirSaveError(null); setIsEditingChoir(false); }}
@@ -3524,7 +3336,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
               </div>
             </form>
           </div>
-        </div>
+        </EditorDialog>
       )}
 
       {/* Hidden File Input for Paperclip Audio / Track Uploads */}
@@ -3557,6 +3369,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
             } else if (activeSubTab === 'practice') {
               resetScheduledSong();
               setEditingPractice({
+                id: generateUUID(),
                 groupName: '',
                 songTitle: '',
                 assignedEvent: 'Sunday Service',

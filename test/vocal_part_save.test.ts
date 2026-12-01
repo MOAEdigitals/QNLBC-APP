@@ -84,7 +84,7 @@ function database() {
     },
   };
   const exports: any = {};
-  runInNewContext(compile(service.replaceAll('import.meta.env', '({})') + '\nexports.syncParts = syncPracticeVocalParts;'), dataReadContext({
+  runInNewContext(compile(service.replaceAll('import.meta.env', '({})')), dataReadContext({
     exports, console: quietConsole,
     require: (name: string) => {
       if (name === '../utils/songLyrics') return { cleanLeadingSongTitle };
@@ -93,7 +93,7 @@ function database() {
     },
   }));
   return {
-    rows, counts, save: exports.savePracticeVocalPart, syncParts: exports.syncParts,
+    rows, counts, save: exports.savePracticeVocalPart,
     failAttachments: (value: boolean) => { failAttachments = value; },
     failInsert: (value: boolean) => { failInsert = value; },
     loseInsertResponse: (value: boolean) => { loseInsertResponse = value; },
@@ -295,18 +295,6 @@ it('Custom Tenor 1 saves under the permitted label, keeps its display name and c
   assert.equal(ui.entries()[0].vocalParts[0].partLabel, 'Tenor 2');
 });
 
-it('whole-practice saves normalize custom labels too and standard labels clear stale custom names', async () => {
-  const db = database();
-  await db.syncParts(practiceId,[{id:partId,partLabel:'Tenor 1'}]);
-  const row = db.rows.vocal_parts[0];
-  assert.equal(row.label,'Custom');
-  assert.equal(row.custom_label,'Tenor 1');
-  await db.syncParts(practiceId,[{id:row.id,partLabel:'Custom',custom_label:'Tenor 2'}]);
-  assert.equal(row.custom_label,'Tenor 2');
-  await db.save(practiceId,{id:row.id,partLabel:'Tenor',customLabel:'Old custom name'});
-  assert.equal(row.label,'Tenor');
-  assert.equal(row.custom_label,null);
-});
 
 it('blank custom names keep the draft and attached audio without creating a database row', async () => {
   const db = database();

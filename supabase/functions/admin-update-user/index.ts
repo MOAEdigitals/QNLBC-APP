@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.116.0';
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (request.method !== 'POST') return Response.json({ error: 'Method not allowed.' }, { status: 405, headers: cors });
   try {
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
     const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
@@ -11,6 +12,7 @@ Deno.serve(async (request) => {
     const { data: profile } = await admin.from('profiles').select('role, active').eq('id', caller.user.id).maybeSingle();
     if (!profile?.active || profile.role !== 'admin') throw new Error('Administrator access required.');
     const body = await request.json();
+    if (body.password) throw new Error('Issue a one-time reset code to change a member password.');
     const userId = String(body.userId || '');
     const username = String(body.username || '').trim().toLowerCase();
     if (!userId) throw new Error('User is required.');
@@ -26,11 +28,9 @@ Deno.serve(async (request) => {
       displayName = person.name;
     }
     if (!displayName || displayName.length > 160) throw new Error('Name must contain 1–160 characters.');
-    const password = String(body.password || '');
     if (!userId) throw new Error('User is required.');
     if (!/^[a-z0-9_.-]{3,40}$/.test(username)) throw new Error('Username must be 3–40 letters, numbers, dots, dashes, or underscores.');
-    if (password && password.length < 10) throw new Error('Password must contain at least 10 characters.');
-    const updates = { app_metadata: { ...target.user.app_metadata, directory_member_id: directoryMemberId || null }, email: `${username}@qnlbc.local`, user_metadata: { username, display_name: displayName }, ...(password ? { password } : {}) };
+    const updates = { app_metadata: { ...target.user.app_metadata, directory_member_id: directoryMemberId || null }, email: `${username}@qnlbc.local`, user_metadata: { username, display_name: displayName } };
     const { error } = await admin.auth.admin.updateUserById(userId, updates);
     if (error) throw error;
     // The Auth trigger updates profile identity in the same transaction.

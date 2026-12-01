@@ -140,7 +140,8 @@ test('mixer starts audio within the tap and retries supported sources inside the
   assert.match(tap, /startPlayback\(audio\);\s*onPlay\(\);/);
   assert.doesNotMatch(tap, /window.open/);
   assert.match(trackRow, /mediaHash\(await dataUrlToBlob\(cached\)\) === hash/);
-  assert.match(trackRow, /localAudio\?\.src === resolvedAudioSrc \? cloud/);
+  assert.match(trackRow, /localAudio\?\.src === resolvedAudioSrc \|\| expired \? cloud/);
+  assert.match(trackRow, /await getMediaPlaybackUrl\(audioUrl\)/);
   assert.doesNotMatch(trackRow, /currentTime = 1e101/);
   assert.match(practiceTab, /setPlayingTrackId\(current => current === part.id \? null : current\)/);
 });

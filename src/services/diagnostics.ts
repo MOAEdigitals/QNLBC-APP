@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 
-type Area = 'vocal-part-save' | 'audio-playback' | 'offline-download' | 'data-refresh';
+type Area = 'vocal-part-save' | 'audio-playback' | 'offline-download' | 'data-refresh' | 'app-runtime';
 const events: { area: Area; code: string; at: string }[] = [];
 export function recordDiagnostic(area: Area, error: unknown) {
   const value = error as { code?: unknown; name?: unknown } | null;

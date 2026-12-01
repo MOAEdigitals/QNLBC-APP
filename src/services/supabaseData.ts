@@ -87,10 +87,11 @@ export async function fetchCurrentUserProfile(userId: string, surfaceConnectionE
     .from('profiles')
     .select('*')
     .eq('id', userId)
-    .single();
+    .abortSignal(AbortSignal.timeout(15000))
+    .maybeSingle();
 
   if (error || !data) {
-    if (surfaceConnectionError && error && (status === 0 || status === 429 || status >= 500)) throw error;
+    if (surfaceConnectionError && error) throw Object.assign(new Error('Could not verify your account.'), { status });
     console.warn('Failed to load profile for user', userId, error);
     return null;
   }
@@ -261,20 +262,36 @@ export async function updateMyAvatar(avatar: string | null): Promise<UserAccount
     } finally { finishReadMutation(); }
 }
 
-export async function createManagedUser(input: { username: string; password: string; displayName: string; directoryMemberId?: string | null }): Promise<{ id: string }> {
+export type IssuedAccountAccess = { code: string; expiresAt: string };
+
+function readAccountCode(value: any): IssuedAccountAccess | null {
+  return typeof value?.code === 'string' && /^[a-f0-9]{48}$/.test(value.code)
+    && typeof value.expiresAt === 'string' && Date.parse(value.expiresAt) > Date.now()
+    ? { code: value.code, expiresAt: value.expiresAt } : null;
+}
+
+export async function createManagedUser(input: { username: string; displayName: string; directoryMemberId?: string | null }): Promise<{ id: string; access: IssuedAccountAccess | null }> {
   const finishReadMutation = beginReadMutation('profiles');
   try {
-    return await invokeAdminFunction('admin-create-user', input, 'Could not create account.');
+    const result = await invokeAdminFunction('admin-create-user', input, 'Could not create account.');
+    return { id: result.id, access: readAccountCode(result.access) };
 
     } finally { finishReadMutation(); }
 }
 
-export async function updateManagedUser(input: { userId: string; username: string; displayName: string; directoryMemberId?: string | null; password?: string }): Promise<void> {
+export async function updateManagedUser(input: { userId: string; username: string; displayName: string; directoryMemberId?: string | null }): Promise<void> {
   const finishReadMutation = beginReadMutation('profiles');
   try {
     await invokeAdminFunction('admin-update-user', input, 'Could not update account.');
 
     } finally { finishReadMutation(); }
+}
+
+export async function issueManagedAccountCode(userId: string): Promise<IssuedAccountAccess> {
+  const result = await invokeAdminFunction('admin-issue-account-code', { userId }, 'Could not issue a reset code.');
+  const access = readAccountCode(result);
+  if (!access) throw new Error('The reset code could not be confirmed. Please try again.');
+  return access;
 }
 
 export async function deleteManagedUser(userId: string): Promise<void> {
@@ -437,32 +454,45 @@ export function mapSongFromDB(row: any): Song {
 export async function fetchSongs(): Promise<Song[]> {
   return latestRead('songs', async () => {
     if (!isSupabaseConfigured()) return [];
-    const first = await supabase.from('songs').select('*', { count: 'exact' }).is('deleted_at', null)
-      .order('title', { ascending: true }).order('id', { ascending: true }).range(0, 499);
+    const read = (offset: number, pageSize: number, counted = false) => {
+      let query = supabase.from('songs').select('*', counted ? { count: 'exact' } : undefined)
+        .is('deleted_at', null).order('title', { ascending: true }).order('id', { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      if (typeof query.abortSignal === 'function') query = query.abortSignal(AbortSignal.timeout(30000));
+      return query;
+    };
+    const first = await read(0, 500, true);
     if (first.error) throw first.error;
-    const initialRows: any[] = first.data || [];
-    if (typeof first.count === 'number') {
-      const rows: any[] = [...(first.data || [])];
-      for (let offset = 500; offset < first.count; offset += 2000) {
-        const starts = Array.from({ length: Math.min(4, Math.ceil((first.count - offset) / 500)) }, (_, i) => offset + i * 500);
-        const pages = await Promise.all(starts.map(start => supabase.from('songs').select('*').is('deleted_at', null)
-          .order('title', { ascending: true }).order('id', { ascending: true }).range(start, start + 499)));
-        for (const page of pages) { if (page.error) throw page.error; rows.push(...(page.data || [])); }
+    const rows: any[] = [...(first.data || [])];
+    const seen = new Set(rows.map(row => row.id));
+    const changed = () => new Error('Song library changed while loading. Please refresh.');
+    if (seen.size !== rows.length) throw changed();
+    const append = (page: typeof first) => {
+      if (page.error) throw page.error;
+      const batch = page.data || [];
+      for (const row of batch) {
+        if (seen.has(row.id)) throw changed();
+        seen.add(row.id);
+        rows.push(row);
       }
-      if (rows.length < first.count || new Set(rows.map(row => row.id)).size !== rows.length) throw new Error('Song library changed while loading. Please refresh.');
-      return rows.map(mapSongFromDB);
-    }
-    const rows: any[] = [...initialRows];
-    if (initialRows.length < 500) return rows.map(mapSongFromDB);
-    for (let offset = 500; ; offset += 500) {
-      const { data, error } = await supabase.from('songs').select('*').is('deleted_at', null)
-        .order('title', { ascending: true }).order('id', { ascending: true }).range(offset, offset + 499);
-      if (error) throw error;
-      rows.push(...(data || []));
-      if (!data || data.length < 500) return rows.map(mapSongFromDB);
-    }
+      return batch.length;
+    };
 
-    });
+    const count = first.count;
+    if (typeof count === 'number') {
+      const pageSize = rows.length;
+      if (!pageSize && count > 0) throw changed();
+      for (let offset = pageSize; offset < count; offset += 4 * pageSize) {
+        const starts = Array.from({ length: Math.min(4, Math.ceil((count - offset) / pageSize)) }, (_, index) => offset + index * pageSize);
+        const pages = await Promise.all(starts.map(start => read(start, pageSize)));
+        pages.forEach(append);
+      }
+      if (rows.length !== count) throw changed();
+    } else if (rows.length) {
+      while (append(await read(rows.length, 500))) { /* A short page can still precede more rows. */ }
+    }
+    return rows.map(mapSongFromDB);
+  });
 }
 
 export async function saveSong(song: Partial<Song>, isNew = false): Promise<Song> {
@@ -977,6 +1007,7 @@ function mapAttachmentFromDB(row: any): SongAttachment {
     uploadedAt: row.created_at,
     createdAt: row.created_at,
     revision: Number(row.revision) || 1,
+    position: row.position,
   };
 }
 
@@ -1019,6 +1050,49 @@ function mapPracticeRowToEntry(
     createdAt: row.created_at,
     updatedAt: row.updated_at || new Date().toISOString(),
   };
+}
+
+function mapPracticeSnapshot(practices: any[], vocalParts: any[], attachments: any[]): PracticeGroupEntry[] {
+  const practiceAttachmentsByOwner = new Map<string, SongAttachment[]>();
+  for (const attachment of attachments.filter(row => row.owner_type === 'practice')) {
+    const list = practiceAttachmentsByOwner.get(attachment.owner_id) || [];
+    list.push(mapAttachmentFromDB(attachment));
+    practiceAttachmentsByOwner.set(attachment.owner_id, list);
+  }
+
+  const audioAttachmentByPart = new Map<string, any>();
+  for (const attachment of attachments.filter(row => row.owner_type === 'vocal_part')) {
+    if (!audioAttachmentByPart.has(attachment.owner_id)) {
+      audioAttachmentByPart.set(attachment.owner_id, attachment);
+    }
+  }
+
+  const partsByPracticeId = new Map<string, PracticePartTrack[]>();
+  for (const part of vocalParts) {
+    const list = partsByPracticeId.get(part.practice_id) || [];
+    const audioAttachment = audioAttachmentByPart.get(part.id);
+    list.push({
+      id: part.id,
+      partLabel: part.label === 'Custom' ? part.custom_label || 'Custom' : part.label,
+      customLabel: part.custom_label || undefined,
+      custom_label: part.custom_label || undefined,
+      name: part.name || undefined,
+      notes: part.notes || undefined,
+      type: audioAttachment?.kind || undefined,
+      audioUrl: audioAttachment?.external_url || undefined,
+      urlOrData: audioAttachment?.external_url || undefined,
+      position: part.position,
+      revision: Number(part.revision) || 1,
+      createdAt: part.created_at,
+    });
+    partsByPracticeId.set(part.practice_id, list);
+  }
+
+  return practices.map((row) => {
+    const parts = partsByPracticeId.get(row.id) || [];
+    const attachments = practiceAttachmentsByOwner.get(row.id) || [];
+    return mapPracticeRowToEntry(row, parts, attachments);
+  });
 }
 
 export async function fetchPracticeEntries(): Promise<PracticeGroupEntry[]> {
@@ -1071,46 +1145,7 @@ export async function fetchPracticeEntries(): Promise<PracticeGroupEntry[]> {
     if (practiceAttachmentsErr) throw practiceAttachmentsErr;
     if (partAttachmentsErr) throw partAttachmentsErr;
 
-    const practiceAttachmentsByOwner = new Map<string, SongAttachment[]>();
-    for (const attachment of practiceAttachments || []) {
-      const list = practiceAttachmentsByOwner.get(attachment.owner_id) || [];
-      list.push(mapAttachmentFromDB(attachment));
-      practiceAttachmentsByOwner.set(attachment.owner_id, list);
-    }
-
-    const audioAttachmentByPart = new Map<string, any>();
-    for (const attachment of partAttachments || []) {
-      if (!audioAttachmentByPart.has(attachment.owner_id)) {
-        audioAttachmentByPart.set(attachment.owner_id, attachment);
-      }
-    }
-
-    const partsByPracticeId = new Map<string, PracticePartTrack[]>();
-    for (const part of vocalParts || []) {
-      const list = partsByPracticeId.get(part.practice_id) || [];
-      const audioAttachment = audioAttachmentByPart.get(part.id);
-      list.push({
-        id: part.id,
-        partLabel: part.label === 'Custom' ? part.custom_label || 'Custom' : part.label,
-        customLabel: part.custom_label || undefined,
-        custom_label: part.custom_label || undefined,
-        name: part.name || undefined,
-        notes: part.notes || undefined,
-        type: audioAttachment?.kind || undefined,
-        audioUrl: audioAttachment?.external_url || undefined,
-        urlOrData: audioAttachment?.external_url || undefined,
-        position: part.position,
-        revision: Number(part.revision) || 1,
-        createdAt: part.created_at,
-      });
-      partsByPracticeId.set(part.practice_id, list);
-    }
-
-    return practices.map((row) => {
-      const parts = partsByPracticeId.get(row.id) || [];
-      const attachments = practiceAttachmentsByOwner.get(row.id) || [];
-      return mapPracticeRowToEntry(row, parts, attachments);
-    });
+    return mapPracticeSnapshot(practices, vocalParts || [], [...(practiceAttachments || []), ...(partAttachments || [])]);
 
     });
 }
@@ -1240,80 +1275,6 @@ async function insertPracticeVocalPart(payload: { practice_id: string; label: st
     position++;
   }
   throw new Error('Could not save this vocal part. Your recording is ready. Tap Save to retry.');
-}
-
-async function syncPracticeVocalParts(
-  practiceId: string,
-  parts: PracticePartTrack[]
-): Promise<void> {
-  const { data: existingParts, error: fetchPartsErr } = await supabase
-    .from('vocal_parts')
-    .select('id, revision')
-    .eq('practice_id', practiceId)
-    .is('deleted_at', null);
-
-  if (fetchPartsErr) throw fetchPartsErr;
-
-  const keptPartIds = new Set<string>();
-
-  for (const p of parts) {
-    const hasPartUUID = isUUID(p.id);
-
-    const partPayload = {
-      practice_id: practiceId,
-      ...vocalPartDatabaseFields(p),
-      name: p.name?.trim() || null,
-      notes: p.notes?.trim() || null,
-    };
-
-    const matchPart = hasPartUUID ? existingParts?.find((ep) => ep.id === p.id) : null;
-    let persistedPartId: string;
-    if (matchPart) {
-      keptPartIds.add(matchPart.id);
-      const { error: updErr } = await supabase
-        .from('vocal_parts')
-        .update(partPayload)
-        .eq('id', matchPart.id);
-      if (updErr) {
-        throw updErr;
-      }
-      persistedPartId = matchPart.id;
-    } else {
-      const savedPart = await insertPracticeVocalPart(partPayload);
-      keptPartIds.add(savedPart.id);
-      persistedPartId = savedPart.id;
-    }
-
-    const audioUrl = (p.audioUrl || p.urlOrData || '').trim();
-    await syncOwnerAttachments(
-      'vocal_part',
-      persistedPartId!,
-      audioUrl
-        ? [
-            {
-              id: p.id,
-              name: p.name || `${p.partLabel || 'Vocal'} Practice Track`,
-              type: p.type || 'audio',
-              url: audioUrl,
-              urlOrData: audioUrl,
-            },
-          ]
-        : []
-    );
-  }
-
-  for (const ep of existingParts || []) {
-    if (!keptPartIds.has(ep.id)) {
-      try {
-        await executeSoftDelete('vocal_parts', ep.id, Number(ep.revision) || 1);
-      } catch {
-        await supabase
-          .from('vocal_parts')
-          .update({ deleted_at: new Date().toISOString() })
-          .eq('id', ep.id);
-      }
-    }
-  }
 }
 
 /**
@@ -1477,125 +1438,125 @@ export async function savePracticeAttachment(
     } finally { finishReadMutation(); }
 }
 
-export async function createPracticeEntry(
-  entry: Partial<PracticeGroupEntry>
-): Promise<PracticeGroupEntry> {
+export async function replacePracticeAudioUrl(
+  practiceId: string,
+  kind: 'practice' | 'vocal_part',
+  trackId: string,
+  previousUrl: string,
+  cloudUrl: string,
+): Promise<void> {
   const finishReadMutation = beginReadMutation('practice');
   try {
-    if (!isSupabaseConfigured()) throw new Error('Supabase is not configured');
-
-    const validPayload = buildPracticePayload(entry);
-
-    const { data, error } = await supabase
-      .from('practice_entries')
-      .insert(validPayload)
-      .select('*')
-      .single();
-
-    if (error) {
-      console.error('Supabase insert error on practice_entries:', formatSupabaseError(error), {
-        message: error.message,
-        code: error.code,
-        details: error.details,
-        hint: error.hint,
-      });
-      throw error;
+    if (kind === 'vocal_part') {
+      const { data, error } = await supabase.from('vocal_parts').select('id')
+        .eq('id', trackId).eq('practice_id', practiceId).is('deleted_at', null).maybeSingle();
+      if (error) throw error;
+      if (!data) throw new ConcurrencyConflictError('This vocal part is no longer available.');
     }
+    const reference = supabase.from('attachments').select('id')
+      .eq('owner_type', kind).eq('external_url', previousUrl).is('deleted_at', null);
+    const matching = kind === 'practice'
+      ? reference.eq('owner_id', practiceId).eq('id', trackId)
+      : reference.eq('owner_id', trackId);
+    const { data: target, error: lookupError } = await matching.order('position').order('id').limit(1).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!target) throw new ConcurrencyConflictError('This track changed. Refresh before syncing it.');
 
-    if (!data) {
-      throw new Error('No data returned from practice insert.');
+    const { data, error } = await supabase.from('attachments').update({ external_url: cloudUrl })
+      .eq('id', target.id).eq('owner_type', kind).eq('owner_id', kind === 'practice' ? practiceId : trackId)
+      .eq('external_url', previousUrl).is('deleted_at', null).select('id').maybeSingle();
+    if (error) throw error;
+    if (!data) throw new ConcurrencyConflictError('This track changed or could not be updated. Refresh before syncing it.');
+  } finally {
+    finishReadMutation();
+  }
+}
+
+function practiceAttachmentPayload(attachments: SongAttachment[]) {
+  return attachments.flatMap(attachment => {
+    const externalUrl = (attachment.url || attachment.urlOrData || '').trim();
+    if (!externalUrl) return [];
+    return [{
+      id: isUUID(attachment.id) ? attachment.id : null,
+      name: attachment.name?.trim() || 'Audio Track',
+      category: attachment.category || null,
+      kind: attachment.type || 'audio',
+      external_url: externalUrl,
+    }];
+  });
+}
+
+async function persistPracticeEntry(
+  practiceId: string,
+  revision: number,
+  entry: Partial<PracticeGroupEntry>
+): Promise<PracticeGroupEntry> {
+  if (!isSupabaseConfigured()) throw new Error('Supabase is not configured');
+  if (!isUUID(practiceId)) throw new Error('Invalid practice ID.');
+  const parts = entry.parts || entry.vocalParts;
+  const attachments = entry.customAttachments || entry.attachments;
+  const partPayload = parts?.map(part => ({
+    id: isUUID(part.id) ? part.id : null,
+    ...vocalPartDatabaseFields(part),
+    name: part.name?.trim() || null,
+    notes: part.notes?.trim() || null,
+    audio: practiceAttachmentPayload([{
+      id: '', name: part.name || `${part.partLabel || 'Vocal'} Practice Track`,
+      url: part.audioUrl || part.urlOrData, type: part.type || 'audio',
+    }]),
+  }));
+  const finishReadMutation = beginReadMutation('practice');
+  try {
+    const { data, error } = await supabase.rpc('save_practice_atomic', {
+      p_target_id: practiceId.trim(),
+      p_expected_revision: revision,
+      p_parent: buildPracticePayload(entry),
+      p_parts: partPayload ?? null,
+      p_attachments: attachments ? practiceAttachmentPayload(attachments) : null,
+    });
+    if (error?.code === 'PT409') throw new ConcurrencyConflictError(error.message);
+    if (error?.code === '40P01') throw new ConcurrencyConflictError('A practice track is changing. Try saving again.');
+    if (error) throw error;
+    if (!data?.parent || !Array.isArray(data.parts) || !Array.isArray(data.attachments)) {
+      throw new Error('The practice save could not be confirmed. Try saving again.');
     }
+    const [savedEntry] = mapPracticeSnapshot([data.parent], data.parts, data.attachments);
+    return savedEntry;
+  } finally {
+    finishReadMutation();
+  }
+}
 
-    const newPracticeId = data.id;
-
-    // Sync vocal parts if provided
-    const parts = entry.parts || entry.vocalParts || [];
-    if (parts.length > 0) {
-      await syncPracticeVocalParts(newPracticeId, parts);
-    }
-
-    await syncOwnerAttachments(
-      'practice',
-      newPracticeId,
-      entry.customAttachments || entry.attachments || []
-    );
-
-    const all = await fetchPracticeEntries();
-    const refreshed = all.find((p) => p.id === newPracticeId);
-    return refreshed || mapPracticeRowToEntry(data, parts);
-
-    } finally { finishReadMutation(); }
+export async function createPracticeEntry(entry: Partial<PracticeGroupEntry>): Promise<PracticeGroupEntry> {
+  return persistPracticeEntry(entry.id && isUUID(entry.id) ? entry.id : generateUUID(), 0, entry);
 }
 
 export async function updatePracticeEntry(
   practiceId: string,
   entry: Partial<PracticeGroupEntry>
 ): Promise<PracticeGroupEntry> {
-  const finishReadMutation = beginReadMutation('practice');
-  try {
-    if (!isSupabaseConfigured()) throw new Error('Supabase is not configured');
-    if (!practiceId || !isUUID(practiceId)) {
-      throw new Error('Invalid practice ID for update: ' + practiceId);
-    }
-
-    const validPayload = buildPracticePayload(entry);
-
-    const { data, error } = await supabase
-      .from('practice_entries')
-      .update(validPayload)
-      .eq('id', practiceId)
-      .select('*')
-      .single();
-
-    if (error) {
-      console.error('Supabase update error on practice_entries:', formatSupabaseError(error), {
-        message: error.message,
-        code: error.code,
-        details: error.details,
-        hint: error.hint,
-      });
-      if (error.code === 'PGRST116') {
-        const notFoundErr = new Error('Practice no longer exists or could not be accessed.');
-        (notFoundErr as any).code = 'PGRST116';
-        (notFoundErr as any).details = error.details;
-        (notFoundErr as any).hint = error.hint;
-        throw notFoundErr;
-      }
-      throw error;
-    }
-
-    if (!data) {
-      throw new Error('Practice no longer exists or could not be accessed.');
-    }
-
-    // Sync vocal parts if provided
-    const parts = entry.parts || entry.vocalParts || [];
-    await syncPracticeVocalParts(practiceId, parts);
-    await syncOwnerAttachments(
-      'practice',
-      practiceId,
-      entry.customAttachments || entry.attachments || []
-    );
-
-    const all = await fetchPracticeEntries();
-    const refreshed = all.find((p) => p.id === practiceId);
-    return refreshed || mapPracticeRowToEntry(data, parts);
-
-    } finally { finishReadMutation(); }
+  const revision = entry.revision;
+  if (!revision || !Number.isSafeInteger(revision) || revision < 1) {
+    throw new ConcurrencyConflictError('Reopen the practice to load its current version before editing.');
+  }
+  return persistPracticeEntry(practiceId, revision, entry);
 }
 
 export async function savePracticeEntry(
   entry: Partial<PracticeGroupEntry>,
   isNew = false
 ): Promise<PracticeGroupEntry> {
-  const finishReadMutation = beginReadMutation('practice');
-  try {
-    if (isNew || !entry.id || !isUUID(entry.id)) {
-      return createPracticeEntry(entry);
-    }
-    return updatePracticeEntry(entry.id, entry);
-
-    } finally { finishReadMutation(); }
+  if (isNew || !entry.id || !isUUID(entry.id)) {
+    return createPracticeEntry(entry);
+  }
+  if (entry.revision) return updatePracticeEntry(entry.id, entry);
+  // Legacy imports can carry a saved ID without revision metadata.
+  const { data, error } = await supabase.from('practice_entries').select('revision')
+    .eq('id', entry.id).is('deleted_at', null).maybeSingle();
+  if (error) throw error;
+  return data
+    ? updatePracticeEntry(entry.id, { ...entry, revision: data.revision })
+    : createPracticeEntry(entry);
 }
 
 export async function deletePracticeEntry(id: string, expectedRevision?: number): Promise<void> {
@@ -2016,15 +1977,17 @@ export async function deleteSpecialRecognition(id: string, expectedRevision: num
 // -------------------------------------------------------------
 // APP SETTINGS DATA ACCESS
 // -------------------------------------------------------------
-export async function fetchAppSettings<T = any>(key: string, defaultValue: T): Promise<T> {
+export async function fetchAppSettings<T = any>(key: string, defaultValue: T, surfaceError = false): Promise<T> {
   if (!isSupabaseConfigured()) return defaultValue;
 
   const { data, error } = await supabase
     .from('app_settings')
     .select('value')
     .eq('key', key)
+    .abortSignal(AbortSignal.timeout(15000))
     .maybeSingle();
 
+  if (error && surfaceError) throw error;
   if (error || !data) return defaultValue;
   return (data.value as T) ?? defaultValue;
 }
@@ -2042,7 +2005,7 @@ export async function saveAppSettings(key: string, value: any): Promise<void> {
 }
 
 export async function fetchMinistrySavedNames(): Promise<string[]> {
-  return fetchAppSettings<string[]>('ministry_saved_names', []);
+  return fetchAppSettings<string[]>('ministry_saved_names', [], true);
 }
 
 export async function saveMinistrySavedNames(names: string[]): Promise<void> {

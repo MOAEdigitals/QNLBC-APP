@@ -13,3 +13,17 @@ Checkpoint: `codex/security-ui-checkpoint-2026-10-29` at b061cf3. Database/auth 
 - Songs categories and the Schedules/Recognitions sub-tabs share neutral styling; only selection uses the existing blue theme accent. Preserve light/dark themes and filtering behavior.
 
 Validation includes 255 app tests, typecheck, production build, focused login tests, SQL counter block/recovery tests and live member/anonymous access checks. No member records, songs, notes, or notifications were removed, and no push message was sent. No paid service was enabled. The optional paid leaked-password feature remains disabled.
+
+## Source data cleanup on 1 December 2026
+
+The working tree drops the historical song and setlist archive, replaces the historical birthday seed with a data-free migration marker, and removes Settings' source archive download action. Existing birthday records stay in the database. Use a restricted source for future imports and keep source exports outside release assets.
+
+GitHub reports that the repository is public. A clean release commit does not remove earlier copies. Before rewriting shared history, coordinate the affected branches and tags, retain any required owner-only backup, and review cached archives and existing clones. The local restore tag still points to the pre-cleanup snapshot. [GitHub sensitive-data removal](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository)
+
+## Account access prepared on 1 December 2026
+
+Administrators create a member account or generate a reset code under **Settings → Members → Accounts**. The administrator shares the code privately, and the member selects **Use a setup or reset code** on the sign-in screen to choose a password. Codes expire after 15 minutes and work once. Generating a fresh code replaces the previous unused one. Existing username and password sign-in remains available through the shared endpoint.
+
+Apply the account recovery migration and deploy the updated `admin-create-user`, `admin-update-user`, `admin-issue-account-code`, `username-auth`, and `assignment-notifications` functions before releasing the updated web app and Android build. Coordinate the rollout with administrators. Older installed builds require an update for password setup and reset.
+
+On Android, the encrypted offline library is read-only for up to 24 hours after account verification. An open note draft stays in memory while the app reconnects. Signing out clears authenticated access on the device and queues push revocation if the device is offline. Lock-screen push alerts show a generic prompt, and the signed-in inbox displays the details.

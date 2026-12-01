@@ -13,11 +13,13 @@ export function createUiTestLoader(dom: JSDOM, React: any) {
     const base = name.split('/').at(-1)!;
     if (base === 'useBackLayer') return { useBackLayer() {} };
     if (base === 'appDialogs') return appDialogs;
-    if (!['BirthdayDatePicker', 'MonthSeparators', 'SongCategorySheet', 'SheetSelect', 'SheetDateField', 'BottomSheet', 'AppDialogHost'].includes(base)) throw Error(`Unexpected test UI import: ${name}`);
+    if (!['BirthdayDatePicker', 'MonthSeparators', 'SongCategorySheet', 'SheetSelect', 'SheetDateField', 'BottomSheet', 'AppDialogHost', 'EditorDialog', 'useModalFocus'].includes(base)) throw Error(`Unexpected test UI import: ${name}`);
     if (cache.has(base)) return cache.get(base);
     const exports: any = {}; cache.set(base, exports);
-    runInNewContext(ts.transpileModule(readFileSync(`src/components/${base}.tsx`, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, esModuleInterop: true } }).outputText, {
+    const path = base === 'useModalFocus' ? 'src/hooks/useModalFocus.ts' : `src/components/${base}.tsx`;
+    runInNewContext(ts.transpileModule(readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, esModuleInterop: true } }).outputText, {
       exports, window: dom.window, document: dom.window.document, setTimeout, clearTimeout,
+      MutationObserver: dom.window.MutationObserver, HTMLElement: dom.window.HTMLElement, Node: dom.window.Node,
       require: (dependency: string) => dependency === 'react' ? React : dependency === 'react-dom' ? native('react-dom') : dependency === 'lucide-react' ? new Proxy({}, { get: () => () => null }) : load(dependency),
     });
     return exports;

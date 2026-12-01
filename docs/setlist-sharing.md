@@ -1,8 +1,8 @@
 # Setlist sharing
 
-The card menu opens a share preview without changing the live accordion. The export is a mobile-width PNG with the full song-leader sections, person colors and blue/green background. Sharing passes the PNG and an HTTPS link to the device share sheet. The user chooses Messenger and the recipients. Messenger controls whether it keeps the accompanying text/link; Copy link and Download image are available separately. Browsers without file sharing send the link instead.
+The card menu shows the full setlist photo for download or photo sharing. That photo includes assignments. The share dialog defaults to the sign-in-required app link. Members can review and deliberately publish a separate public card containing the service type and date.
 
-The URL is `https://moaedigitals.github.io/QNLBC-APP/?setlist=<UUID>#home`. The destination waits for the usual login and authorized setlist loading, opens only that card, then consumes the request. Deleted/inaccessible IDs show an unavailable message. No public database access or anonymous preview endpoint was added. The attached PNG is a snapshot; the link opens the latest saved record. A pasted URL alone currently has the normal site preview, not an automatically generated per-setlist Messenger thumbnail.
+The app URL is `https://moaedigitals.github.io/QNLBC-APP/?setlist=<UUID>#home`. The public preview link serves its own image and directs visitors to the authenticated setlist. A public preview expires after seven days. Its creator or an administrator can revoke it from the share dialog. A messaging service may retain a copy it already received. [Worker setup and cutover](../cloudflare/README.md)
 
 ## Android readiness
 

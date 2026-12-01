@@ -1,4 +1,4 @@
-import { readAllPages, readRelatedPages } from '../../services/readAllPages';
+import { readAllPages } from '../../services/readAllPages';
 import { latestRead, beginReadMutation } from '../../services/latestRead';
 import { supabase } from '../../supabase';
 import type { ChurchActivity } from '../../types';
@@ -64,11 +64,14 @@ export async function saveActivity(activity: ChurchActivity, isNew: boolean): Pr
     } finally { finishReadMutation(); }
 }
 
-export async function deleteActivity(id: string): Promise<void> {
+export async function deleteActivity(id: string, revision: number): Promise<void> {
   const finishReadMutation = beginReadMutation('activities');
   try {
-    const { error } = await supabase.from('church_activities').delete().eq('id', id);
+    const { data, error } = await supabase.from('church_activities').delete()
+      .eq('id', id).eq('revision', revision).select('id').maybeSingle();
     if (error) throw error;
-
-    } finally { finishReadMutation(); }
+    if (!data) throw new Error('This activity changed or is unavailable. Refresh before trying again.');
+  } finally {
+    finishReadMutation();
+  }
 }

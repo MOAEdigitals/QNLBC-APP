@@ -1,3 +1,4 @@
+import { EditorDialog } from './EditorDialog';
 import { CopyIcon as Copy } from './AnimatedIcons';
 import { copyWithFeedback } from '../services/clipboard';
 import { BottomSheet } from './BottomSheet';
@@ -1444,7 +1445,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
 
       {/* Create / Edit Form Modal */}
       {isEditing && editingSetlist && (
-        <div role="dialog" aria-modal="true" className="ui-form-screen fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <EditorDialog label="Setlist editor" className="ui-form-screen fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-white dark:bg-slate-900 w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden my-4">
             <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1459,7 +1460,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
                     : 'Edit Sunday Setlist'}
                 </span>
               </h3>
-              <button
+              <button data-dialog-close aria-label="Close editor"
                 type="button"
                 disabled={isSaving}
                 onClick={() => {
@@ -2021,7 +2022,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
               </div>
             </form>
           </div>
-        </div>
+        </EditorDialog>
       )}
 
       {!readOnly && !isEditing && (

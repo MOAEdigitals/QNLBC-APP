@@ -6,7 +6,7 @@ import ts from 'typescript';
 
 test('Android text sync replaces deleted rows, retains a failed section, and isolates accounts', async () => {
   const user = { id: 'member', username: 'member', displayName: 'Member' };
-  let value = JSON.stringify({ user, songs: [], setlists: [], activities: [], text: {
+  let value = JSON.stringify({ user, verifiedAt: Date.now(), songs: [], setlists: [], activities: [], text: {
     birthdays: [{ id: 'old' }], outlines: [{ id: 'cached', outline: 'Previously synced' }],
   } });
   const exports: Record<string, any> = {};
@@ -36,4 +36,9 @@ test('Android text sync replaces deleted rows, retains a failed section, and iso
   snapshot = JSON.parse(value);
   assert.equal(snapshot.text.outlines, undefined);
   assert.equal(snapshot.text.notes[0].user_id, 'different');
+  assert.ok(await exports.readOfflineLibrary());
+  value = JSON.stringify({ ...snapshot, verifiedAt: Date.now() - exports.OFFLINE_LIBRARY_MAX_AGE });
+  assert.equal(await exports.readOfflineLibrary(), null);
+  value = JSON.stringify({ ...snapshot, verifiedAt: undefined });
+  assert.equal(await exports.readOfflineLibrary(), null);
 });

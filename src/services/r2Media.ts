@@ -1,30 +1,85 @@
 import { supabase } from '../supabase';
+import { resolveMediaUrl } from '../utils/mediaUtils';
 
-export const R2_UPLOAD_ENDPOINT = 'https://qnlbc-media.aigems2026.workers.dev/api/upload-media';
-export const R2_PUBLIC_URL = 'https://pub-aaa45e93104541548f563b3496acae00.r2.dev';
+const DEFAULT_MEDIA_WORKER_ORIGIN = 'https://qnlbc-media.aigems2026.workers.dev';
+export const MEDIA_WORKER_ORIGIN = new URL(import.meta.env.VITE_MEDIA_WORKER_ORIGIN || DEFAULT_MEDIA_WORKER_ORIGIN).origin;
+export const R2_UPLOAD_ENDPOINT = MEDIA_WORKER_ORIGIN + '/api/upload-private-media';
+const LEGACY_R2_ORIGIN = 'https://pub-aaa45e93104541548f563b3496acae00.r2.dev';
+const MEDIA_KEY = /^worship_media\/(?:verified\/[a-f0-9]{64}|[^/\\\u0000-\u001f\u007f]{1,255})$/u;
+
+export function isManagedMediaUrl(raw?: string): boolean {
+  try {
+    const { origin, pathname } = new URL(raw?.trim() || '');
+    const managedOrigin = origin === MEDIA_WORKER_ORIGIN || origin === DEFAULT_MEDIA_WORKER_ORIGIN;
+    return origin === LEGACY_R2_ORIGIN || (managedOrigin && pathname.startsWith('/media/'));
+  } catch {
+    return false;
+  }
+}
+
+function managedMediaKey(raw: string): string {
+  const url = new URL(raw.trim());
+  const path = url.origin === LEGACY_R2_ORIGIN ? url.pathname.slice(1) : url.pathname.slice('/media/'.length);
+  const key = path.split('/').map(decodeURIComponent).join('/');
+  if (!MEDIA_KEY.test(key) || key === 'worship_media/.' || key === 'worship_media/..') throw new Error('This recording reference is unavailable.');
+  return key;
+}
+
+function managedPath(key: string): string {
+  return '/media/' + key.split('/').map(encodeURIComponent).join('/');
+}
+
+export function verifiedMediaHash(raw?: string): string | undefined {
+  if (!raw || !isManagedMediaUrl(raw)) return;
+  try { return /^worship_media\/verified\/([a-f0-9]{64})$/.exec(managedMediaKey(raw))?.[1]; }
+  catch { return; }
+}
 
 export async function mediaHash(blob: Blob): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))]
     .map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+export async function mediaWorkerRequest(path: string, init: RequestInit = {}): Promise<Response> {
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session) throw new Error('Please sign in again.');
+  const url = new URL(path, MEDIA_WORKER_ORIGIN);
+  if (url.origin !== MEDIA_WORKER_ORIGIN) throw new Error('Unexpected media request.');
+  const headers = new Headers(init.headers);
+  headers.set('Authorization', 'Bearer ' + data.session.access_token);
+  return fetch(url, { ...init, headers, redirect: 'error', signal: init.signal ?? AbortSignal.timeout(20000) });
+}
+
+/** Resolve a stored reference for playback or download. Never persist the returned playback grant. */
+export async function getMediaPlaybackUrl(raw?: string): Promise<string> {
+  if (!raw || !isManagedMediaUrl(raw)) return resolveMediaUrl(raw);
+  const key = managedMediaKey(raw);
+  const response = await mediaWorkerRequest('/api/media-access?key=' + encodeURIComponent(key), { method: 'POST' });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Could not authorize recording playback.');
+  const url = new URL(result.url);
+  if (url.origin !== MEDIA_WORKER_ORIGIN || url.pathname !== managedPath(key) || url.username || url.password || url.hash
+    || !/^[a-f0-9]{64}$/.test(url.searchParams.get('sig') || '')
+    || !Number.isSafeInteger(result.expiresAt) || result.expiresAt <= Date.now() / 1000
+    || String(result.expiresAt) !== url.searchParams.get('expires')) {
+    throw new Error('The recording playback link could not be verified.');
+  }
+  return url.href;
+}
+
 export async function uploadVerifiedR2(blob: Blob, fileName: string) {
   if (!blob.size) throw new Error('The recording is empty.');
   if (blob.size > 50 * 1024 * 1024) throw new Error('Maximum file size is 50 MB.');
-  const { data, error } = await supabase.auth.getSession();
-  if (error || !data.session) throw new Error('Please sign in again.');
   const hash = await mediaHash(blob);
-  const response = await fetch(R2_UPLOAD_ENDPOINT, {
-    method: 'POST', headers: {
-      Authorization: `Bearer ${data.session.access_token}`,
-      'Content-Type': blob.type || 'application/octet-stream',
-      'X-File-Name': encodeURIComponent(fileName),
-    }, body: blob, signal: AbortSignal.timeout(180000),
+  const response = await mediaWorkerRequest(R2_UPLOAD_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(fileName) },
+    body: blob, signal: AbortSignal.timeout(180000),
   });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Recording upload failed.');
   if (!result.success || result.sha256 !== hash || result.size !== blob.size ||
-    result.url !== `${R2_PUBLIC_URL}/worship_media/verified/${hash}`) {
+    result.url !== MEDIA_WORKER_ORIGIN + '/media/worship_media/verified/' + hash) {
     throw new Error('Recording upload could not be verified.');
   }
   return result as { url: string; fileName: string; size: number; sha256: string; isCloudUrl: true; provider: string };
@@ -32,8 +87,9 @@ export async function uploadVerifiedR2(blob: Blob, fileName: string) {
 
 // Used before migration changes a database reference, not for every normal upload.
 export async function verifyR2Playback(url: string, expectedHash: string) {
-  if (url !== `${R2_PUBLIC_URL}/worship_media/verified/${expectedHash}`) throw new Error('Unexpected recording URL.');
-  const response = await fetch(url, { signal: AbortSignal.timeout(180000) });
+  if (verifiedMediaHash(url) !== expectedHash) throw new Error('Unexpected recording URL.');
+  const playbackUrl = await getMediaPlaybackUrl(url);
+  const response = await fetch(playbackUrl, { signal: AbortSignal.timeout(180000) });
   if (!response.ok || await mediaHash(await response.blob()) !== expectedHash) {
     throw new Error('Downloaded recording does not match the original.');
   }

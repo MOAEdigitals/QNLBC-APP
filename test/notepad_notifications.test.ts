@@ -27,6 +27,78 @@ async function fixture(path: string, services: any, run: (exports: any, root: Ro
 }
 const label = (name:string) => document.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!;
 
+test('inbox history retries, survives refresh, and rejects a previous account’s late page', async () => {
+  const newest = { id: 'newest', user_id: 'first', created_at: '2026-12-01T00:00:00Z', completed_at: null };
+  const older = { ...newest, id: 'older', created_at: '2026-11-30T00:00:00Z' };
+  const last = { ...newest, id: 'last', created_at: '2026-11-29T00:00:00Z' };
+  const cursor = { id: 'newest', created_at: newest.created_at };
+  const secondCursor = { id: 'older', created_at: older.created_at };
+  let failOlder = true;
+  let finishOldRequest: (() => void) | undefined;
+  const fetchAssignmentNotifications = async (userId: string, after?: typeof cursor) => {
+    if (userId === 'second') return { items: [], next: undefined };
+    if (!after) return { items: [newest], next: cursor };
+    if (after.id === newest.id) {
+      if (failOlder) throw Error('Offline');
+      return { items: [older], next: secondCursor };
+    }
+    await new Promise<void>(resolve => { finishOldRequest = resolve; });
+    return { items: [last], next: undefined };
+  };
+  const channel = { on() { return this; }, subscribe() { return this; } };
+  await fixture('src/hooks/useAssignmentNotifications.ts', {
+    fetchAssignmentNotifications, fetchUnreadNotificationCount: async (userId: string) => userId === 'first' ? 2 : 0,
+    supabase: { channel: () => channel, removeChannel: async () => {} },
+    Capacitor: { isNativePlatform: () => false },
+    listenForAssignmentPush: async () => () => {}, hasNewUnreadNotifications: () => false,
+    completeNotifications: async () => { older.completed_at = '2026-12-01T01:00:00Z'; },
+  }, async (exports, root) => {
+    const open = () => {};
+    let current: any;
+    function Host({ userId }: { userId: string }) {
+      current = exports.useAssignmentNotifications(userId, open, undefined, undefined, true);
+      return null;
+    }
+    await act(() => root.render(React.createElement(Host, { userId: 'first' })));
+    assert.deepEqual(Array.from(current.items, (item: any) => item.id), ['newest']);
+    assert.equal(current.unreadCount, 2);
+    await act(() => current.loadMore());
+    assert.match(current.moreError, /load older/);
+    assert.equal(current.hasMore, true);
+    failOlder = false;
+    await act(() => current.loadMore());
+    assert.deepEqual(Array.from(current.items, (item: any) => item.id), ['newest', 'older']);
+    await act(() => current.markDone(['older']));
+    assert.ok(current.items.find((item: any) => item.id === 'older').completed_at, 'refresh keeps the older card and reconciles its changed state');
+    let pending: Promise<void> | undefined;
+    await act(() => { pending = current.loadMore(); });
+    assert.equal(current.loadingMore, true);
+    await act(() => root.render(React.createElement(Host, { userId: 'second' })));
+    await act(async () => { finishOldRequest?.(); await pending; });
+    assert.equal(current.items.length, 0);
+    assert.equal(current.loadingMore, false);
+    assert.equal(current.hasMore, false);
+  });
+});
+
+test('the inbox exposes older history and an actionable pagination error', async () => {
+  let attempts = 0;
+  await fixture('src/components/NotificationInbox.tsx', {}, async (exports, root) => {
+    const render = (moreError = '') => act(() => root.render(React.createElement(exports.NotificationInbox, {
+      items: [], unreadCount: 1, loading: false, hasMore: true, loadingMore: false, moreError, pushStatus: 'web',
+      loadMore: async () => { attempts++; },
+    })));
+    await render();
+    assert.match(document.body.textContent ?? '', /1 unread/);
+    assert.doesNotMatch(document.body.textContent ?? '', /No notifications yet/);
+    await act(() => [...document.querySelectorAll('button')].find(button => button.textContent === 'Load older notifications')!.click());
+    await render('Could not load older notifications.');
+    assert.match(document.querySelector('[role="alert"]')?.textContent ?? '', /Could not load older/);
+    await act(() => [...document.querySelectorAll('button')].find(button => button.textContent === 'Retry older notifications')!.click());
+    assert.equal(attempts, 2);
+  });
+});
+
 test('directory search and inline rename preserve failed edits and cancel additions without writing', async () => {
   const writes: unknown[][] = []; let fail = true;
   await fixture('src/components/DirectoryManagement.tsx', { saveDirectoryMember: async (...args: unknown[]) => { writes.push(args); if (fail) throw Error('Connection failed'); } }, async (exports, root, dom) => {
@@ -72,6 +144,40 @@ test('personal notepad creates cards, preserves schedule whitespace and retains 
     await act(()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype,'value')!.set!.call(body(),schedule+'More notes');body().dispatchEvent(new dom.window.Event('input',{bubbles:true}));});
     await act(async()=>Array.from(document.querySelectorAll('button')).find(x=>x.textContent==='Save')!.click());
     assert.equal(body().value,schedule+'More notes');assert.match(document.querySelector('[role="alert"]')!.textContent!,/retained/);
+  });
+});
+
+test('an open note draft survives an Android network drop and can be saved after reconnect', async () => {
+  const writes: string[] = [];
+  const draft = 'Choir notes 🎵\nFirst line';
+  await fixture('src/features/notepad/Notepad.tsx', {
+    loadNotes: async () => [],
+    saveNote: async (user_id: string, id: string, title: string, body: string) => {
+      writes.push(body);
+      return { user_id, id, title, body, revision: 1, updated_at: '2026-12-01T08:00:00Z' };
+    },
+  }, async (exports, root, dom) => {
+    const render = (offline: boolean) => act(() => root.render(React.createElement(exports.default, {
+      userId: 'owner', onClose() {}, offlineNotes: offline ? [] : undefined,
+    })));
+    await render(false);
+    await act(() => label('Add note').click());
+    const body = document.querySelector<HTMLTextAreaElement>('[aria-label="Note text"]')!;
+    await act(() => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(body, draft);
+      body.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    await render(true);
+    assert.equal(body.value, draft);
+    assert.equal(body.readOnly, true);
+    assert.match(document.querySelector('[role="status"]')!.textContent!, /draft is still open/);
+    assert.equal([...document.querySelectorAll('button')].some(button => button.textContent === 'Save'), false);
+    assert.deepEqual(writes, []);
+    await render(false);
+    assert.equal(body.value, draft);
+    assert.equal(body.readOnly, false);
+    await act(() => [...document.querySelectorAll('button')].find(button => button.textContent === 'Save')!.click());
+    assert.deepEqual(writes, [draft]);
   });
 });
 

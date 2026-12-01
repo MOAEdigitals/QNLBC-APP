@@ -3,30 +3,31 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const auth = readFileSync('src/components/AuthScreen.tsx', 'utf8');
+const loginClient = readFileSync('src/services/accountAccess.ts', 'utf8');
 const settings = readFileSync('src/components/SettingsTab.tsx', 'utf8');
 const profile = readFileSync('src/services/supabaseData.ts', 'utf8');
 
-test('login is username and password only with no public registration UI', () => {
+test('login and code redemption share one route with no public registration UI', () => {
   assert.doesNotMatch(auth, /Register Account|Create Account|auth\.signUp/);
   assert.doesNotMatch(auth, /Email Address/);
   assert.match(auth, />\s*Username\s*</);
-  assert.match(auth, /functions\.invoke\('username-auth'/);
+  assert.match(auth, /Use a setup or reset code/);
+  assert.doesNotMatch(auth + loginClient, /signInWithPassword/);
+  assert.match(loginClient, /functions\.invoke\('username-auth'/);
 });
 
 test('administrators can create managed username accounts', () => {
   assert.match(settings, /New member/);
-  assert.match(settings, /createManagedUser\(\{ \.\.\.newMember, username: createdCredentials\.username \}\)/);
+  assert.match(settings, /await createManagedUser\(/);
   assert.match(profile, /invokeAdminFunction\('admin-create-user'/);
   assert.match(profile, /Authorization: `Bearer \$\{token\}`/);
 });
 
-test('new or reset member credentials can be revealed and copied without database password storage', () => {
-  assert.match(settings, /showNewMemberPassword/);
-  assert.match(settings, /showMemberEditPassword/);
-  assert.match(settings, /Copy credentials/);
-  assert.match(settings, /Visible this session only/);
-  assert.match(settings, /Existing passwords cannot be retrieved/);
-  assert.match(settings, /copyWithFeedback\(formatAccountCredentials\(/);
+test('administrators can issue and copy one-time codes', () => {
+  assert.match(settings, /Generate reset code/);
+  assert.match(settings, /Copy one-time code/);
+  assert.match(settings, /copyWithFeedback\(formatAccountAccess\(/);
+  assert.doesNotMatch(settings, /showNewMemberPassword|showMemberEditPassword/);
   assert.doesNotMatch(profile, /password_hash|passwordHash/);
 });
 

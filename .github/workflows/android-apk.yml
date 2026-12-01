@@ -29,6 +29,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check locked dependencies
+        run: npm audit --package-lock-only --audit-level=moderate
+
       - name: Configure Android push when available
         env:
           ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
@@ -43,6 +46,9 @@ jobs:
       - name: Build and sync Android
         run: npm run build:android
         env:
+          QNLBC_RELEASE: "true"
+          VITE_PUBLIC_APP_URL: ${{ vars.VITE_PUBLIC_APP_URL }}
+          VITE_MEDIA_WORKER_ORIGIN: ${{ vars.VITE_MEDIA_WORKER_ORIGIN }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
 
@@ -53,7 +59,7 @@ jobs:
           test -n "$KEYSTORE_BASE64" || { echo 'Configure the permanent Android release signing secrets first.'; exit 1; }
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/qnlbc-release.jks"
 
-      - name: Build signed release APK
+      - name: Build signed APK and app bundle
         working-directory: android
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/qnlbc-release.jks
@@ -61,7 +67,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_VERSION_CODE: ${{ github.run_number }}
-        run: chmod +x ./gradlew && ./gradlew assembleRelease
+        run: chmod +x ./gradlew && ./gradlew assembleRelease bundleRelease
 
       - name: Rename APK
         run: cp android/app/build/outputs/apk/release/app-release.apk QNLBC-App.apk
@@ -71,6 +77,14 @@ jobs:
         with:
           name: QNLBC-App
           path: QNLBC-App.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Play app bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: QNLBC-App-Bundle
+          path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
 

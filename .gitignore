@@ -11,3 +11,4 @@ uploads/
 !.env.example
 
 /supabase/.temp/
+/private-imports/

@@ -29,6 +29,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check locked dependencies
+        run: npm audit --package-lock-only --audit-level=moderate
+
       - name: Typecheck
         run: npm run lint
 
@@ -38,6 +41,9 @@ jobs:
       - name: Build
         run: npm run build
         env:
+          QNLBC_RELEASE: "true"
+          VITE_PUBLIC_APP_URL: ${{ vars.VITE_PUBLIC_APP_URL }}
+          VITE_MEDIA_WORKER_ORIGIN: ${{ vars.VITE_MEDIA_WORKER_ORIGIN }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
 

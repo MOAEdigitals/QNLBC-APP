@@ -55,7 +55,30 @@ test('song library loads all pages after a large import instead of stopping at t
   const exports:any={};runInNewContext(ts.transpileModule(fs.readFileSync('src/services/supabaseData.ts','utf8').replace(/import\.meta\.env/g,'({})'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,dataReadContext({
     exports,console,require:(name:string)=>name==='../supabase'?{supabase:db,isSupabaseConfigured:()=>true}:name.includes('songLyrics')?{cleanLeadingSongTitle,cleanEmptySectionLabels,cleanDuplicateChorusSections}:new Proxy({},{get:()=>()=>null}),
   }));
-  assert.equal((await exports.fetchSongs()).length,1658);assert.deepEqual(pages,[0,500,1000,1500]);
+  assert.equal((await exports.fetchSongs()).length,1658);assert.deepEqual(pages,[0,500,1000,1500,1658]);
+});
+
+test('song pagination follows a capped API with and without a total count', async () => {
+  const rows = Array.from({length: 420}, (_, index) => ({id: String(index), title: `Song ${index}`}));
+  for (const counted of [true, false]) {
+    const requests: number[] = [];
+    const db = {from: () => ({
+      select() { return this; }, is() { return this; }, order() { return this; },
+      range(start: number, end: number) { return { abortSignal(signal: AbortSignal) {
+        assert.ok(signal instanceof AbortSignal);
+        requests.push(start);
+        return Promise.resolve({data: rows.slice(start, Math.min(start + 175, end + 1)), count: counted ? rows.length : null});
+      } }; },
+    })};
+    const exports: any = {};
+    runInNewContext(ts.transpileModule(fs.readFileSync('src/services/supabaseData.ts','utf8').replace(/import\.meta\.env/g,'({})'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, dataReadContext({
+      exports, console, AbortSignal,
+      require: (name: string) => name === '../supabase' ? { supabase: db, isSupabaseConfigured: () => true } :
+        name.includes('songLyrics') ? {cleanLeadingSongTitle,cleanEmptySectionLabels,cleanDuplicateChorusSections} : new Proxy({}, {get: () => () => null}),
+    }));
+    assert.equal((await exports.fetchSongs()).length, 420);
+    assert.deepEqual(requests, counted ? [0, 175, 350] : [0, 175, 350, 420]);
+  }
 });
 
 test('counted library pages load concurrently, retain every lyric, and reject incomplete loads', async()=>{

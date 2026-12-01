@@ -17,7 +17,7 @@ import {
   notifyAudioStopped,
   subscribeToActiveAudioChange,
 } from '../utils/audioCoordinator';
-import { resolveMediaUrl } from '../utils/mediaUtils';
+import { getMediaPlaybackUrl, isManagedMediaUrl } from '../services/r2Media';
 
 interface InlinePracticeAudioPlayerProps {
   trackId: string;
@@ -43,6 +43,7 @@ export const InlinePracticeAudioPlayer: React.FC<InlinePracticeAudioPlayerProps>
   const [resolvedUrl, setResolvedUrl] = useState<string>('');
   const [hasError, setHasError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [playbackAttempt, setPlaybackAttempt] = useState(0);
 
   // Format seconds to mm:ss
   const formatTime = (sec: number) => {
@@ -57,6 +58,7 @@ export const InlinePracticeAudioPlayer: React.FC<InlinePracticeAudioPlayerProps>
     let isCancelled = false;
     setIsLoading(true);
     setHasError(false);
+    setResolvedUrl('');
 
     const resolve = async () => {
       let finalUrl = url;
@@ -76,16 +78,24 @@ export const InlinePracticeAudioPlayer: React.FC<InlinePracticeAudioPlayerProps>
         return;
       }
 
-      setResolvedUrl(resolveMediaUrl(finalUrl));
-      setIsLoading(false);
+      try {
+        const playbackUrl = await getMediaPlaybackUrl(finalUrl);
+        if (!isCancelled) setResolvedUrl(playbackUrl);
+      } catch {
+        if (!isCancelled) setHasError(true);
+      } finally {
+        if (!isCancelled) setIsLoading(false);
+      }
     };
 
-    resolve();
+    void resolve().catch(() => {
+      if (!isCancelled) { setHasError(true); setIsLoading(false); }
+    });
 
     return () => {
       isCancelled = true;
     };
-  }, [trackId, url]);
+  }, [trackId, url, playbackAttempt]);
 
   // Manage Audio element lifecycle
   useEffect(() => {
@@ -272,9 +282,10 @@ export const InlinePracticeAudioPlayer: React.FC<InlinePracticeAudioPlayerProps>
       </div>
 
       {hasError ? (
-        <div className="p-3 rounded-xl bg-rose-950/50 border border-rose-800/60 text-rose-300 text-xs flex items-center gap-2">
+        <div className="p-3 rounded-xl bg-rose-950/50 border border-rose-800/60 text-rose-300 text-xs flex items-center gap-2" role="alert">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>Could not load audio track. The file or recording might be missing.</span>
+          {isManagedMediaUrl(url) && <button type="button" className="ui-secondary" onClick={() => setPlaybackAttempt(attempt => attempt + 1)}>Retry</button>}
         </div>
       ) : isLoading ? (
         <div className="py-3 text-center text-xs text-slate-400">Loading audio track...</div>

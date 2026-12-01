@@ -18,7 +18,7 @@ test('major tabs are lazy-loaded and only the active tab is mounted', () => {
 });
 
 test('initial login loads core data and secondary tabs load on demand', () => {
-  assert.match(app, /void loadCoreData\(profile, keepVisible\)/);
+  assert.match(app, /void loadCoreData\(profile, previousId === profile.id\)/);
   assert.match(app, /loadTabData\(currentTab\)/);
   assert.match(app, /if \(tab === 'recognitions'\)/);
   assert.match(app, /else if \(tab === 'special-numbers'\)/);
@@ -41,7 +41,8 @@ test('static-hosted practice audio uses verified R2 without dead API retries or 
   assert.match(cloudMedia, /await uploadVerifiedR2\(blob, fileName\)/);
   assert.doesNotMatch(cloudMedia, /Firestore|XMLHttpRequest|\/api\/upload-media/);
   const r2 = source('../src/services/r2Media.ts');
-  assert.match(r2, /Authorization: `Bearer/);
+  assert.match(r2, /headers\.set\('Authorization', 'Bearer '/);
+  assert.match(r2, /mediaWorkerRequest\(R2_UPLOAD_ENDPOINT/);
   assert.match(r2, /result.sha256 !== hash/);
   assert.match(r2, /result.size !== blob.size/);
 });

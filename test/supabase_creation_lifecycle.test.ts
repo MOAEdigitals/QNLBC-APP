@@ -19,7 +19,6 @@ describe('Supabase record creation lifecycle', () => {
       ".from('songs')\n      .insert(payload)",
       ".from('special_numbers')\n      .insert(payload)",
       ".from('choir_entries')\n      .insert(payload)",
-      ".from('practice_entries')\n    .insert(validPayload)",
       ".from('birthdays')\n      .insert(payload)",
       ".from('anniversaries')\n      .insert(payload)",
       ".from('visitors')\n      .insert(payload)",
@@ -79,7 +78,7 @@ describe('Supabase record creation lifecycle', () => {
     assert.ok(dataLayer.includes(".from('attachments')"));
     assert.ok(dataLayer.includes(".eq('owner_type', 'practice')"));
     assert.ok(dataLayer.includes(".eq('owner_type', 'vocal_part')"));
-    assert.match(dataLayer, /await syncOwnerAttachments\(\s*'practice'/);
+    assert.match(dataLayer, /supabase.rpc\('save_practice_atomic'/);
     assert.match(dataLayer, /await syncOwnerAttachments\(\s*'vocal_part'/);
     assert.ok(dataLayer.includes('customAttachments: attachments'));
     assert.ok(dataLayer.includes('audioUrl: audioAttachment?.external_url'));
@@ -99,7 +98,7 @@ describe('Supabase record creation lifecycle', () => {
     assert.ok(app.includes('supabaseSavePracticeVocalPart(practiceId, part)'));
     const memberSave = dataLayer.slice(
       dataLayer.indexOf('export async function savePracticeVocalPart'),
-      dataLayer.indexOf('export async function createPracticeEntry')
+      dataLayer.indexOf('export async function savePracticeAttachment')
     );
     assert.equal(memberSave.includes(".from('practice_entries')\n    .update"), false);
   });

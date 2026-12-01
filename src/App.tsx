@@ -8,7 +8,7 @@ import { ExitConfirmation } from './components/ExitConfirmation';
 import { useAssignmentNotifications } from './hooks/useAssignmentNotifications';
 import { useDirectoryAvatars } from './hooks/useDirectoryAvatars';
 import { NotificationInbox } from './components/NotificationInbox';
-import { disableAssignmentPush, requestInitialPushPermission } from './services/assignmentNotifications';
+import { disableAssignmentPush, flushPendingPushRevocations, requestInitialPushPermission } from './services/assignmentNotifications';
 import { SwipeNavigationProvider } from './components/SwipeNavigation';
 import { readSetlistShareId } from './utils/setlistSharing';
 import { songResolver, linkSetlist, linkSongEntry, linkPracticeEntry } from './utils/linkedSongs';
@@ -36,9 +36,9 @@ import {
   ChoirEntry,
   DatabaseStatusInfo,
 } from './types';
-import { clearDeviceAuthSession, supabase } from './supabase';
+import { clearDeviceAuthSession, getDeviceAuthToken, getDeviceAuthUserId, isDeviceAuthStorageChange, isDeviceSessionBlocked, revokeDeviceAuthSession, supabase } from './supabase';
 import { fetchActivities } from './features/activities/data';
-import { androidSignedOut, clearOfflineLibrary, isAndroidOfflineLibrary, readOfflineLibrary, setAndroidSignedOut, writeOfflineLibrary, type OfflineLibrary } from './services/androidOfflineLibrary';
+import { androidSignedOut, clearOfflineLibrary, hasOfflineLibraryLease, isAndroidOfflineLibrary, readOfflineLibrary, setAndroidSignedOut, writeOfflineLibrary, type OfflineLibrary } from './services/androidOfflineLibrary';
 import {
   fetchSetlists,
   saveSetlist as supabaseSaveSetlist,
@@ -56,10 +56,10 @@ import {
   fetchPracticeEntries,
   createPracticeEntry as supabaseCreatePracticeEntry,
   updatePracticeEntry as supabaseUpdatePracticeEntry,
-  savePracticeEntry as supabaseSavePracticeEntry,
   deletePracticeEntry as supabaseDeletePracticeEntry,
   savePracticeVocalPart as supabaseSavePracticeVocalPart,
   savePracticeAttachment as supabaseSavePracticeAttachment,
+  replacePracticeAudioUrl,
   formatSupabaseError,
   executeSoftDelete,
   fetchBirthdays,
@@ -96,6 +96,7 @@ import { loadAppFont, applyAppFont, type AppFont } from './utils/appFont';
 import { HeaderSearchProvider } from './components/HeaderSearch';
 import { BottomNav } from './components/BottomNav';
 import { AuthScreen } from './components/AuthScreen';
+import { recordDiagnostic } from './services/diagnostics';
 import { FirestoreStatusModal } from './components/FirestoreStatusModal';
 import { ChurchLogo } from './components/ChurchLogo';
 import { X, CloudOff, Users } from 'lucide-react';
@@ -124,11 +125,19 @@ function TabLoadingSkeleton() {
 export default function App() {
   useEffect(() => { void requestInitialPushPermission().catch(() => {}); }, []);
   // 1. Auth and Loading States
-  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [currentUser, setCurrentUserState] = useState<UserAccount | null>(null);
   const currentAccountRef = useRef(currentUser);
-  currentAccountRef.current = currentUser;
   const signedInUserIdRef = useRef<string | null>(null);
-  signedInUserIdRef.current = currentUser?.id || null;
+  const accountEpoch = useRef(0);
+  const authCheckRef = useRef(0);
+  const verifiedAtRef = useRef(0);
+  const [sessionNotice, setSessionNotice] = useState('');
+  const setCurrentUser = useCallback((user: UserAccount | null) => {
+    if (signedInUserIdRef.current !== (user?.id ?? null)) accountEpoch.current++;
+    signedInUserIdRef.current = user?.id ?? null;
+    currentAccountRef.current = user;
+    setCurrentUserState(user);
+  }, []);
   const [users, setUsers] = useState<UserAccount[]>([]);
   const directoryAvatars = useDirectoryAvatars(currentUser?.id);
   const [isLoadingInitialData, setIsLoadingInitialData] = useState<boolean>(true);
@@ -142,7 +151,13 @@ export default function App() {
     offlineReadOnlyRef.current = value;
     setOfflineReadOnly(value);
   }, []);
-  const signingOutRef = useRef(androidSignedOut());
+  const signingOutRef = useRef(androidSignedOut() || isDeviceSessionBlocked());
+  const captureAccountScope = useCallback(() => {
+    const id = signedInUserIdRef.current;
+    const epoch = accountEpoch.current;
+    return () => !!id && signedInUserIdRef.current === id && accountEpoch.current === epoch &&
+      !offlineReadOnlyRef.current && !signingOutRef.current;
+  }, []);
 
   // Connection Status
   const [dbStatus, setDbStatus] = useState<DatabaseStatusInfo>(() =>
@@ -234,10 +249,25 @@ export default function App() {
 
   const [savedNames, setSavedNames] = useState<string[]>([]);
   const [refreshError, setRefreshError] = useState('');
+  const [failedSections, setFailedSections] = useState<Set<AppTab>>(() => new Set());
+  const [retryingSection, setRetryingSection] = useState<AppTab | null>(null);
+  const retryLock = useRef<symbol | null>(null);
+  const updateSectionResult = (updates: [AppTab, boolean][]) => {
+    if (updates.some(([, ok]) => !ok)) recordDiagnostic('data-refresh', { code: 'SECTION_READ_FAILED' });
+    for (const [tab, ok] of updates) if (ok) loadedSectionsRef.current.add(tab);
+    setFailedSections(previous => {
+      const next = new Set(previous);
+      for (const [tab, ok] of updates) {
+        if (ok) next.delete(tab);
+        else next.add(tab);
+      }
+      return next;
+    });
+  };
   const lastLoadedData = useRef({ setlists, songs, birthdays, anniversaries, visitors, specialRecognitions, specialNumbers, choirEntries, practiceEntries, savedNames, users });
   lastLoadedData.current = { setlists, songs, birthdays, anniversaries, visitors, specialRecognitions, specialNumbers, choirEntries, practiceEntries, savedNames, users };
-  const preserveOnRefreshFailure = <K extends keyof typeof lastLoadedData.current>(key: K) => {
-    setRefreshError('Unable to refresh. Showing the last loaded data.');
+  const preserveOnRefreshFailure = <K extends keyof typeof lastLoadedData.current>(key: K, isCurrent?: () => boolean) => {
+    if (!isCurrent || isCurrent()) setRefreshError('Unable to refresh. Showing the last loaded data.');
     return lastLoadedData.current[key];
   };
   const loadedSectionsRef = useRef<Set<AppTab>>(new Set());
@@ -255,288 +285,369 @@ export default function App() {
       try {
         const [latestSongs, latestSetlists, activities] = await Promise.all([fetchSongs(), fetchSetlists(), fetchActivities()]);
         if (epoch !== coreLoadEpoch.current || signedInUserIdRef.current !== account.id || offlineReadOnlyRef.current || signingOutRef.current) return;
-        await writeOfflineLibrary(account, latestSongs, latestSetlists, activities, () => epoch === coreLoadEpoch.current && signedInUserIdRef.current === account.id && !offlineReadOnlyRef.current && !signingOutRef.current);
+        await writeOfflineLibrary(account, latestSongs, latestSetlists, activities, () => epoch === coreLoadEpoch.current && signedInUserIdRef.current === account.id && !offlineReadOnlyRef.current && !signingOutRef.current, verifiedAtRef.current);
       } catch (error) {
         console.warn('Offline library sync failed', error);
       }
     }, 1000);
   };
 
+  const resetAccountData = useCallback(() => {
+    coreLoadEpoch.current++;
+    accountEpoch.current++;
+    verifiedAtRef.current = 0;
+    window.clearTimeout(snapshotTimer.current);
+    loadedSectionsRef.current.clear();
+    setFailedSections(new Set());
+    retryLock.current = null;
+    setRetryingSection(null);
+    sectionLoadPromisesRef.current = {};
+    outlineCache.current = null;
+    pendingSharedSetlist.current = null;
+    rememberedSetlists.current = null;
+    returnSetlistIdRef.current = null;
+    savedSetlistScrollPosRef.current = null;
+    setInitialSelectedSetlistId(null);
+    setSharedSetlistError('');
+    setSetlistJourney(null);
+    setNotepadOpen(false);
+    setNotificationInboxOpen(false);
+    setIsStatusModalOpen(false);
+    setCurrentUser(null);
+    setOfflineLibrary(null);
+    setReadOnly(false);
+    setSetlists([]);
+    setSongs([]);
+    setSavedNames([]);
+    setBirthdays([]);
+    setAnniversaries([]);
+    setVisitors([]);
+    setSpecialRecognitions([]);
+    setSpecialNumbers([]);
+    setChoirEntries([]);
+    setPracticeEntries([]);
+    setUsers([]);
+    setRefreshError('');
+    setIsLoadingCoreData(false);
+    setIsLoadingInitialData(false);
+    try {
+      sessionStorage.removeItem('nlbc_saved_setlist_id');
+      sessionStorage.removeItem('nlbc_saved_setlist_scroll_y');
+      localStorage.removeItem('nlbc_selected_setlist_id_v1');
+    } catch {}
+  }, [setCurrentUser, setReadOnly]);
+
+  const closeAccountSession = useCallback((notice = '', revoke = false) => {
+    if (signingOutRef.current) return;
+    const token = getDeviceAuthToken();
+    signingOutRef.current = true;
+    authCheckRef.current++;
+    setAndroidSignedOut(true);
+    clearDeviceAuthSession();
+    resetAccountData();
+    setSessionNotice(notice);
+    void clearOfflineLibrary().catch(console.warn);
+    void disableAssignmentPush(token).catch(() => {})
+      .finally(() => {
+        if (revoke && navigator.onLine) void revokeDeviceAuthSession(token).catch(() => {
+          console.warn('Remote session could not be disconnected.');
+        });
+      });
+  }, [resetAccountData]);
+
   const loadCoreData = useCallback(async (profile?: UserAccount, keepVisible = false) => {
+    const current = captureAccountScope();
+    if (!current()) return;
     const own = ++coreLoadEpoch.current;
     if (!keepVisible) setIsLoadingCoreData(true);
-    let complete = true;
-    const [serverSetlists, serverSongs, serverSavedNames] = await Promise.all([
-      fetchSetlists().catch(() => { complete = false; return preserveOnRefreshFailure('setlists'); }),
-      fetchSongs().catch(() => { complete = false; return preserveOnRefreshFailure('songs'); }),
-      fetchMinistrySavedNames().catch(() => preserveOnRefreshFailure('savedNames')),
+    const [setlistResult, songResult, nameResult] = await Promise.allSettled([
+      fetchSetlists(), fetchSongs(), fetchMinistrySavedNames(),
     ]);
-    if (own !== coreLoadEpoch.current) return;
-    setSetlists(serverSetlists);
-    setSongs(previous => mergeSongSnapshot(previous, serverSongs));
-    setSavedNames(serverSavedNames);
-    loadedSectionsRef.current.add('home');
-    loadedSectionsRef.current.add('songs');
+    if (own !== coreLoadEpoch.current || !current()) return;
+    if (setlistResult.status === 'fulfilled') setSetlists(setlistResult.value);
+    if (songResult.status === 'fulfilled') setSongs(previous => mergeSongSnapshot(previous, songResult.value));
+    if (nameResult.status === 'fulfilled') setSavedNames(nameResult.value);
+    const complete = setlistResult.status === 'fulfilled' && songResult.status === 'fulfilled' && nameResult.status === 'fulfilled';
+    updateSectionResult([['home', complete], ['songs', songResult.status === 'fulfilled']]);
     setIsLoadingCoreData(false);
     if (profile && complete && isAndroidOfflineLibrary()) {
       void fetchActivities().then(async activities => {
         if (own !== coreLoadEpoch.current || signingOutRef.current || offlineReadOnlyRef.current) return;
-        await writeOfflineLibrary(profile, serverSongs, serverSetlists, activities, () => own === coreLoadEpoch.current && !signingOutRef.current && !offlineReadOnlyRef.current);
+        await writeOfflineLibrary(profile, songResult.value, setlistResult.value, activities, () => own === coreLoadEpoch.current && current(), verifiedAtRef.current);
       }).catch(error => console.warn('Offline library sync failed', error));
     }
-  }, []);
+  }, [captureAccountScope]);
 
-  const loadTabData = useCallback((tab: AppTab): Promise<void> => {
-    if (loadedSectionsRef.current.has(tab)) return Promise.resolve();
+  const loadTabData = useCallback((tab: AppTab, force = false): Promise<void> => {
+    const current = captureAccountScope();
+    if (!current()) return Promise.resolve();
+    if (!force && loadedSectionsRef.current.has(tab)) return Promise.resolve();
     const existing = sectionLoadPromisesRef.current[tab];
     if (existing) return existing;
 
     const request = (async () => {
+      let complete = true;
+      const read = <K extends keyof typeof lastLoadedData.current>(key: K, pending: Promise<typeof lastLoadedData.current[K]>) =>
+        pending.catch(() => { complete = false; return lastLoadedData.current[key]; });
       if (tab === 'recognitions') {
         const [bday, anniv, visitorRows, recognitionRows] = await Promise.all([
-          fetchBirthdays().catch(() => preserveOnRefreshFailure('birthdays')),
-          fetchAnniversaries().catch(() => preserveOnRefreshFailure('anniversaries')),
-          fetchVisitors().catch(() => preserveOnRefreshFailure('visitors')),
-          fetchSpecialRecognitions().catch(() => preserveOnRefreshFailure('specialRecognitions')),
+          read('birthdays', fetchBirthdays()),
+          read('anniversaries', fetchAnniversaries()),
+          read('visitors', fetchVisitors()),
+          read('specialRecognitions', fetchSpecialRecognitions()),
         ]);
+        if (!current()) return;
         setBirthdays(bday);
         setAnniversaries(anniv);
         setVisitors(visitorRows);
         setSpecialRecognitions(recognitionRows);
       } else if (tab === 'special-numbers') {
         const [specialRows, choirRows, practiceRows] = await Promise.all([
-          fetchSpecialNumbers().catch(() => preserveOnRefreshFailure('specialNumbers')),
-          fetchChoirEntries().catch(() => preserveOnRefreshFailure('choirEntries')),
-          fetchPracticeEntries().catch(() => preserveOnRefreshFailure('practiceEntries')),
+          read('specialNumbers', fetchSpecialNumbers()),
+          read('choirEntries', fetchChoirEntries()),
+          read('practiceEntries', fetchPracticeEntries()),
         ]);
+        if (!current()) return;
         setSpecialNumbers(specialRows);
         setChoirEntries(choirRows);
         setPracticeEntries(practiceRows);
       } else if (tab === 'settings') {
-        setUsers(await fetchAllProfiles().catch(() => preserveOnRefreshFailure('users')));
+        const accounts = await read('users', fetchAllProfiles());
+        if (!current()) return;
+        setUsers(accounts);
       }
-      loadedSectionsRef.current.add(tab);
+      else return;
+      if (current()) updateSectionResult([[tab, complete]]);
     })().finally(() => {
-      delete sectionLoadPromisesRef.current[tab];
+      if (sectionLoadPromisesRef.current[tab] === request) delete sectionLoadPromisesRef.current[tab];
     });
     sectionLoadPromisesRef.current[tab] = request;
     return request;
-  }, []);
+  }, [captureAccountScope]);
 
   const loadCalendarBirthdays = useCallback(() => loadTabData('recognitions'), [loadTabData]);
 
   // 4. Initial Authoritative Load and Session Management
   useEffect(() => {
     let isMounted = true;
-    let authCheck = 0;
+    let snapshotRefreshAt = 0;
     cleanupLegacyStorage();
 
     const android = isAndroidOfflineLibrary();
-    const restoreOffline = async (expectedUserId?: string, finishLoading = true) => {
-      const check = authCheck;
+    const isCurrent = (attempt: number) => isMounted && attempt === authCheckRef.current &&
+      !signingOutRef.current && !isDeviceSessionBlocked();
+    const restoreOffline = async (attempt: number, expectedId = signedInUserIdRef.current ?? getDeviceAuthUserId()) => {
       setReadOnly(true);
       const snapshot = await readOfflineLibrary();
-      if (!isMounted || check !== authCheck || signingOutRef.current || !offlineReadOnlyRef.current) return;
-      if (snapshot && (!expectedUserId || snapshot.user.id === expectedUserId)) {
+      if (!isCurrent(attempt) || !offlineReadOnlyRef.current) return;
+      if (snapshot && snapshot.user.id === expectedId) {
         if (!signedInUserIdRef.current) {
           setCurrentUser({ ...snapshot.user, role: 'user', active: true });
           setSetlists(snapshot.setlists);
           setSongs(snapshot.songs);
         }
+        verifiedAtRef.current = Math.max(verifiedAtRef.current, snapshot.verifiedAt);
+        setSessionNotice('');
         setOfflineLibrary(snapshot);
+      } else if (!signedInUserIdRef.current || !hasOfflineLibraryLease(verifiedAtRef.current)) {
+        resetAccountData();
+        void clearOfflineLibrary().catch(console.warn);
+        setSessionNotice('Reconnect to verify your account and open the offline library.');
       } else {
+        // A verified account can keep its current screen and unsaved draft.
         setOfflineLibrary(null);
-        if (!finishLoading) return;
       }
       setIsLoadingCoreData(false);
       setIsLoadingInitialData(false);
     };
 
-    async function initSessionAndData() {
-      const check = ++authCheck;
-      if (signingOutRef.current) { setIsLoadingInitialData(false); return; }
-      if (android && !window.navigator.onLine) {
-        await restoreOffline(signedInUserIdRef.current || undefined);
+    async function initSessionAndData(load = false) {
+      const attempt = ++authCheckRef.current;
+      if (!isCurrent(attempt)) { setIsLoadingInitialData(false); return; }
+      if (android && !navigator.onLine) {
+        await restoreOffline(attempt, signedInUserIdRef.current ?? undefined);
         return;
       }
       let userId: string | undefined;
       try {
-        const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
-        if (!isMounted || check !== authCheck || signingOutRef.current) return;
-        if (android && sessionErr && (!sessionErr.status || sessionErr.status >= 500 || sessionErr.status === 429)) throw sessionErr;
-        if (sessionErr || !sessionData?.session?.user) {
-          if (android) await clearOfflineLibrary();
-          if (isMounted) {
-            setCurrentUser(null);
+        const { data, error } = await supabase.auth.getSession();
+        if (!isCurrent(attempt)) return;
+        if (error) throw error;
+        if (!data.session?.user) {
+          if (signedInUserIdRef.current) closeAccountSession('Your session ended. Sign in again.');
+          else {
+            if (android) void clearOfflineLibrary().catch(console.warn);
             setIsLoadingInitialData(false);
           }
           return;
         }
-
-        userId = sessionData.session.user.id;
-        const profile = await fetchCurrentUserProfile(userId, android);
-        if (!isMounted || check !== authCheck || signingOutRef.current) return;
-
-        if (!profile || !profile.active) {
-          if (android) await clearOfflineLibrary();
-          setNotificationInboxOpen(false);
-          await disableAssignmentPush().catch(error => console.warn(error.message));
-          await supabase.auth.signOut();
-          if (isMounted) {
-            setCurrentUser(null);
-            setIsLoadingInitialData(false);
-          }
+        userId = data.session.user.id;
+        const { data: verified, error: verificationError } = await supabase.auth.getUser(data.session.access_token);
+        if (!isCurrent(attempt)) return;
+        if (verificationError) throw verificationError;
+        if (verified.user?.id !== userId) {
+          closeAccountSession('Your session ended. Sign in again.');
+          return;
+        }
+        const profile = await fetchCurrentUserProfile(userId, true);
+        if (!isCurrent(attempt)) return;
+        if (!profile?.active) {
+          closeAccountSession('This account is unavailable. Contact your church administrator.', true);
           return;
         }
 
-        if (isMounted) {
-          setCurrentUser(profile);
+        const previousId = signedInUserIdRef.current;
+        const wasOffline = offlineReadOnlyRef.current;
+        if (previousId && previousId !== profile.id) {
+          resetAccountData();
+          void clearOfflineLibrary().catch(console.warn);
+        } else if (wasOffline) {
+          loadedSectionsRef.current.delete('recognitions');
+          loadedSectionsRef.current.delete('special-numbers');
         }
-
-        // Load only the shared data required by the primary Setlists and Songs views.
-        // Secondary sections fetch their authoritative data when first opened.
-        if (isMounted) {
-          const keepVisible = Boolean(signedInUserIdRef.current === profile.id);
-          if (offlineReadOnlyRef.current) {
-            loadedSectionsRef.current.delete('recognitions');
-            loadedSectionsRef.current.delete('special-numbers');
-          }
-          setReadOnly(false);
+        verifiedAtRef.current = Date.now();
+        setCurrentUser(profile);
+        setReadOnly(false);
+        setOfflineLibrary(null);
+        setSessionNotice('');
+        setIsLoadingInitialData(false);
+        if (load || wasOffline || previousId !== profile.id) {
           setRefreshError('');
-          setIsLoadingInitialData(false);
-          void loadCoreData(profile, keepVisible);
+          snapshotRefreshAt = Date.now();
+          void loadCoreData(profile, previousId === profile.id);
+        } else if (android && Date.now() - snapshotRefreshAt >= 6 * 60 * 60 * 1000) {
+          snapshotRefreshAt = Date.now();
+          scheduleOfflineSync();
         }
-      } catch (err) {
-        console.error('Failed to initialize authoritative data:', err);
-        if (android && isMounted && check === authCheck && !signingOutRef.current) {
-          await restoreOffline(userId || signedInUserIdRef.current || undefined);
-          return;
-        }
-        if (isMounted) {
+      } catch (error) {
+        if (!isCurrent(attempt)) return;
+        const status = (error as { status?: number } | null)?.status;
+        const code = (error as { code?: string })?.code;
+        if (status === 401 || status === 403 || (code && [
+          'refresh_token_not_found', 'refresh_token_already_used', 'session_not_found', 'user_not_found', 'invalid_jwt',
+        ].includes(code))) {
+          closeAccountSession('Your session ended. Sign in again.');
+        } else if (android) {
+          await restoreOffline(attempt, userId || signedInUserIdRef.current || undefined);
+        } else {
+          if (!signedInUserIdRef.current) setSessionNotice('Could not verify the session. Check your connection and sign in again.');
           setIsLoadingInitialData(false);
         }
       }
     }
 
-    if (android && !signingOutRef.current && window.navigator.onLine) {
-      void restoreOffline(undefined, false).then(() => { if (isMounted) void initSessionAndData(); });
-    } else {
-      void initSessionAndData();
-    }
     const goOffline = () => {
-      authCheck++;
+      if (!android || signingOutRef.current) return;
+      accountEpoch.current++;
       coreLoadEpoch.current++;
-      void restoreOffline(signedInUserIdRef.current || undefined);
+      sectionLoadPromisesRef.current = {};
+      void restoreOffline(++authCheckRef.current, signedInUserIdRef.current ?? undefined);
     };
-    const reconnect = () => { if (document.visibilityState === 'visible') void initSessionAndData(); };
-    const retry = android ? window.setInterval(() => {
-      if (offlineReadOnlyRef.current && window.navigator.onLine && document.visibilityState === 'visible') reconnect();
-    }, 30_000) : undefined;
-    if (android) {
-      window.addEventListener('offline', goOffline);
-      window.addEventListener('online', reconnect);
-      document.addEventListener('visibilitychange', reconnect);
-    }
+    const reconnect = () => {
+      if (android) void flushPendingPushRevocations().catch(() => {});
+      if (document.visibilityState === 'visible') void initSessionAndData();
+    };
+    const storageChanged = (event: StorageEvent) => {
+      if (isDeviceAuthStorageChange(event) && isDeviceSessionBlocked()) closeAccountSession();
+    };
+    const retry = window.setInterval(() => {
+      if (document.visibilityState === 'visible') reconnect();
+    }, 30_000);
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('online', reconnect);
+    window.addEventListener('storage', storageChanged);
+    document.addEventListener('visibilitychange', reconnect);
+    void flushPendingPushRevocations().catch(() => {});
+    void initSessionAndData(true);
 
-    // Listen to Supabase Auth changes
     const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT' || (!android && !session)) {
-        if (isMounted) {
-          authCheck++;
-          coreLoadEpoch.current++;
-          if (android) void clearOfflineLibrary().catch(console.warn);
-          setIsLoadingCoreData(false);
-          loadedSectionsRef.current.clear();
-          sectionLoadPromisesRef.current = {};
-          setCurrentUser(null);
-          setSetlists([]);
-          setSongs([]);
-          setBirthdays([]);
-          setAnniversaries([]);
-          setVisitors([]);
-          setSpecialRecognitions([]);
-          setSpecialNumbers([]);
-          setChoirEntries([]);
-          setPracticeEntries([]);
-          setUsers([]);
-          setIsLoadingInitialData(false);
-        }
-      } else if (event === 'SIGNED_IN' && session && !offlineReadOnlyRef.current && !signingOutRef.current) {
-        // Auth callbacks run under Supabase's session lock; defer database calls.
-        window.setTimeout(() => { void (async () => {
-          const epoch = coreLoadEpoch.current;
-          const { data } = await supabase.auth.getSession();
-          if (!isMounted || data.session?.user.id !== session.user.id) return;
-          const profile = await fetchCurrentUserProfile(session.user.id);
-          if (isMounted && epoch === coreLoadEpoch.current && profile?.active) setCurrentUser(profile);
-        })().catch(() => {}); }, 0);
+      if (!isMounted || signingOutRef.current) return;
+      if (event === 'SIGNED_OUT') closeAccountSession('Your session ended. Sign in again.');
+      else if (session && signedInUserIdRef.current &&
+        (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED' ||
+          (event === 'SIGNED_IN' && session.user.id !== signedInUserIdRef.current))) {
+        // Supabase callbacks can run under the auth lock.
+        window.setTimeout(() => { if (isMounted) void initSessionAndData(); }, 0);
       }
     });
 
     // Realtime changes listener
     const unsubRealtime = subscribeSupabaseRealtime({
       onSetlistsChange: async () => {
-        if (offlineReadOnlyRef.current || signingOutRef.current) return;
-        const fresh = await fetchSetlists().catch(() => preserveOnRefreshFailure('setlists'));
-        if (isMounted && !offlineReadOnlyRef.current && !signingOutRef.current) { setSetlists(fresh); scheduleOfflineSync(); }
+        const current = captureAccountScope();
+        if (!current()) return;
+        const fresh = await fetchSetlists().catch(() => preserveOnRefreshFailure('setlists', current));
+        if (isMounted && current()) { setSetlists(fresh); scheduleOfflineSync(); }
       },
       onSongsChange: async () => {
-        if (offlineReadOnlyRef.current || signingOutRef.current) return;
-        const fresh = await fetchSongs().catch(() => preserveOnRefreshFailure('songs'));
-        if (isMounted && !offlineReadOnlyRef.current && !signingOutRef.current) { setSongs(previous => mergeSongSnapshot(previous, fresh)); scheduleOfflineSync(); }
+        const current = captureAccountScope();
+        if (!current()) return;
+        const fresh = await fetchSongs().catch(() => preserveOnRefreshFailure('songs', current));
+        if (isMounted && current()) { setSongs(previous => mergeSongSnapshot(previous, fresh)); scheduleOfflineSync(); }
       },
       onSpecialNumbersChange: async () => {
+        const current = captureAccountScope();
+        if (!current()) return;
         scheduleOfflineSync();
         if (!loadedSectionsRef.current.has('special-numbers')) return;
-        const fresh = await fetchSpecialNumbers().catch(() => preserveOnRefreshFailure('specialNumbers'));
-        if (isMounted) setSpecialNumbers(fresh);
+        const fresh = await fetchSpecialNumbers().catch(() => preserveOnRefreshFailure('specialNumbers', current));
+        if (isMounted && current()) { setSpecialNumbers(fresh); }
       },
       onChoirChange: async () => {
+        const current = captureAccountScope();
+        if (!current()) return;
         scheduleOfflineSync();
         if (!loadedSectionsRef.current.has('special-numbers')) return;
-        const fresh = await fetchChoirEntries().catch(() => preserveOnRefreshFailure('choirEntries'));
-        if (isMounted) setChoirEntries(fresh);
+        const fresh = await fetchChoirEntries().catch(() => preserveOnRefreshFailure('choirEntries', current));
+        if (isMounted && current()) { setChoirEntries(fresh); }
       },
       onPracticeChange: async () => {
+        const current = captureAccountScope();
+        if (!current()) return;
         scheduleOfflineSync();
         if (!loadedSectionsRef.current.has('special-numbers')) return;
-        const fresh = await fetchPracticeEntries().catch(() => preserveOnRefreshFailure('practiceEntries'));
-        if (isMounted) setPracticeEntries(fresh);
+        const fresh = await fetchPracticeEntries().catch(() => preserveOnRefreshFailure('practiceEntries', current));
+        if (isMounted && current()) { setPracticeEntries(fresh); }
       },
       onBirthdaysChange: async () => {
+        const current = captureAccountScope();
+        if (!current()) return;
         scheduleOfflineSync();
         if (!loadedSectionsRef.current.has('recognitions')) return;
-        const fresh = await fetchBirthdays().catch(() => preserveOnRefreshFailure('birthdays'));
-        if (isMounted) setBirthdays(fresh);
+        const fresh = await fetchBirthdays().catch(() => preserveOnRefreshFailure('birthdays', current));
+        if (isMounted && current()) { setBirthdays(fresh); }
       },
       onAnniversariesChange: async () => {
+        const current = captureAccountScope();
+        if (!current()) return;
         scheduleOfflineSync();
         if (!loadedSectionsRef.current.has('recognitions')) return;
-        const fresh = await fetchAnniversaries().catch(() => preserveOnRefreshFailure('anniversaries'));
-        if (isMounted) setAnniversaries(fresh);
+        const fresh = await fetchAnniversaries().catch(() => preserveOnRefreshFailure('anniversaries', current));
+        if (isMounted && current()) { setAnniversaries(fresh); }
       },
       onVisitorsChange: async () => {
+        const current = captureAccountScope();
+        if (!current()) return;
         scheduleOfflineSync();
         if (!loadedSectionsRef.current.has('recognitions')) return;
-        const fresh = await fetchVisitors().catch(() => preserveOnRefreshFailure('visitors'));
-        if (isMounted) setVisitors(fresh);
+        const fresh = await fetchVisitors().catch(() => preserveOnRefreshFailure('visitors', current));
+        if (isMounted && current()) { setVisitors(fresh); }
       },
       onRecognitionsChange: async () => {
+        const current = captureAccountScope();
+        if (!current()) return;
         scheduleOfflineSync();
         if (!loadedSectionsRef.current.has('recognitions')) return;
-        const fresh = await fetchSpecialRecognitions().catch(() => preserveOnRefreshFailure('specialRecognitions'));
-        if (isMounted) setSpecialRecognitions(fresh);
+        const fresh = await fetchSpecialRecognitions().catch(() => preserveOnRefreshFailure('specialRecognitions', current));
+        if (isMounted && current()) { setSpecialRecognitions(fresh); }
       },
       onProfilesChange: async () => {
-        const fresh = loadedSectionsRef.current.has('settings') ? await fetchAllProfiles().catch(() => preserveOnRefreshFailure('users')) : null;
-        const { data: authData } = await supabase.auth.getUser();
-        const refreshedCurrent = authData.user
-          ? await fetchCurrentUserProfile(authData.user.id).catch(() => null)
-          : null;
-        if (isMounted) {
-          if (fresh) setUsers(fresh);
-          if (refreshedCurrent?.active) setCurrentUser(refreshedCurrent);
-        }
+        const current = captureAccountScope();
+        if (!current()) return;
+        await initSessionAndData();
+        if (!isMounted || !current() || !loadedSectionsRef.current.has('settings')) return;
+        const accounts = await fetchAllProfiles().catch(() => preserveOnRefreshFailure('users', current));
+        if (isMounted && current()) setUsers(accounts);
       },
       onStatusChange: (status) => {
         if (isMounted) setDbStatus(status);
@@ -545,21 +656,25 @@ export default function App() {
 
     return () => {
       isMounted = false;
-      if (android) {
-        window.clearInterval(retry);
-        window.removeEventListener('offline', goOffline);
-        window.removeEventListener('online', reconnect);
-        document.removeEventListener('visibilitychange', reconnect);
-      }
+      window.clearInterval(retry);
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('online', reconnect);
+      window.removeEventListener('storage', storageChanged);
+      document.removeEventListener('visibilitychange', reconnect);
       authSub.subscription.unsubscribe();
       unsubRealtime();
     };
-  }, [loadCoreData, setReadOnly]);
+  }, [loadCoreData, setReadOnly, setCurrentUser, captureAccountScope, resetAccountData, closeAccountSession]);
 
   useEffect(() => {
     if (!currentUser || isLoadingInitialData || offlineReadOnly) return;
+    if (!isLoadingCoreData && (failedSections.has(currentTab) ||
+      (currentTab === 'special-numbers' && failedSections.has('home'))) &&
+      ['home', 'songs', 'special-numbers'].includes(currentTab)) {
+      void loadCoreData(currentUser, true);
+    }
     void loadTabData(currentTab);
-  }, [currentTab, currentUser, isLoadingInitialData, loadTabData, offlineReadOnly]);
+  }, [currentTab, currentUser?.id, isLoadingInitialData, loadTabData, loadCoreData, offlineReadOnly]);
 
   // Resolve shared links only after normal authentication and authorized data loading.
   useEffect(() => {
@@ -599,18 +714,18 @@ export default function App() {
   const [isNotepadOpen, setNotepadOpen] = useState(false);
   useEffect(() => { setNotepadOpen(false); }, [currentUser?.id]);
   const openAssignedSetlist = useCallback((id: string) => {
-    const userId = signedInUserIdRef.current;
-    if (!userId) return;
+    const current = captureAccountScope();
+    if (!current()) return;
     setCurrentTab('home');
     void fetchSetlists().then(rows => {
-      if (signedInUserIdRef.current !== userId) return;
+      if (!current()) return;
       setSetlists(rows);
       pendingSharedSetlist.current = id;
       setSharedLinkRequest(value => value + 1);
     }).catch(() => {
-      if (signedInUserIdRef.current === userId) setSharedSetlistError('Unable to open the latest setlist. Please try again.');
+      if (current()) setSharedSetlistError('Unable to open the latest setlist. Please try again.');
     });
-  }, []);
+  }, [captureAccountScope]);
   const openAnnouncementInbox = useCallback(() => setNotificationInboxOpen(true), []);
   const openCalendarNotification = useCallback((kind: 'birthday' | 'event' | 'anniversary' | 'recognition') => {
     const tab = kind === 'event' ? 'special-numbers' : 'recognitions';
@@ -619,52 +734,16 @@ export default function App() {
     setNotificationInboxOpen(false);
     window.history.pushState({ tab, recognitionSubtab }, '', `#${tab}`); setCurrentTab(tab);
   }, []);
-  const notifications = useAssignmentNotifications(currentUser?.id, openAssignedSetlist, openAnnouncementInbox, openCalendarNotification);
+  const notifications = useAssignmentNotifications(offlineReadOnly ? undefined : currentUser?.id, openAssignedSetlist, openAnnouncementInbox, openCalendarNotification, isNotificationInboxOpen);
 
   // Reload data from Supabase
   const reloadAllData = async () => {
-    try {
-      const [
-        sList,
-        sSongs,
-        sSpec,
-        sChoir,
-        sPrac,
-        sBday,
-        sAnniv,
-        sVis,
-        sRecog,
-        sNames,
-        sUsers,
-      ] = await Promise.all([
-        fetchSetlists().catch(() => preserveOnRefreshFailure('setlists')),
-        fetchSongs().catch(() => preserveOnRefreshFailure('songs')),
-        fetchSpecialNumbers().catch(() => preserveOnRefreshFailure('specialNumbers')),
-        fetchChoirEntries().catch(() => preserveOnRefreshFailure('choirEntries')),
-        fetchPracticeEntries().catch(() => preserveOnRefreshFailure('practiceEntries')),
-        fetchBirthdays().catch(() => preserveOnRefreshFailure('birthdays')),
-        fetchAnniversaries().catch(() => preserveOnRefreshFailure('anniversaries')),
-        fetchVisitors().catch(() => preserveOnRefreshFailure('visitors')),
-        fetchSpecialRecognitions().catch(() => preserveOnRefreshFailure('specialRecognitions')),
-        fetchMinistrySavedNames().catch(() => preserveOnRefreshFailure('savedNames')),
-        fetchAllProfiles().catch(() => preserveOnRefreshFailure('users')),
-      ]);
-
-      setSetlists(sList);
-      setSongs(previous => mergeSongSnapshot(previous, sSongs));
-      setSpecialNumbers(sSpec);
-      setChoirEntries(sChoir);
-      setPracticeEntries(sPrac);
-      setBirthdays(sBday);
-      setAnniversaries(sAnniv);
-      setVisitors(sVis);
-      setSpecialRecognitions(sRecog);
-      setSavedNames(sNames);
-      setUsers(sUsers);
-      loadedSectionsRef.current = new Set<AppTab>(['home', 'recognitions', 'special-numbers', 'songs', 'settings']);
-    } catch (e) {
-      console.warn('Error refreshing data from Supabase', e);
-    }
+    if (!captureAccountScope()()) return;
+    setRefreshError('');
+    await Promise.all([
+      loadCoreData(undefined, true), loadTabData('special-numbers', true),
+      loadTabData('recognitions', true), loadTabData('settings', true),
+    ]);
   };
 
   const pullRefresh = usePullToRefresh(async () => {
@@ -773,77 +852,28 @@ export default function App() {
 
   // Auth Handlers
   const handleSignInSuccess = async (user: UserAccount) => {
-    if (isAndroidOfflineLibrary()) {
+    authCheckRef.current++;
+    if (signedInUserIdRef.current !== user.id) {
+      const sharedSetlist = pendingSharedSetlist.current;
+      resetAccountData();
+      pendingSharedSetlist.current = sharedSetlist;
       await clearOfflineLibrary().catch(console.warn);
-      setAndroidSignedOut(false);
-      signingOutRef.current = false;
-      setReadOnly(false);
-      setOfflineLibrary(null);
     }
-    outlineCache.current = null;
-    rememberedSetlists.current = null;
-    setInitialSelectedSetlistId(null);
-    returnSetlistIdRef.current = null;
-    savedSetlistScrollPosRef.current = null;
-    setSetlistJourney(null);
-    try {
-      sessionStorage.removeItem('nlbc_saved_setlist_id');
-      sessionStorage.removeItem('nlbc_saved_setlist_scroll_y');
-      localStorage.removeItem('nlbc_selected_setlist_id_v1');
-    } catch {}
+    signingOutRef.current = false;
+    setAndroidSignedOut(false);
+    verifiedAtRef.current = Date.now();
     setCurrentUser(user);
+    setSessionNotice('');
     setIsLoadingInitialData(false);
-    loadedSectionsRef.current.clear();
-    sectionLoadPromisesRef.current = {};
     void loadCoreData(user);
     setCurrentTab('special-numbers');
     tabHistoryRef.current = ['special-numbers'];
     window.history.replaceState({ tab: 'special-numbers' }, '', '#special-numbers');
   };
 
-  const handleSignOut = async () => {
-    const wasOffline = isAndroidOfflineLibrary() && (offlineReadOnlyRef.current || !window.navigator.onLine);
-    if (isAndroidOfflineLibrary()) {
-      signingOutRef.current = true;
-      setAndroidSignedOut(true);
-      coreLoadEpoch.current++;
-      setOfflineLibrary(null);
-      await clearOfflineLibrary().catch(console.warn);
-    }
-    outlineCache.current = null;
-    pendingSharedSetlist.current = null;
-    setSharedSetlistError('');
-    rememberedSetlists.current = null;
+  const handleSignOut = () => {
+    closeAccountSession('', true);
     exitGuard.cancel();
-    setInitialSelectedSetlistId(null);
-    returnSetlistIdRef.current = null;
-    savedSetlistScrollPosRef.current = null;
-    try {
-      sessionStorage.removeItem('nlbc_saved_setlist_id');
-      sessionStorage.removeItem('nlbc_saved_setlist_scroll_y');
-      localStorage.removeItem('nlbc_selected_setlist_id_v1');
-    } catch {}
-    setNotificationInboxOpen(false);
-    if (!wasOffline) {
-      await disableAssignmentPush().catch(error => console.warn(error.message));
-      await supabase.auth.signOut();
-    }
-    if (isAndroidOfflineLibrary()) {
-      try { clearDeviceAuthSession(); } catch {}
-    }
-    loadedSectionsRef.current.clear();
-    sectionLoadPromisesRef.current = {};
-    setCurrentUser(null);
-    setSetlists([]);
-    setSongs([]);
-    setBirthdays([]);
-    setAnniversaries([]);
-    setVisitors([]);
-    setSpecialRecognitions([]);
-    setSpecialNumbers([]);
-    setChoirEntries([]);
-    setPracticeEntries([]);
-    setUsers([]);
     window.history.replaceState(null, '', window.location.pathname);
   };
 
@@ -1143,9 +1173,7 @@ export default function App() {
     isNew?: boolean,
     songOptions?: ScheduleSongSaveOptions
   ): Promise<PracticeGroupEntry> => {
-    const isActuallyNew = Boolean(
-      isNew || !entry.id || !practiceEntries.some((p) => p.id === entry.id)
-    );
+    const isActuallyNew = isNew ?? (!entry.id || !practiceEntries.some((p) => p.id === entry.id));
     if (!requirePermission(isActuallyNew ? 'add' : 'edit')) {
       throw new Error(`Your account does not have ${isActuallyNew ? 'ADD' : 'EDIT'} permission.`);
     }
@@ -1168,7 +1196,11 @@ export default function App() {
       try {
         const saved = await supabaseCreatePracticeEntry(entry);
         scheduleOfflineSync();
-        setPracticeEntries((prev) => [saved, ...prev.filter((p) => p.id !== saved.id)]);
+        setPracticeEntries(prev => {
+          const latest = prev.find(practice => practice.id === saved.id);
+          if (latest && (latest.revision ?? 0) > (saved.revision ?? 0)) return prev;
+          return [saved, ...prev.filter(practice => practice.id !== saved.id)];
+        });
         return saved;
       } catch (err: any) {
         console.error('Failed to create practice entry:', formatSupabaseError(err), err);
@@ -1181,7 +1213,9 @@ export default function App() {
       try {
         const saved = await supabaseUpdatePracticeEntry(entry.id!, entry);
         scheduleOfflineSync();
-        setPracticeEntries((prev) => prev.map((p) => (p.id === entry.id ? saved : p)));
+        setPracticeEntries(prev => prev.map(practice =>
+          practice.id === saved.id && (practice.revision ?? 0) <= (saved.revision ?? 0) ? saved : practice,
+        ));
         return saved;
       } catch (err: any) {
         console.error('Failed to update practice entry:', formatSupabaseError(err), err);
@@ -1239,11 +1273,14 @@ export default function App() {
   };
 
   const handleDeletePracticeVocalPart = async (part: import('./types').PracticePartTrack) => {
-    if (!requirePermission('delete')) return;
-    if (!part.id || !isUUID(part.id)) return;
+    if (!requirePermission('delete')) throw new Error('Delete permission is required.');
+    if (!isUUID(part.id)) throw new Error('This vocal part is unavailable.');
     await executeSoftDelete('vocal_parts', part.id, part.revision || 1);
-    const fresh = await fetchPracticeEntries();
-    setPracticeEntries(fresh);
+    setPracticeEntries(entries => entries.map(entry => {
+      const parts = (entry.vocalParts || entry.parts || []).filter(item => item.id !== part.id);
+      return { ...entry, vocalParts: parts, parts };
+    }));
+    void fetchPracticeEntries().then(setPracticeEntries).catch(console.warn);
   };
 
   const handleSavePracticeTrack = async (
@@ -1272,11 +1309,26 @@ export default function App() {
   };
 
   const handleDeletePracticeTrack = async (attachment: import('./types').SongAttachment) => {
-    if (!requirePermission('delete')) return;
-    if (!attachment.id || !isUUID(attachment.id)) return;
+    if (!requirePermission('delete')) throw new Error('Delete permission is required.');
+    if (!isUUID(attachment.id)) throw new Error('This practice track is unavailable.');
     await executeSoftDelete('attachments', attachment.id, attachment.revision || 1);
-    const fresh = await fetchPracticeEntries();
-    setPracticeEntries(fresh);
+    setPracticeEntries(entries => entries.map(entry => {
+      const attachments = (entry.customAttachments || entry.attachments || []).filter(item => item.id !== attachment.id);
+      return { ...entry, customAttachments: attachments, attachments };
+    }));
+    void fetchPracticeEntries().then(setPracticeEntries).catch(console.warn);
+  };
+
+  const handleSyncPracticeAudio = async (
+    practiceId: string, kind: 'practice' | 'vocal_part', trackId: string, previousUrl: string, cloudUrl: string,
+  ) => {
+    const accountId = currentUser?.id;
+    if (!accountId || accountId !== signedInUserIdRef.current) throw new Error('Sign in again to sync this track.');
+    if (!requirePermission('upload')) throw new Error('Upload permission is required.');
+    await replacePracticeAudioUrl(practiceId, kind, trackId, previousUrl, cloudUrl);
+    void fetchPracticeEntries().then(entries => {
+      if (signedInUserIdRef.current === accountId) setPracticeEntries(entries);
+    }).catch(console.warn);
   };
 
   // Celebrant & Recognitions Operations
@@ -1538,8 +1590,26 @@ export default function App() {
 
   // Unauthenticated Gate
   if (!currentUser) {
-    return <><AuthScreen onSignInSuccess={handleSignInSuccess} /><ExitConfirmation open={exitGuard.isOpen} busy={exitGuard.exiting} message={exitGuard.exitMessage} onCancel={exitGuard.cancel} onExit={() => void exitGuard.confirmExit()} /></>;
+    return <><AuthScreen onSignInSuccess={handleSignInSuccess} notice={sessionNotice} /><ExitConfirmation open={exitGuard.isOpen} busy={exitGuard.exiting} message={exitGuard.exitMessage} onCancel={exitGuard.cancel} onExit={() => void exitGuard.confirmExit()} /></>;
   }
+
+  const needsCore = currentTab === 'home' || currentTab === 'songs' || currentTab === 'special-numbers';
+  const sectionFailed = !offlineReadOnly && (failedSections.has(currentTab) || (currentTab === 'special-numbers' && failedSections.has('home')));
+  const sectionReady = loadedSectionsRef.current.has(currentTab) && (currentTab !== 'special-numbers' || loadedSectionsRef.current.has('home'));
+  const retrySection = async () => {
+    if (retryLock.current) return;
+    const request = Symbol();
+    retryLock.current = request;
+    setRetryingSection(currentTab);
+    try {
+      await Promise.all([
+        needsCore ? loadCoreData(currentUser, sectionReady) : Promise.resolve(),
+        currentTab !== 'home' && currentTab !== 'songs' ? loadTabData(currentTab, true) : Promise.resolve(),
+      ]);
+    } finally {
+      if (retryLock.current === request) { retryLock.current = null; setRetryingSection(null); }
+    }
+  };
 
   return (
     <SwipeNavigationProvider currentTab={currentTab} onNavigate={handleNavigateTab}>
@@ -1578,13 +1648,21 @@ export default function App() {
       )}
 
       {isNotificationInboxOpen && !offlineReadOnly && <NotificationInbox key={currentUser.id} {...notifications} onComplete={notifications.markDone} onEnable={notifications.enable} onRefresh={notifications.refresh} onClose={() => setNotificationInboxOpen(false)} />}
-      {isNotepadOpen && <Suspense fallback={<div role="status" className="fixed inset-0 z-[180] bg-white dark:bg-slate-950 p-6">Loading notepad…</div>}><Notepad key={currentUser.id + (offlineReadOnly ? (offlineLibrary ? '-offline' : '-restoring') : '')} offlineNotes={offlineReadOnly ? offlineText?.notes ?? [] : undefined} onContentChanged={scheduleOfflineSync} userId={currentUser.id} onClose={() => setNotepadOpen(false)} /></Suspense>}
+      {isNotepadOpen && <Suspense fallback={<div role="status" className="fixed inset-0 z-[180] bg-white dark:bg-slate-950 p-6">Loading notepad…</div>}><Notepad key={currentUser.id} offlineNotes={offlineReadOnly ? offlineText?.notes ?? [] : undefined} onContentChanged={scheduleOfflineSync} userId={currentUser.id} onClose={() => setNotepadOpen(false)} /></Suspense>}
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-3.5 sm:px-6 py-5 pb-28" style={hideMainHeader ? { paddingTop: 'calc(var(--app-safe-top, 0px) + 1.25rem)' } : undefined}>
         {sharedSetlistError && currentTab === 'home' && <div role="alert" className="mb-4 rounded-xl border border-amber-300 p-3 text-sm">{sharedSetlistError}<button type="button" className="ml-3 underline" onClick={() => setSharedSetlistError('')}>Dismiss</button></div>}
-        {refreshError && !offlineReadOnly && <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-300 p-3 text-sm"><span>{refreshError}</span><button type="button" className="ui-secondary" onClick={() => { setRefreshError(''); void reloadAllData(); }}>Retry</button></div>}
+        {refreshError && !sectionFailed && !offlineReadOnly && <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-300 p-3 text-sm"><span>{refreshError}</span><button type="button" className="ui-secondary" onClick={() => { setRefreshError(''); void reloadAllData(); }}>Retry</button></div>}
+        {sectionFailed && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400 p-3 text-sm">
+          <span>{sectionReady ? 'Refresh failed. Showing previously loaded data.' : 'This section could not load. Check your connection and retry.'}</span>
+          <button type="button" className="ui-secondary" disabled={retryingSection !== null} onClick={() => void retrySection()}>
+            {retryingSection === currentTab ? 'Retrying…' : 'Retry'}
+          </button>
+          {!sectionReady && currentTab === 'settings' && <button type="button" className="ui-secondary" onClick={handleSignOut}>Sign out</button>}
+        </div>}
         <Suspense fallback={<TabLoadingSkeleton />}>
+        {(!sectionFailed || sectionReady) && <>
         {currentTab === 'home' && (isLoadingCoreData ? <TabLoadingSkeleton /> : (
           <SetlistsTab
             readOnly={offlineReadOnly}
@@ -1645,6 +1723,7 @@ export default function App() {
             onDeleteSpecialNumber={handleDeleteSpecialNumber}
             onSavePracticeEntry={handleSavePracticeEntry}
             onSavePracticeVocalPart={handleSavePracticeVocalPart}
+            onSyncPracticeAudio={handleSyncPracticeAudio}
             onDeletePracticeVocalPart={handleDeletePracticeVocalPart}
             onSavePracticeTrack={handleSavePracticeTrack}
             onDeletePracticeTrack={handleDeletePracticeTrack}
@@ -1726,6 +1805,7 @@ export default function App() {
             }}
           />
         ))}
+        </>}
         </Suspense>
       </main>
 

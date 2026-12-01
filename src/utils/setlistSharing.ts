@@ -1,6 +1,6 @@
 import type { Setlist } from '../types';
 
-export const PUBLIC_APP_URL = 'https://moaedigitals.github.io/QNLBC-APP/';
+export const PUBLIC_APP_URL = import.meta.env?.VITE_PUBLIC_APP_URL || 'https://moaedigitals.github.io/QNLBC-APP/';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function setlistShareUrl(id: string, base = PUBLIC_APP_URL): string {
   if (!uuid.test(id)) throw new Error('Save this setlist before sharing it.');

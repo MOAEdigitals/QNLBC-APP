@@ -1,46 +1,33 @@
-# QNLBC media upload service
+# QNLBC private recordings and setlist previews
 
-## Setlist link previews — 2026-10-31
+## Worker bindings
 
-`POST /api/share-setlist?setlist=<uuid>` accepts a PNG card (maximum 3 MiB). It verifies the current Supabase user, active profile and access to the saved, non-deleted setlist through the caller's JWT and existing RLS. It never uses a service-role key. Only the explicit **Create preview link** action publishes a card.
+- `PRIVATE_MEDIA_BUCKET` is a dedicated R2 bucket for new recordings and previews. Keep both public `r2.dev` access and public custom domains disabled.
+- `AUDIO_BUCKET` is the legacy `worship-audio` bucket. The Worker uses it only as a read fallback for existing recording keys.
+- `SUPABASE_PUBLISHABLE_KEY` is the QNLBC project's public publishable key.
+- `MEDIA_SIGNING_SECRET` is a Worker secret with at least 32 characters of high-entropy random material. Keep it out of the client and repository. Rotation invalidates existing playback links.
+- For staging, set `SUPABASE_URL`, `APP_URL`, and `MEDIA_WORKER_ORIGIN` on the Worker and the matching `VITE_MEDIA_WORKER_ORIGIN` in the client build.
 
-Snapshots live under the separate R2 `setlist_previews/` prefix. Create-only content-addressed objects reuse identical cards and preserve old links after edits. Public `/share/<hash>/<token>` pages contain server-rendered Open Graph metadata; `/image.png` returns the saved PNG. Browsers continue to the exact setlist URL in the app, where existing login and access checks remain in force. The exported card is visible to anyone with its preview link; it is not a private database endpoint. No listing endpoint is exposed.
+Set an object lifecycle rule for the `setlist_previews_v3/` prefix to remove objects after their seven-day sharing window. Apply the rule only to that prefix.
 
-The web dialog prepares the link first, then shares just that URL on a fresh user gesture. It keeps image download and app-link copying available. Recipient apps control whether and how they show the preview; a successful native-share return does not prove a message was sent or a preview rendered. Messenger delivery must be checked on a recipient device. No message is automatically sent by the app.
+## Recordings
 
-This uses the existing Worker and R2 bucket. No subscription or billing configuration is changed.
+`POST /api/upload-private-media` authenticates the caller and verifies Upload permission. It accepts audio or video up to 50 MiB and returns a stable Worker recording reference with a verified size and SHA-256 hash. The older upload route returns an update-required response.
 
-Preview fetch correction: public snapshot reads accept social-network Origin headers, while authenticated creation retains the application-origin restriction. Open Graph images now use the direct public R2 PNG URL, and newly created links carry `?v=2` to avoid reusing previously cached missing-image metadata. The old Worker image endpoint remains valid. Messenger may still display a raw URL or decline a preview; the app cannot force native Facebook-post presentation. **Share photo only — no link** sends a photo attachment without any URL; it intentionally does not navigate to the setlist when tapped.
+`POST /api/media-access` checks that the caller is an active QNLBC member and issues a ten-minute playback link. These recordings belong to the shared ministry library. The grant authorizes only the specified object key and supports browser and Android byte-range requests. Apps save the stable reference in Supabase and request a fresh grant for streaming or downloading. Backups use grants to read bytes and retain the stable references. Only recording keys under `worship_media/` are routed.
 
-`media-worker.mjs` replaces the static site's unauthenticated Firestore upload fallback. The Worker is deployed at `https://qnlbc-media.aigems2026.workers.dev` with the R2 binding and Supabase public key configured.
+## Setlist previews
 
-## Migration verification — 2026-10-09
+The regular app link opens the saved record after sign-in. Publishing a separate preview is optional. The app lets the user review the public card, which shows the service type and date. The full setlist photo is a separate download or share action.
 
-- Saved the original full archive before changing recording references.
-- Copied 35 unique recordings to R2; downloaded every copy and verified its SHA-256 hash against the original bytes.
-- Updated 36 attachment references with revision and original-URL checks. Zero Firestore attachment references remained.
-- Verified anonymous uploads return HTTP 401 and an authenticated upload downloads with the same hash.
-- Original Firestore recordings are retained. Publish the restrictive `firestore.rules` only after the web cutover; do not delete the archive.
-- Old APKs still contain the former upload code. Use the updated web app until a new APK is released.
+`/api/share-setlist` lets active members publish a preview for a setlist they can read through Supabase RLS. The image and metadata live in the private bucket. The preview page and image routes work for anyone with the link for seven days, unless revoked sooner. The creator or an administrator can list and revoke active links in the share dialog. Revocation stops future requests to the Worker. A recipient or messaging service can retain a copy already received.
 
-## Deployment configuration
+## Deployment and cutover
 
-- Worker name: `qnlbc-media`
-- R2 binding: `AUDIO_BUCKET` → the existing `worship-audio` bucket
-- Variable: `SUPABASE_PUBLISHABLE_KEY` → the project's public publishable key (never a service-role key)
-- Upload route: `POST /api/upload-media`
-- Request: raw audio/video bytes, Supabase bearer token, MIME Content-Type, optional URL-encoded `X-File-Name`
-- Limit: 50 MiB, enforced on the received body as well as Content-Length
+1. Take a restricted backup and inventory the existing recording references and legacy preview objects. Confirm that legacy recording keys are inside `worship_media/`. The Git restore tag captures repository state only.
+2. Provision the private bucket, lifecycle rule, and Worker secret. Deploy the Worker in staging. Test active and inactive accounts, byte-range seeking, native offline downloads, backups, and preview sharing and revocation with synthetic records.
+3. Apply and verify any pending database migration needed by the client. Coordinate the deployed Worker, web release, and signed Android update. Old Android APKs use the former upload route and need updating.
+4. Disable public delivery from the legacy bucket through both `r2.dev` and any public custom domains once users have an updated client. Verify old direct object URLs fail while the authorized Worker still serves the same recordings. Existing database URLs can be resolved through the Worker without a bulk rewrite. Older public previews are outside the new sharing lifecycle. Closing the legacy public delivery paths is necessary to withdraw direct access.
+5. Test the public preview page and its PNG in Messenger. Verify revocation and expiry against the Worker even if Messenger retains a cached copy. Review prior exposure and purge any managed cache copies where possible.
 
-The Worker verifies the user with Supabase Auth, then reads that user's active status and Upload permission through RLS. It exposes no delete or list endpoint. SHA-256 object keys make retries reuse the same content without overwriting a different recording. The response is returned only after R2 confirms the size and stored hash metadata.
-
-## Cutover checklist
-
-1. Save and inspect a full archive including all referenced Firestore recordings.
-2. Deploy this Worker and its binding with the owner's approval.
-3. Verify live unauthorized requests fail and an authorized upload can be downloaded with an identical SHA-256 hash.
-4. Copy each referenced legacy recording; verify downloaded bytes before updating the corresponding database reference, with revision checks.
-5. Switch new application uploads to the authenticated endpoint. Keep original recordings until migration and playback are verified.
-6. Restrict the legacy Firebase database only after the cutover is confirmed. Do not change other Firebase databases in the same project.
-
-The existing R2 public bucket remains public for playback. Never put Cloudflare credentials or a Supabase service-role key in frontend code.
+[Cloudflare public bucket settings](https://developers.cloudflare.com/r2/buckets/public-buckets/) · [Cloudflare Worker R2 API](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/)

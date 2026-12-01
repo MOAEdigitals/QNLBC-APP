@@ -1,4 +1,4 @@
-import { SuccessIcon, PasswordVisibilityIcon, DownloadIcon as Download, RefreshIcon as RefreshCw, CopyIcon as Copy } from './AnimatedIcons';
+import { SuccessIcon, DownloadIcon as Download, RefreshIcon as RefreshCw, CopyIcon as Copy } from './AnimatedIcons';
 import { copyWithFeedback } from '../services/clipboard';
 import { confirmAction, showAppMessage } from '../services/appDialogs';
 import { SheetSelect } from './SheetSelect';
@@ -36,11 +36,12 @@ import {
   updateMyAvatar,
   createManagedUser,
   updateManagedUser,
+  issueManagedAccountCode,
   deleteManagedUser,
   fetchAllProfiles,
 } from '../services/supabaseData';
 import { compressImageToAvatar } from '../utils/imageUtils';
-import { formatAccountCredentials } from '../utils/accountCredentials';
+import { formatAccountAccess } from '../utils/accountCredentials';
 import {
   Settings,
   Sun,
@@ -65,13 +66,12 @@ import {
   Radio,
   ExternalLink,
   CheckCircle2,
-  Code2,
   UserX,
   Pencil,
   X,
 } from 'lucide-react';
 import { MIGRATION_PROMPT_TEXT } from '../data/migrationPrompt';
-import { createFullBackup } from '../services/backup';
+import { exportChurchArchive } from '../services/backup';
 
 interface SettingsTabProps {
   onSectionOpenChange?: (open: boolean) => void;
@@ -162,20 +162,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'admin' | 'user'>('all');
   const [managingUserId, setManagingUserId] = useState<string | null>(null);
   const [showCreateMember, setShowCreateMember] = useState(false);
-  const [newMember, setNewMember] = useState({ displayName: '', directoryMemberId: '', username: '', password: '' });
-  const [showNewMemberPassword, setShowNewMemberPassword] = useState(false);
+  const [newMember, setNewMember] = useState({ displayName: '', directoryMemberId: '', username: '' });
   const [memberCreateError, setMemberCreateError] = useState('');
   const [memberNotice, setMemberNotice] = useState('');
   const memberSaveLock = useRef(false);
   const [creatingMember, setCreatingMember] = useState(false);
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
-  const [memberEdit, setMemberEdit] = useState({ displayName: '', directoryMemberId: '', username: '', password: '' });
-  const [showMemberEditPassword, setShowMemberEditPassword] = useState(false);
+  const [memberEdit, setMemberEdit] = useState({ displayName: '', directoryMemberId: '', username: '' });
   const [memberEditError, setMemberEditError] = useState('');
-  const [memberCredentials, setMemberCredentials] = useState<Record<string, { username: string; password: string }>>({});
-  const [credentialNotice, setCredentialNotice] = useState<{ userId: string; username: string; password: string; name?: string } | null>(null);
-  const [copiedCredentialId, setCopiedCredentialId] = useState<string | null>(null);
-  const [copyAfterSaveId, setCopyAfterSaveId] = useState<string | null>(null);
+  const [credentialNotice, setCredentialNotice] = useState<{ userId: string; username: string; code: string; expiresAt: string } | null>(null);
 
   // Church directory names state
   const [savedNames, setSavedNames] = useState<string[]>(propSavedNames);
@@ -201,6 +196,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [isImporting, setIsImporting] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const exportLock = useRef(false);
+  const importLock = useRef(false);
   const [backupDownload, setBackupDownload] = useState<{ url: string; name: string } | null>(null);
   useEffect(() => () => {
     if (backupDownload) URL.revokeObjectURL(backupDownload.url);
@@ -209,12 +205,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   // Export & prompt modals
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [showPromptModal, setShowPromptModal] = useState(false);
-  const [isDownloadingZip, setIsDownloadingZip] = useState(false);
-  const credentialCopyRequest=useRef(0);
-  const credentialCopyTimer=useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleCopyPromptTextRequest=useRef(0);
   const promptCopyTimer=useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(()=>()=>{if(credentialCopyTimer.current)clearTimeout(credentialCopyTimer.current);if(promptCopyTimer.current)clearTimeout(promptCopyTimer.current)},[]);
+  useEffect(()=>()=>{if(promptCopyTimer.current)clearTimeout(promptCopyTimer.current)},[]);
   const lastProcessedSignalRef = useRef<number>(0);
 
   useEffect(() => {
@@ -241,12 +234,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const isAdmin = currentUser.role === 'admin';
   useBackLayer(settingsSection === 'members' && peopleTab === 'accounts' && !!userSearchQuery && !selectedMemberId && !showCreateMember && !editingMemberId, () => { (document.activeElement as HTMLElement | null)?.blur(); setUserSearchQuery(''); });
   useEffect(() => {
-    setMemberCredentials({});
     setCredentialNotice(null);
-    setCopyAfterSaveId(null);
-    setMemberEdit({ displayName: '', directoryMemberId: '', username: '', password: '' });
-    setNewMember({ displayName: '', directoryMemberId: '', username: '', password: '' });
+    setMemberEdit({ displayName: '', directoryMemberId: '', username: '' });
+    setNewMember({ displayName: '', directoryMemberId: '', username: '' });
   }, [currentUser.id, isAdmin]);
+  useEffect(() => { if (settingsSection !== "members" || peopleTab !== "accounts") setCredentialNotice(null); }, [settingsSection, peopleTab]);
+  useEffect(() => {
+    if (!credentialNotice) return;
+    const timer = window.setTimeout(() => setCredentialNotice(null), Math.max(0, Date.parse(credentialNotice.expiresAt) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [credentialNotice]);
   const statusObj = databaseStatus || firestoreStatus;
   const handleOpenStatusModal = onOpenDatabaseStatusModal || onOpenFirestoreStatusModal;
 
@@ -397,14 +394,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     setCreatingMember(true);
     setMemberCreateError('');
     try {
-      const createdCredentials = {
-        username: newMember.username.trim().toLowerCase(),
-        password: newMember.password,
-      };
-      const createdUser = await createManagedUser({ ...newMember, username: createdCredentials.username });
-      setMemberCredentials(current => ({ ...current, [createdUser.id]: createdCredentials }));
-      setCredentialNotice({ userId: createdUser.id, ...createdCredentials, name: newMember.displayName.trim() || createdCredentials.username });
-      setMemberNotice('Account created.');
+      const username = newMember.username.trim().toLowerCase();
+      const createdUser = await createManagedUser({ ...newMember, username });
+      setCredentialNotice(createdUser.access ? { userId: createdUser.id, username, ...createdUser.access } : null);
+      setMemberNotice(createdUser.access ? 'Account created. Share the setup code privately.' : 'Account created. Open it to generate a setup code.');
       await refreshDirectory().catch(() => {});
       // A refresh failure must not invite a second account creation.
       try { onUpdateUsers(await fetchAllProfiles()); }
@@ -412,8 +405,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         console.warn('Account created, but member refresh failed:', error);
         setMemberNotice('Account created. Reopen Members to refresh the list.');
       }
-      setNewMember({ displayName: '', directoryMemberId: '', username: '', password: '' });
-      setShowNewMemberPassword(false);
+      setNewMember({ displayName: '', directoryMemberId: '', username: '' });
       setShowCreateMember(false);
     } catch (error: any) {
       setMemberCreateError(error?.message || 'Could not create account.');
@@ -424,10 +416,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   };
 
   const startEditingMember = (user: UserAccount) => {
-    setCopyAfterSaveId(null);
     setMemberEditError('');
-    setShowMemberEditPassword(false);
-    setMemberEdit({ displayName: user.displayName || user.name || user.username, directoryMemberId: user.directoryMemberId || '', username: user.username, password: '' });
+    setMemberEdit({ displayName: user.displayName || user.name || user.username, directoryMemberId: user.directoryMemberId || '', username: user.username });
     setEditingMemberId(user.id);
   };
 
@@ -440,9 +430,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     setMemberEditError('');
     try {
       const nextUsername = memberEdit.username.trim().toLowerCase();
-      const nextPassword = memberEdit.password;
-      if (copyAfterSaveId === user.id && !nextPassword) throw new Error('Set a new password to copy complete credentials.');
-      await updateManagedUser({ userId: user.id, displayName: memberEdit.displayName.trim(), directoryMemberId: memberEdit.directoryMemberId, username: nextUsername, password: nextPassword || undefined });
+      await updateManagedUser({ userId: user.id, displayName: memberEdit.displayName.trim(), directoryMemberId: memberEdit.directoryMemberId, username: nextUsername });
+      setCredentialNotice(notice => notice?.userId === user.id ? { ...notice, username: nextUsername } : notice);
       setMemberNotice('Account saved.');
       await refreshDirectory().catch(() => {});
       onUpdateUsers(users.map(item => item.id === user.id
@@ -452,53 +441,38 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         console.warn('Account saved, but member refresh failed:', error);
         setMemberNotice('Account saved. Reopen Members to refresh the list.');
       }
-      if (nextPassword) {
-        const credentials = { username: nextUsername, password: nextPassword };
-        setMemberCredentials(current => ({ ...current, [user.id]: credentials }));
-        setCredentialNotice({ userId: user.id, ...credentials, name: memberEdit.displayName.trim() || nextUsername });
-      } else {
-        setMemberCredentials(current => current[user.id]
-          ? { ...current, [user.id]: { ...current[user.id], username: nextUsername } }
-          : current);
-        setCredentialNotice(current => current?.userId === user.id ? { ...current, username: nextUsername } : current);
-      }
       setEditingMemberId(null);
-      if (copyAfterSaveId === user.id && nextPassword) {
-        await handleCopyMemberCredentials(user.id, nextUsername, nextPassword, memberEdit.displayName.trim() || nextUsername);
-        setCopyAfterSaveId(null);
-      }
-      setMemberEdit({ displayName: '', directoryMemberId: '', username: '', password: '' });
+      setMemberEdit({ displayName: '', directoryMemberId: '', username: '' });
     } catch (error: any) {
       setMemberEditError(error.message || 'Could not update account.');
     } finally { memberSaveLock.current = false; setManagingUserId(null); }
   };
 
-  const handleCopyMemberCredentials = async (userId: string, username: string, password: string, displayName?: string) => {
-    const request=++credentialCopyRequest.current;
-    setCopiedCredentialId(null);
-    if (credentialCopyTimer.current) clearTimeout(credentialCopyTimer.current);
+  const handleIssueMemberCode = async (user: UserAccount) => {
+    if (memberSaveLock.current) return;
+    memberSaveLock.current = true;
+    setManagingUserId(user.id);
+    setMemberNotice('');
+    setCredentialNotice(null);
     try {
-      const account = users.find(user => user.id === userId);
-      if (!await copyWithFeedback(formatAccountCredentials(displayName || account?.displayName || account?.name || username, username, password), 'Credentials copied.')) { setMemberNotice('Copying was blocked. Tap Copy credentials again.'); return; }
-      if (request !== credentialCopyRequest.current) return;
-      setCopiedCredentialId(userId);
-      setMemberNotice('Complete credentials copied: webapp link, name, username and password.');
-      if (credentialCopyTimer.current) clearTimeout(credentialCopyTimer.current);
-      credentialCopyTimer.current=setTimeout(() => setCopiedCredentialId(null),2500);
-    } catch {
-      setMemberNotice('The password is saved, but copying was blocked. Tap Copy credentials again.');
+      const access = await issueManagedAccountCode(user.id);
+      setCredentialNotice({ userId: user.id, username: user.username, ...access });
+      setMemberNotice('Share this one-time code privately.');
+    } catch (error) {
+      setMemberNotice(error instanceof Error ? error.message : 'Could not issue a reset code.');
+    } finally {
+      memberSaveLock.current = false;
+      setManagingUserId(null);
     }
   };
 
-  const handleCopyAccountDetails = async (user: UserAccount) => {
-    const fresh = memberCredentials[user.id];
-    const password = fresh?.username === user.username ? fresh.password : undefined;
-    if (!password) {
-      startEditingMember(user); setCopyAfterSaveId(user.id);
-      setMemberNotice('Set a new password, then Save & copy credentials. Existing passwords cannot be retrieved.');
-      return;
+  const handleCopyMemberAccess = async (access: NonNullable<typeof credentialNotice>) => {
+    try {
+      const copied = await copyWithFeedback(formatAccountAccess(access.username, access.code, access.expiresAt), 'Setup or reset code copied.');
+      setMemberNotice(copied ? 'One-time code copied.' : 'Copying was blocked. You can select and copy the code.');
+    } catch (error) {
+      setMemberNotice(error instanceof Error ? error.message : 'Could not copy the code.');
     }
-    await handleCopyMemberCredentials(user.id, user.username, password);
   };
 
   const handleDeleteMember = async (user: UserAccount) => {
@@ -516,18 +490,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   // Export JSON Backup
   const handleExportBackup = async () => {
-    if (exportLock.current) return;
+    if (exportLock.current || importLock.current) return;
     exportLock.current = true;
     setIsExporting(true);
     setBackupDownload(null);
     try {
-      const backup = await createFullBackup(message => setImportStatus({ success: true, message }));
+      const backup = await exportChurchArchive(message => setImportStatus({ success: true, message }));
       const json = exportChurchDataJSON(backup, false);
       setBackupDownload({
         url: URL.createObjectURL(new Blob([json], { type: 'application/json' })),
         name: `qnlbc_data_backup_${new Date().toISOString().slice(0, 10)}.json`,
       });
-      setImportStatus({ success: true, message: 'Backup verified. Select Download backup to save the file.' });
+      setImportStatus({ success: true, message: 'Export ready. Select Download export to save the file.' });
     } catch (error) {
       setImportStatus({ success: false, message: error instanceof Error ? error.message : 'Backup failed. Please try again.' });
     } finally {
@@ -539,22 +513,32 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   // Import JSON Backup directly to Supabase
   const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || importLock.current || exportLock.current) return;
 
+    importLock.current = true;
     setIsImporting(true);
-    setImportStatus({ success: true, message: 'Parsing backup JSON file...' });
+    setImportStatus({ success: true, message: 'Reading legacy JSON file…' });
 
     const reader = new FileReader();
     reader.onload = async (event) => {
+      let writesStarted = false;
       try {
         const text = event.target?.result as string;
         const parsed = JSON.parse(text);
-        if (parsed.format === 'qnlbc-database-archive') throw new Error('This full database archive requires an administrator recovery procedure. It cannot be imported as a legacy song backup.');
+        if (parsed?.format === 'qnlbc-database-archive') {
+          throw new Error('This file is a church data export. Select an older legacy JSON file for this importer.');
+        }
+        const collections = ['songs', 'setlists', 'birthdays', 'anniversaries', 'visitors',
+          'specialRecognitions', 'specialNumbers', 'practiceEntries', 'choirEntries', 'savedNames'];
+        if (!parsed || !collections.some(key => Array.isArray(parsed[key]) && parsed[key].length > 0)) {
+          throw new Error('The file has no supported legacy records.');
+        }
 
         setImportStatus({
           success: true,
-          message: 'Restoring records directly to Supabase...',
+          message: 'Importing legacy records…',
         });
+        writesStarted = true;
 
         const normalize = (value: unknown) => String(value || '').trim().toLowerCase();
         const songIdMap = new Map<string, string>();
@@ -670,17 +654,28 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
         setImportStatus({
           success: true,
-          message: 'All church records restored and synchronized with Supabase successfully!',
+          message: 'Legacy records imported.',
         });
 
         onDataReset();
-      } catch (err: any) {
-        setImportStatus({ success: false, message: 'Failed to restore: ' + err.message });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Could not import the file.';
+        setImportStatus({
+          success: false,
+          message: writesStarted ? `Legacy import stopped. Earlier records may already have been saved. ${message}` : message,
+        });
       } finally {
+        importLock.current = false;
         setIsImporting(false);
       }
     };
-    reader.readAsText(file);
+    const readFailed = () => {
+      setImportStatus({ success: false, message: 'Could not read the legacy JSON file.' });
+      importLock.current = false;
+      setIsImporting(false);
+    };
+    reader.onerror = reader.onabort = readFailed;
+    try { reader.readAsText(file); } catch { readFailed(); }
     e.target.value = '';
   };
 
@@ -721,21 +716,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     link.download = 'qnlbc_migration_prompt.md';
     link.click();
     URL.revokeObjectURL(url);
-  };
-
-  const handleDownloadSourceZip = async () => {
-    setIsDownloadingZip(true);
-    try {
-      const a = document.createElement('a');
-      a.href = 'https://github.com/MOAEdigitals/QNLBC-APP/archive/refs/heads/main.zip';
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.click();
-    } catch (e: any) {
-      void showAppMessage('Could not download zip: ' + (e.message || 'Error'));
-    } finally {
-      setIsDownloadingZip(false);
-    }
   };
 
   // Filtered users for table rendering
@@ -870,7 +850,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </div>
             </div>
             <NotificationSoundSettings key={currentUser.id} userId={currentUser.id} />
-            <div className="px-4 pb-4"><CopyDiagnostics /></div>
+            <div className="flex flex-wrap items-center gap-3 px-4 pb-4">
+              <CopyDiagnostics />
+              <a href="./privacy.html" className="ui-secondary">Privacy and account requests</a>
+            </div>
           </div>
         )}
       </div>
@@ -1041,7 +1024,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <DirectoryAccountSelect members={directoryMembers} value={newMember.directoryMemberId} onChange={(directoryMemberId, displayName) => setNewMember({ ...newMember, directoryMemberId, displayName: directoryMemberId ? displayName : newMember.displayName })} />
                 <label className="block text-sm font-medium">Name<input required maxLength={160} readOnly={!!newMember.directoryMemberId} autoComplete="name" className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base read-only:opacity-70 dark:border-slate-700 dark:bg-slate-900" value={newMember.displayName} onChange={event => setNewMember({ ...newMember, displayName: event.target.value })} /></label>
                 <label className="block text-sm font-medium">Username<input required autoCapitalize="none" autoComplete="off" className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base dark:border-slate-700 dark:bg-slate-900" value={newMember.username} onChange={event => setNewMember({ ...newMember, username: event.target.value.toLowerCase() })} /></label>
-                <label className="block text-sm font-medium">Password<span className="relative mt-1 block"><input required minLength={10} type={showNewMemberPassword ? 'text' : 'password'} autoComplete="new-password" className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 pr-12 text-base dark:border-slate-700 dark:bg-slate-900" value={newMember.password} onChange={event => setNewMember({ ...newMember, password: event.target.value })} /><button type="button" className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500" aria-label={showNewMemberPassword ? 'Hide password' : 'Show password'} onClick={() => setShowNewMemberPassword(value => !value)}><PasswordVisibilityIcon active={showNewMemberPassword} className="h-4 w-4" /></button></span></label>
                 {memberCreateError && <p role="alert" className="text-sm text-rose-600">{memberCreateError}</p>}
                     </div>
                     <div className="ui-form-actions flex justify-end gap-3"><button type="button" disabled={creatingMember} onClick={() => setShowCreateMember(false)} className="ui-secondary">Cancel</button><button type="submit" disabled={creatingMember} className="ui-primary">{creatingMember ? 'Creating…' : 'Create account'}</button></div>
@@ -1049,12 +1031,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </div>
               </div>}
 
-              {credentialNotice && !selectedMemberId && <div role="status" className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/40">
-                <div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold text-emerald-900 dark:text-emerald-200">Account credentials ready</p><button type="button" aria-label="Dismiss credentials" className="text-emerald-700 dark:text-emerald-300" onClick={() => setCredentialNotice(null)}><X className="h-4 w-4" /></button></div>
-                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm"><dt className="text-slate-500">Username</dt><dd className="select-all break-all font-mono">{credentialNotice.username}</dd><dt className="text-slate-500">Password</dt><dd className="select-all break-all font-mono">{credentialNotice.password}</dd></dl>
-                <button type="button" className="ui-secondary w-full" onClick={() => void handleCopyMemberCredentials(credentialNotice.userId, credentialNotice.username, credentialNotice.password, credentialNotice.name)}>{copiedCredentialId === credentialNotice.userId ? <><SuccessIcon className="h-4 w-4" /> Copied</> : <><Copy className="h-4 w-4" /> Copy credentials</>}</button>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Visible this session only.</p>
-              </div>}
+              {credentialNotice && (!selectedMemberId || selectedMemberId === credentialNotice.userId) && <section aria-label="One-time account code" className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/40">
+                <div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold">Setup or reset code</p><button type="button" aria-label="Dismiss account code" className="min-h-11 min-w-11" onClick={() => setCredentialNotice(null)}><X className="h-4 w-4" /></button></div>
+                <p className="text-sm">{credentialNotice.username} · Expires {new Date(credentialNotice.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
+                <p className="select-all break-all font-mono text-sm">{credentialNotice.code}</p>
+                <button type="button" className="ui-secondary w-full" onClick={() => void handleCopyMemberAccess(credentialNotice)}><Copy className="h-4 w-4" /> Copy one-time code</button>
+              </section>}
+
 
               <div className={selectedMemberId ? 'space-y-3' : 'member-account-list divide-y divide-slate-200 dark:divide-slate-800'}>
                 {(selectedMemberId ? users.filter(u => u.id === selectedMemberId) : filteredUsers).map((u) => {
@@ -1080,8 +1063,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       <h3 className="font-semibold break-words">{u.displayName || u.name || u.username}{isCurrent ? ' (You)' : ''}</h3>
                       <p className="text-sm text-slate-600 dark:text-slate-300">{u.role === 'admin' ? 'Admin' : 'Member'} · {u.active !== false ? 'Active' : 'Deactivated'}</p>
                     </div>
-                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm"><dt className="text-slate-500">Username</dt><dd className="select-all break-all font-mono">{u.username}</dd><dt className="text-slate-500">Password</dt><dd className="select-all break-all font-mono">{memberCredentials[u.id]?.password || 'Set a new password to view and copy'}</dd></dl>
-                    <div className="flex flex-wrap gap-2"><button type="button" className="ui-secondary" disabled={isManaging} onClick={() => void handleCopyAccountDetails(u)}>{copiedCredentialId === u.id ? <><SuccessIcon className="h-4 w-4" /> Copied</> : <><Copy className="h-4 w-4" />{memberCredentials[u.id] ? 'Copy credentials' : 'Set password & copy credentials'}</>}</button></div>
+                    <p className="text-sm">Username <span className="font-mono">{u.username}</span></p>
+                    <button type="button" className="ui-secondary" disabled={isManaging || !u.active} onClick={() => void handleIssueMemberCode(u)}>Generate reset code</button>
                     {!selectedMemberId ? <div className="flex flex-wrap gap-2"><button type="button" disabled={isManaging} className="ui-secondary" onClick={() => { setSelectedMemberId(u.id); startEditingMember(u); }}><Pencil className="h-4 w-4" /> Edit account</button><button type="button" className="ui-secondary" onClick={() => setSelectedMemberId(u.id)}>Manage permissions</button></div> : <>
                       {editingMemberId === u.id && <div role="dialog" aria-modal="true" aria-labelledby="edit-member-title" className="ui-form-screen fixed inset-0 z-50 flex flex-col">
                         <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
@@ -1091,14 +1074,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                         <DirectoryAccountSelect members={directoryMembers} value={memberEdit.directoryMemberId} accountId={u.id} onChange={(directoryMemberId, displayName) => setMemberEdit({ ...memberEdit, directoryMemberId, displayName: directoryMemberId ? displayName : memberEdit.displayName })} />
                 <label className="block text-sm font-medium">Name<input required maxLength={160} readOnly={!!memberEdit.directoryMemberId} autoComplete="name" className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base read-only:opacity-70 dark:border-slate-700 dark:bg-slate-900" value={memberEdit.displayName} onChange={event => setMemberEdit({ ...memberEdit, displayName: event.target.value })} /></label>
                         <label className="block text-sm font-medium">Username<input required autoCapitalize="none" className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900" value={memberEdit.username} onChange={event => setMemberEdit({ ...memberEdit, username: event.target.value.toLowerCase() })} /></label>
-                        <label className="block text-sm font-medium">New password <span className="font-normal text-slate-400">{copyAfterSaveId === u.id ? '(required to copy)' : '(optional)'}</span><span className="relative mt-1 block"><input required={copyAfterSaveId === u.id} minLength={10} type={showMemberEditPassword ? 'text' : 'password'} autoComplete="new-password" className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 pr-12 dark:border-slate-700 dark:bg-slate-900" value={memberEdit.password} onChange={event => setMemberEdit({ ...memberEdit, password: event.target.value })} /><button type="button" className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500" aria-label={showMemberEditPassword ? 'Hide password' : 'Show password'} onClick={() => setShowMemberEditPassword(value => !value)}><PasswordVisibilityIcon active={showMemberEditPassword} className="h-4 w-4" /></button></span></label>
                         {memberEditError && <p role="alert" className="text-sm text-rose-600">{memberEditError}</p>}
                             </div>
-                            <div className="ui-form-actions flex justify-end gap-3"><button type="button" className="ui-secondary" disabled={isManaging} onClick={() => setEditingMemberId(null)}>Cancel</button><button type="submit" className="ui-primary" disabled={isManaging}>{copyAfterSaveId === u.id ? 'Save & copy credentials' : 'Save'}</button></div>
+                            <div className="ui-form-actions flex justify-end gap-3"><button type="button" className="ui-secondary" disabled={isManaging} onClick={() => setEditingMemberId(null)}>Cancel</button><button type="submit" className="ui-primary" disabled={isManaging}>Save</button></div>
                           </form>
                         </div>
                       </div>}
-                      <p className="text-xs text-slate-500 dark:text-slate-400">{memberCredentials[u.id] ? 'Visible this session only.' : 'Set a new password to view and copy credentials.'}</p>
                       {u.role === 'admin' ? <p>Administrators have full access.</p> : <div className="divide-y divide-slate-200 dark:divide-slate-800">
                         {([['canAdd', 'Add'], ['canEdit', 'Edit'], ['canDelete', 'Delete']] as const).map(([key, label]) => {
                           const enabled = Boolean(u.permissions?.[key]);
@@ -1206,15 +1187,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </label>
               </div>
 
-              {/* Full Backup & Restore */}
+              {/* Church archive and legacy import */}
               <div className="settings-section-divider space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                   <Database className="w-3.5 h-3.5" />
-                  <span>Full backup & restore</span>
+                  <span>Church data export and legacy import</span>
                 </h4>
 
                 {importStatus && (
                   <div
+                    role={importStatus.success ? 'status' : 'alert'}
                     className={`p-3.5 rounded-xl border flex items-start gap-2 text-xs font-semibold ${
                       importStatus.success
                         ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-300'
@@ -1230,7 +1212,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   </div>
                 )}
 
-                {backupDownload && <a className="ui-primary mb-3 inline-flex items-center gap-2" href={backupDownload.url} download={backupDownload.name}><Download className="h-4 w-4" />Download backup</a>}
+                {backupDownload && <a className="ui-primary mb-3 inline-flex items-center gap-2" href={backupDownload.url} download={backupDownload.name}><Download className="h-4 w-4" />Download export</a>}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <button
                     type="button"
@@ -1243,10 +1225,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     </div>
                     <div>
                       <span className="text-sm font-bold text-slate-900 dark:text-white block">
-                        Export All Data (JSON)
+                        Export church data (JSON)
                       </span>
                       <span className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 block">
-                        All records, recordings & outlines.
+                        Includes selected church records, recordings, and outlines. Excludes sign-in credentials, private notes, and notifications.
                       </span>
                     </div>
                   </button>
@@ -1261,13 +1243,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     </div>
                     <div className="flex-1">
                       <span className="text-sm font-bold text-slate-900 dark:text-white block">
-                        {isImporting ? 'Restoring…' : 'Restore JSON Backup'}
+                        {isImporting ? 'Importing…' : 'Import legacy JSON'}
                       </span>
 
                       <input
                         type="file"
                         accept=".json,application/json"
-                        disabled={isImporting}
+                        disabled={isImporting || isExporting}
                         onChange={handleImportBackup}
                         className="hidden"
                       />
@@ -1283,7 +1265,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     <button type="button" onClick={handleDownloadPromptMd} className="ui-secondary"><Download className="h-4 w-4" />Download .md</button>
                     <button type="button" onClick={handleCopyPromptText} className="ui-secondary">{copiedPrompt ? <SuccessIcon className="h-4 w-4" /> : <Copy className="h-4 w-4" />}{copiedPrompt ? 'Copied' : 'Copy prompt'}</button>
                   </div></div>
-                  <div className="settings-section-divider space-y-3"><h4 className="text-sm font-semibold">Codebase (.ZIP)</h4><button type="button" disabled={isDownloadingZip} onClick={handleDownloadSourceZip} className="ui-secondary"><Code2 className="h-4 w-4" />{isDownloadingZip ? 'Preparing ZIP…' : 'Download codebase'}</button></div>
                 </div>
               </details>
             </div>

@@ -25,3 +25,12 @@ export const SetlistShareCard = forwardRef<HTMLDivElement, { item: Setlist; song
     <footer className="border-t border-slate-300/60 dark:border-slate-600/60 pt-3 text-xs text-slate-500 dark:text-slate-400">QNLBC · {new Date(item.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</footer>
   </div>;
 });
+
+export const PublicSetlistPreviewCard = forwardRef<HTMLDivElement, Pick<Setlist, 'type' | 'date'>>(function PublicSetlistPreviewCard({ type, date }, ref) {
+  return <div ref={ref} className="w-full max-w-[390px] space-y-3 rounded-2xl bg-slate-900 p-6 text-white">
+    <p className="text-sm font-semibold text-slate-300">New Life Baptist Church</p>
+    <p className="text-2xl font-bold">{setlistTitle({ type })}</p>
+    <p className="text-sm">{date}</p>
+    <p className="text-xs text-slate-300">Sign in to QNLBC to see the setlist</p>
+  </div>;
+});

@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useId, useRef, useState } from 'reac
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useBackLayer } from '../hooks/useBackLayer';
-const sheetStack: string[] = [];
+import { isTopModal, useModalFocus } from '../hooks/useModalFocus';
 
 export function BottomSheet({ open, title, children, onClose, onBack, role = 'dialog', dismissible = true }: {
   open: boolean; title: string; children: React.ReactNode; onClose: () => void;
@@ -34,15 +34,12 @@ export function BottomSheet({ open, title, children, onClose, onBack, role = 'di
     timer.current = setTimeout(onClose, 180);
   };
   useBackLayer(open, () => { if (onBack) onBack(); else close(); });
+  useModalFocus(sheet, open, close, '[data-sheet-focus]');
   useEffect(() => {
     if (!open) return;
     closing.current = false; setLeaving(false); setOffset(0);
-    sheetStack.push(id);
-    const previous = document.activeElement as HTMLElement | null;
-    (sheet.current?.querySelector<HTMLElement>('[data-sheet-focus]') || sheet.current?.querySelector<HTMLElement>('button:not(:disabled)'))?.focus({ preventScroll: true });
     const key = (event: KeyboardEvent) => {
-      if (sheetStack.at(-1) !== id) return;
-      if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); close(); }
+      if (!isTopModal(sheet.current)) return;
       if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) && !(event.target as HTMLElement).matches('input, textarea, [contenteditable=true]')) {
         const options = Array.from(sheet.current?.querySelectorAll<HTMLButtonElement>('.ui-sheet-option:not(:disabled), [role="menuitemradio"]:not(:disabled)') || []);
         const current = options.indexOf(document.activeElement as HTMLButtonElement);
@@ -52,26 +49,17 @@ export function BottomSheet({ open, title, children, onClose, onBack, role = 'di
           options[next]?.focus();
         }
       }
-      if (event.key === 'Tab') {
-        const controls = Array.from(sheet.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]') || []).filter(el => !el.hidden && el.getAttribute('aria-hidden') !== 'true');
-        const first = controls[0], last = controls.at(-1);
-        if (!controls.includes(document.activeElement as HTMLElement)) { event.preventDefault(); first?.focus(); }
-        else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-      }
     };
     document.addEventListener('keydown', key, true);
     return () => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null; closing.current = false;
-      const index = sheetStack.indexOf(id); if (index >= 0) sheetStack.splice(index, 1);
       document.removeEventListener('keydown', key, true);
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
   }, [open]);
   if (!open && (!present || reduceMotion)) return null;
-  return createPortal(<div className="ui-bottom-sheet-backdrop" data-leaving={leaving || undefined} data-no-swipe onPointerDown={event => { if (event.target === event.currentTarget) close(); }}>
-    <div ref={sheet} role={role} aria-modal="true" aria-labelledby={id} className="ui-bottom-sheet" data-leaving={leaving || undefined} style={offset ? { transform: `translateY(${offset}px)` } : undefined}>
+  return createPortal(<div className="ui-bottom-sheet-backdrop" inert={!open} data-leaving={leaving || undefined} data-no-swipe onPointerDown={event => { if (event.target === event.currentTarget) close(); }}>
+    <div ref={sheet} role={role} aria-modal="true" aria-labelledby={id} tabIndex={-1} className="ui-bottom-sheet" data-leaving={leaving || undefined} style={offset ? { transform: `translateY(${offset}px)` } : undefined}>
       <header className="ui-sheet-header" onPointerDown={event => {
         if (event.button !== 0 || (event.target as Element).closest('button')) return;
         drag.current = { y: event.clientY, time: event.timeStamp }; event.currentTarget.setPointerCapture?.(event.pointerId);
