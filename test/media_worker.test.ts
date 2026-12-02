@@ -102,6 +102,7 @@ test('only active members obtain expiring playback grants and private downloads,
 test('client translates stored legacy references into signed Worker requests while leaving ordinary links untouched', async () => {
   const exports: any = {};
   let requested = 0;
+  let playbackError: { status: number; error: string } | undefined;
   const signed = new URL(origin + '/media/worship_media/legacy.mp3');
   const expiresAt = Math.floor(Date.now() / 1000) + 600;
   signed.search = new URLSearchParams({ expires: String(expiresAt), sig: 'f'.repeat(64) }).toString();
@@ -116,6 +117,7 @@ test('client translates stored legacy references into signed Worker requests whi
       assert.equal(url.pathname, '/api/media-access');
       assert.equal(url.searchParams.get('key'), 'worship_media/legacy.mp3');
       assert.equal(new Headers(init.headers).get('Authorization'), 'Bearer test');
+      if (playbackError) return Response.json({ error: playbackError.error }, { status: playbackError.status });
       return Response.json({ url: signed.href, expiresAt });
     },
   });
@@ -126,4 +128,12 @@ test('client translates stored legacy references into signed Worker requests whi
   assert.equal(requested, 1);
   signed.hostname = 'elsewhere.example';
   await assert.rejects(exports.getMediaPlaybackUrl(reference), /could not be verified/);
+
+  playbackError = { status: 404, error: 'Not found.' };
+  assert.equal(await exports.getMediaPlaybackUrl(reference), reference);
+  await assert.rejects(exports.getMediaPlaybackUrl(origin + '/media/worship_media/legacy.mp3'), /Not found/);
+  playbackError = { status: 404, error: 'Recording unavailable.' };
+  await assert.rejects(exports.getMediaPlaybackUrl(reference), /Recording unavailable/);
+  playbackError = { status: 403, error: 'Access denied.' };
+  await assert.rejects(exports.getMediaPlaybackUrl(reference), /Access denied/);
 });

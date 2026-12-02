@@ -56,6 +56,11 @@ export async function getMediaPlaybackUrl(raw?: string): Promise<string> {
   const key = managedMediaKey(raw);
   const response = await mediaWorkerRequest('/api/media-access?key=' + encodeURIComponent(key), { method: 'POST' });
   const result = await response.json();
+  // The previous production Worker returns this response before the playback route is deployed.
+  if (MEDIA_WORKER_ORIGIN === DEFAULT_MEDIA_WORKER_ORIGIN && response.status === 404 &&
+    result.error === 'Not found.' && new URL(raw.trim()).origin === LEGACY_R2_ORIGIN) {
+    return LEGACY_R2_ORIGIN + managedPath(key).slice('/media'.length);
+  }
   if (!response.ok) throw new Error(result.error || 'Could not authorize recording playback.');
   const url = new URL(result.url);
   if (url.origin !== MEDIA_WORKER_ORIGIN || url.pathname !== managedPath(key) || url.username || url.password || url.hash
