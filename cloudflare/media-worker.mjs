@@ -101,7 +101,7 @@ function signaturePayload(key, expiry) {
   return encoder.encode(JSON.stringify(['qnlbc-media-v1', key, expiry]));
 }
 
-async function uploadMedia(request, env, member, workerOrigin) {
+async function uploadMedia(request, env, member, workerOrigin, headers, authMs) {
   if (member.profile.role !== 'admin' && member.profile.can_upload !== true) {
     throw new RequestError(403, 'Upload permission is required.');
   }
@@ -110,22 +110,27 @@ async function uploadMedia(request, env, member, workerOrigin) {
   if (!/^(audio|video)\/[a-z0-9.+-]+$/.test(type) && type !== 'application/octet-stream') {
     throw new RequestError(415, 'Choose an audio or video file.');
   }
+  const receiving = Date.now();
   const bytes = await readBytes(request, MAX_BYTES, 'Recording');
+  const hashing = Date.now();
   const sha256 = await digest(bytes);
   const key = 'worship_media/verified/' + sha256;
   let fileName;
   try { fileName = decodeURIComponent(request.headers.get('X-File-Name') || 'recording').slice(0, 255); }
   catch { throw new RequestError(400, 'The file name is invalid.'); }
-  await env.PRIVATE_MEDIA_BUCKET.put(key, bytes, {
+  const storing = Date.now();
+  const written = await env.PRIVATE_MEDIA_BUCKET.put(key, bytes, {
     onlyIf: { etagDoesNotMatch: '*' },
     sha256,
     httpMetadata: { contentType: type },
     customMetadata: { sha256, uploadedBy: member.user.id, fileName },
   });
-  const saved = await env.PRIVATE_MEDIA_BUCKET.head(key);
+  const saved = written ?? await env.PRIVATE_MEDIA_BUCKET.head(key);
   if (!saved || saved.size !== bytes.byteLength || saved.customMetadata?.sha256 !== sha256) {
     throw new RequestError(502, 'Recording verification failed. Please retry.');
   }
+  headers.set('Access-Control-Expose-Headers', 'Server-Timing');
+  headers.set('Server-Timing', `auth;dur=${authMs}, receive;dur=${hashing - receiving}, hash;dur=${storing - hashing}, storage;dur=${Date.now() - storing}`);
   return { success: true, url: workerOrigin + mediaPath(key), fileName, size: bytes.byteLength,
     sha256, isCloudUrl: true, provider: 'cloudflare-r2' };
 }
@@ -292,8 +297,9 @@ export default {
       const grant = pathname === '/api/media-access' && request.method === 'POST';
       const preview = pathname === '/api/share-setlist' && ['GET', 'POST', 'DELETE'].includes(request.method);
       if (!upload && !grant && !preview) throw new RequestError(404, 'Not found.');
+      const authStarted = Date.now();
       const member = await requireMember(request, env);
-      if (upload) return Response.json(await uploadMedia(request, env, member, workerOrigin), { headers });
+      if (upload) return Response.json(await uploadMedia(request, env, member, workerOrigin, headers, Date.now() - authStarted), { headers });
       if (preview) return Response.json(await managePreview(request, env, url, member, workerOrigin), { headers });
       const key = mediaKey('/media/' + (url.searchParams.get('key') || '').split('/').map(encodeURIComponent).join('/'));
       if (!key) throw new RequestError(400, 'Invalid recording.');

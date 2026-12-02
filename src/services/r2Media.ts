@@ -1,5 +1,6 @@
 import { supabase } from '../supabase';
 import { resolveMediaUrl } from '../utils/mediaUtils';
+import { recordTrackUploadTiming } from './diagnostics';
 
 const DEFAULT_MEDIA_WORKER_ORIGIN = 'https://qnlbc-media.aigems2026.workers.dev';
 export const MEDIA_WORKER_ORIGIN = new URL(import.meta.env.VITE_MEDIA_WORKER_ORIGIN || DEFAULT_MEDIA_WORKER_ORIGIN).origin;
@@ -40,7 +41,7 @@ export async function mediaHash(blob: Blob): Promise<string> {
     .map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export async function mediaWorkerRequest(path: string, init: RequestInit = {}): Promise<Response> {
+export async function mediaWorkerRequest(path: string, init: RequestInit = {}, onRequestStart?: () => void): Promise<Response> {
   init.signal?.throwIfAborted();
   const { data, error } = await supabase.auth.getSession();
   init.signal?.throwIfAborted();
@@ -49,6 +50,7 @@ export async function mediaWorkerRequest(path: string, init: RequestInit = {}): 
   if (url.origin !== MEDIA_WORKER_ORIGIN) throw new Error('Unexpected media request.');
   const headers = new Headers(init.headers);
   headers.set('Authorization', 'Bearer ' + data.session.access_token);
+  onRequestStart?.();
   return fetch(url, { ...init, headers, redirect: 'error', signal: init.signal ?? AbortSignal.timeout(20000) });
 }
 
@@ -74,7 +76,7 @@ export async function getMediaPlaybackUrl(raw?: string): Promise<string> {
   return url.href;
 }
 
-export type RecordingUploadPhase = 'preparing' | 'uploading' | 'verifying';
+export type RecordingUploadPhase = 'preparing' | 'authorizing' | 'uploading' | 'verifying';
 
 export interface RecordingUploadOptions {
   signal?: AbortSignal;
@@ -89,14 +91,27 @@ export async function uploadVerifiedR2(blob: Blob, fileName: string, options: Re
   const cancel = () => request.abort(options.signal?.reason);
   options.signal?.addEventListener('abort', cancel, { once: true });
   const timeout = setTimeout(() => request.abort(new DOMException('Upload timed out. Please try again.', 'TimeoutError')), 180000);
+  const started = performance.now();
+  let requestStarted: number | undefined;
+  let requestFinished: number | undefined;
+  let serverTiming: string | undefined;
+  let verified = false;
 
   try {
-    options.onPhase?.('uploading');
+    options.onPhase?.('authorizing');
     const [response, hash] = await Promise.all([
       mediaWorkerRequest(R2_UPLOAD_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(fileName) },
         body: blob, signal: request.signal,
+      }, () => {
+        requestStarted = performance.now();
+        options.onPhase?.('uploading');
+      }).then(response => {
+        requestFinished = performance.now();
+        const timing = response.headers.get('Server-Timing') ?? '';
+        if (/^auth;dur=\d+, receive;dur=\d+, hash;dur=\d+, storage;dur=\d+$/.test(timing)) serverTiming = timing;
+        return response;
       }),
       mediaHash(blob),
     ]);
@@ -112,8 +127,18 @@ export async function uploadVerifiedR2(blob: Blob, fileName: string, options: Re
       result.url !== MEDIA_WORKER_ORIGIN + '/media/worship_media/verified/' + hash) {
       throw new Error('Recording upload could not be verified.');
     }
+    verified = true;
     return result as { url: string; fileName: string; size: number; sha256: string; isCloudUrl: true; provider: string };
   } finally {
+    const finished = performance.now();
+    recordTrackUploadTiming({
+      bytes: blob.size,
+      authorizationMs: requestStarted === undefined ? null : Math.round(requestStarted - started),
+      requestMs: requestStarted === undefined ? null : Math.round((requestFinished ?? finished) - requestStarted),
+      totalMs: Math.round(finished - started),
+      outcome: verified ? 'saved' : options.signal?.aborted ? 'canceled' : 'failed',
+      serverTiming,
+    });
     clearTimeout(timeout);
     options.signal?.removeEventListener('abort', cancel);
     request.abort();

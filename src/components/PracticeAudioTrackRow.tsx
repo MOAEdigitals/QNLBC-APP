@@ -61,8 +61,11 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
   practice,
   offline = false,
 }) => {
+  const rowRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const pendingPlay = useRef<HTMLAudioElement | null>(null);
+  const playbackAttempt = useRef<HTMLAudioElement | null>(null);
+  const stopEndProbe = useRef<(() => void) | null>(null);
   const attemptedFallback = useRef(false);
   const playbackBlobUrl = useRef<string | null>(null);
   const recoverPlayback = useRef<(() => Promise<void>) | null>(null);
@@ -81,6 +84,34 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
   const [downloadBusy, setDownloadBusy] = useState(false);
   const downloadLock = useRef(false);
   const privateRecording = isManagedMediaUrl(audioUrl);
+  const [loadMetadata, setLoadMetadata] = useState(false);
+  const grant = useRef<{ source: string | undefined; url: Promise<string> } | null>(null);
+  function requestPlaybackUrl(source: string | undefined) {
+    const pending = grant.current;
+    if (pending && pending.source === source) return pending.url;
+    const url = getMediaPlaybackUrl(source);
+    const request = { source, url };
+    grant.current = request;
+    const clear = () => { if (grant.current === request) grant.current = null; };
+    void url.then(clear, clear);
+    return url;
+  }
+
+  useEffect(() => {
+    if (!privateRecording || offline || loadMetadata || !rowRef.current) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setLoadMetadata(true);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        setLoadMetadata(true);
+      }
+    });
+    observer.observe(rowRef.current);
+    return () => observer.disconnect();
+  }, [privateRecording, offline, loadMetadata]);
   const playbackRequest = useRef<object | null>(null);
   const [authorizing, setAuthorizing] = useState(false);
   useEffect(() => {
@@ -108,6 +139,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
   const [resolvedAudioSrc, setResolvedAudioSrc] = useState<string>('');
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(0);
+  useEffect(() => { setDuration(0); setCurrentTime(0); }, [id, audioUrl]);
   const [isLooping, setIsLooping] = useState<boolean>(false);
   const [audioError, setAudioError] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
@@ -202,9 +234,15 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
           setAudioError(null);
         } catch { if (!isCancelled) setAudioError('Could not load the saved recording.'); }
       } else {
-        const clean = privateRecording ? '' : resolveMediaUrl(raw);
-        setResolvedAudioSrc(clean);
-        setAudioError(null);
+        if (!privateRecording) {
+          setResolvedAudioSrc(resolveMediaUrl(raw));
+        } else {
+          setResolvedAudioSrc('');
+          if (loadMetadata) {
+            const url = await requestPlaybackUrl(audioUrl).catch(() => '');
+            if (!isCancelled && url) setResolvedAudioSrc(url);
+          }
+        }
       }
     };
 
@@ -222,7 +260,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
       isCancelled = true;
       unsubscribe();
     };
-  }, [id, audioUrl, localAudio, offline, privateRecording]);
+  }, [id, audioUrl, localAudio, offline, privateRecording, loadMetadata]);
 
   // Keep onPause reference fresh
   const onPauseRef = useRef(onPause);
@@ -247,17 +285,37 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
 
     const audio = new Audio();
     audioRef.current = audio;
-    setDuration(0);
     setCurrentTime(0);
     audio.preload = 'metadata';
-    audio.src = resolvedAudioSrc;
     audio.loop = isLooping;
 
+    let findingEnd = false;
+    let endProbeAttempted = false;
+    const endProbe = 30 * 24 * 60 * 60;
     const handleLoadedMetadata = () => {
-      if (audio.duration && isFinite(audio.duration)) {
+      if (audio.duration > 0 && Number.isFinite(audio.duration)) {
         setDuration(audio.duration);
+      } else if (audio.duration === Infinity && !endProbeAttempted && playbackAttempt.current !== audio) {
+        // Some recordings omit the duration from their container header.
+        // Seeking past the end lets the media engine discover it without playing.
+        findingEnd = true;
+        endProbeAttempted = true;
+        try { audio.currentTime = endProbe; } catch { findingEnd = false; }
       }
       setAudioError(null);
+    };
+
+    stopEndProbe.current = () => {
+      if (!findingEnd) return;
+      findingEnd = false;
+      audio.currentTime = 0;
+    };
+
+    const handleSeeked = () => {
+      if (!findingEnd) return;
+      const end = audio.currentTime;
+      if (end > 0 && end < endProbe && !Number.isFinite(audio.duration)) setDuration(end);
+      stopEndProbe.current?.();
     };
 
     const handleDurationChange = () => {
@@ -267,6 +325,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
     };
 
     const handleTimeUpdate = () => {
+      if (findingEnd) return;
       if (!isDraggingRef.current) {
         setCurrentTime(audio.currentTime);
         if (audio.duration && isFinite(audio.duration)) {
@@ -291,6 +350,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
     };
 
     const handleError = async () => {
+      if (playbackAttempt.current !== audio) return;
       if (recoveringAudio.current === audio) return;
       recoveringAudio.current = audio;
       recordDiagnostic('audio-playback', { code: audio.error?.code ?? 'UNKNOWN' });
@@ -344,9 +404,11 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
 
     audio.addEventListener('loadedmetadata', handleLoadedMetadata);
     audio.addEventListener('durationchange', handleDurationChange);
+    audio.addEventListener('seeked', handleSeeked);
     audio.addEventListener('timeupdate', handleTimeUpdate);
     audio.addEventListener('ended', handleEnded);
     audio.addEventListener('error', handleError);
+    audio.src = resolvedAudioSrc;
 
     return () => {
       try {
@@ -355,10 +417,13 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
       } catch (_) {}
       audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
       audio.removeEventListener('durationchange', handleDurationChange);
+      audio.removeEventListener('seeked', handleSeeked);
       audio.removeEventListener('timeupdate', handleTimeUpdate);
       audio.removeEventListener('ended', handleEnded);
       audio.removeEventListener('error', handleError);
       if (pendingPlay.current === audio) pendingPlay.current = null;
+      if (playbackAttempt.current === audio) playbackAttempt.current = null;
+      stopEndProbe.current = null;
       recoverPlayback.current = null;
       if (recoveringAudio.current === audio) recoveringAudio.current = null;
       notifyAudioStopped(id);
@@ -375,6 +440,8 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
 
   function startPlayback(audio: HTMLAudioElement) {
     if (pendingPlay.current === audio) return;
+    stopEndProbe.current?.();
+    playbackAttempt.current = audio;
     pendingPlay.current = audio;
     registerActiveAudio(id, audio, () => onPauseRef.current());
     audio.play().catch(error => {
@@ -412,7 +479,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
       setAuthorizing(true);
       setAudioError(null);
       attemptedFallback.current = false;
-      void getMediaPlaybackUrl(audioUrl).then(url => {
+      void requestPlaybackUrl(audioUrl).then(url => {
         if (playbackRequest.current !== request) return;
         setResolvedAudioSrc(url);
         onPlay();
@@ -641,8 +708,8 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
 
   const hasDuration = duration > 0;
   const progressPercent = hasDuration ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
-  const trackTime = hasDuration ? formatTime(Math.max(0, duration - currentTime)) : currentTime > 0 ? formatTime(currentTime) : '--:--';
-  const trackTimeLabel = hasDuration ? 'Time remaining' : currentTime > 0 ? 'Elapsed time' : 'Duration unavailable';
+  const trackTime = hasDuration ? formatTime(duration) : currentTime > 0 ? formatTime(currentTime) : '--:--';
+  const trackTimeLabel = hasDuration ? 'Track duration' : currentTime > 0 ? 'Elapsed time' : 'Loading or unavailable duration';
   const hasAudioSource = Boolean(resolvedAudioSrc || (audioUrl && audioUrl.trim()));
   const waveformBars = Array.from({ length: 36 }, (_, index) => {
     const seed = `${id}:${badgeLabel}`.charCodeAt(index % `${id}:${badgeLabel}`.length);
@@ -651,6 +718,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
 
   return (
     <div
+      ref={rowRef}
       id={`practice-track-${id}`}
       className={`relative rounded-lg px-1.5 py-1.5 transition-colors duration-150 ${
         isCurrentlyPlaying

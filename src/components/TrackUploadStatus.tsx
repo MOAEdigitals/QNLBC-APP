@@ -3,6 +3,7 @@ import type { RecordingUploadPhase } from '../services/r2Media';
 
 const labels: Record<RecordingUploadPhase, string> = {
   preparing: 'Preparing file…',
+  authorizing: 'Checking upload permission…',
   uploading: 'Uploading and waiting for confirmation…',
   verifying: 'Checking uploaded file…',
 };

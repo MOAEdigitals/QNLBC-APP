@@ -10,7 +10,7 @@ const appOrigin = 'https://moaedigitals.github.io';
 function fixture({ active = true, canUpload = true, authenticated = true } = {}) {
   const objects = new Map<string, any>();
   const legacy = new Map<string, any>();
-  let writes = 0, now = Date.now();
+  let writes = 0, privateReads = 0, now = Date.now();
   const worker = runInNewContext(readFileSync('cloudflare/media-worker.mjs', 'utf8').replace('export default', 'worker ='), {
     Response, Headers, URL, Uint8Array, TextEncoder, Date: { now: () => now }, AbortSignal, crypto: webcrypto,
     fetch: async (url: string) => url.includes('/auth/')
@@ -32,10 +32,13 @@ function fixture({ active = true, canUpload = true, authenticated = true } = {})
     AUDIO_BUCKET: readBucket(legacy),
     PRIVATE_MEDIA_BUCKET: {
       ...readBucket(objects),
+      async head(key: string) { privateReads++; return objects.get(key) ?? null; },
       async put(key: string, bytes: Uint8Array, options: any) {
         if (objects.has(key) && options.onlyIf) return null;
         writes++;
-        objects.set(key, { size: bytes.length, body: bytes, customMetadata: options.customMetadata, httpMetadata: options.httpMetadata });
+        const object = { size: bytes.length, body: bytes, customMetadata: options.customMetadata, httpMetadata: options.httpMetadata };
+        objects.set(key, object);
+        return object;
       },
     },
   };
@@ -45,13 +48,17 @@ function fixture({ active = true, canUpload = true, authenticated = true } = {})
   });
   const sign = (key: string, authorization = 'Bearer test') =>
     send('/api/media-access?key=' + encodeURIComponent(key), { method: 'POST', headers: { Origin: appOrigin, Authorization: authorization } });
-  return { objects, legacy, writes: () => writes, advance: (ms: number) => { now += ms; }, send, upload, sign };
+  return { objects, legacy, writes: () => writes, privateReads: () => privateReads, advance: (ms: number) => { now += ms; }, send, upload, sign };
 }
 
 test('private uploads issue stable references, enforce upload permissions and do not write into the legacy bucket', async () => {
   const f = fixture();
-  const first = await (await f.upload()).json();
+  const response = await f.upload();
+  assert.match(response.headers.get('Server-Timing') ?? '', /^auth;dur=\d+, receive;dur=\d+, hash;dur=\d+, storage;dur=\d+$/);
+  const first = await response.json();
+  assert.equal(f.privateReads(), 0, 'a completed new write includes metadata');
   const retry = await (await f.upload()).json();
+  assert.equal(f.privateReads(), 1, 'an identical upload checks the existing object');
   assert.equal(first.url, retry.url);
   assert.equal(first.url, origin + '/media/worship_media/verified/' + first.sha256);
   assert.match(first.sha256, /^[a-f0-9]{64}$/);
@@ -109,9 +116,10 @@ test('client translates stored legacy references into signed Worker requests whi
   signed.search = new URLSearchParams({ expires: String(expiresAt), sig: 'f'.repeat(64) }).toString();
   const code = ts.transpileModule(readFileSync('src/services/r2Media.ts', 'utf8').replaceAll('import.meta.env', '({})'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   runInNewContext(code, {
-    exports, URL, Headers, AbortSignal, AbortController, DOMException, setTimeout, clearTimeout, crypto,
+    exports, URL, Headers, AbortSignal, AbortController, DOMException, setTimeout, clearTimeout, crypto, performance,
     require: (name: string) => name === '../supabase'
       ? { supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 'test' } } }) } } }
+      : name === './diagnostics' ? { recordTrackUploadTiming() {} }
       : { resolveMediaUrl: (url: string) => url },
     fetch: async (url: URL, init: RequestInit) => {
       if (url.pathname === '/api/upload-private-media') {
@@ -159,8 +167,8 @@ test('client translates stored legacy references into signed Worker requests whi
     onPhase: (phase: string) => phases.push(phase),
   });
   await requestStarted;
-  assert.deepEqual(phases, ['uploading']);
+  assert.deepEqual(phases, ['authorizing', 'uploading']);
   upload.abort();
   await assert.rejects(pending, { name: 'AbortError' });
-  assert.deepEqual(phases, ['uploading']);
+  assert.deepEqual(phases, ['authorizing', 'uploading']);
 });

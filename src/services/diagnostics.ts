@@ -2,6 +2,18 @@ import { Capacitor } from '@capacitor/core';
 
 type Area = 'vocal-part-save' | 'audio-playback' | 'offline-download' | 'data-refresh' | 'app-runtime';
 const events: { area: Area; code: string; at: string }[] = [];
+let lastTrackUpload: {
+  bytes: number;
+  authorizationMs: number | null;
+  requestMs: number | null;
+  totalMs: number;
+  outcome: 'saved' | 'canceled' | 'failed';
+  serverTiming?: string;
+} | undefined;
+
+export function recordTrackUploadTiming(timing: NonNullable<typeof lastTrackUpload>) {
+  lastTrackUpload = timing;
+}
 export function recordDiagnostic(area: Area, error: unknown) {
   const value = error as { code?: unknown; name?: unknown } | null;
   const raw = String(value?.code ?? value?.name ?? 'UNKNOWN');
@@ -14,7 +26,9 @@ export function diagnosticText(info: { platform: string; version?: string; build
   return ['QNLBC diagnostics', `Platform: ${info.platform}`, `Version: ${info.version || 'Web'}`, `Build: ${info.build || 'unknown'}`,
     `Online: ${info.online ? 'yes' : 'no'}`, `Browser/WebView: ${info.userAgent}`, `Collected: ${new Date().toISOString()}`,
     'Recent error codes (this session):', ...events.map(event => `${event.at} | ${event.area} | ${event.code}`),
-    ...(events.length ? [] : ['None recorded'])].join('\n');
+    ...(events.length ? [] : ['None recorded']),
+    ...(lastTrackUpload ? [`Last track upload (${lastTrackUpload.outcome}): ${lastTrackUpload.bytes} bytes, authorization ${lastTrackUpload.authorizationMs ?? 'n/a'} ms, request and storage ${lastTrackUpload.requestMs ?? 'n/a'} ms, total ${lastTrackUpload.totalMs} ms`] : []),
+    ...(lastTrackUpload?.serverTiming ? [`Storage breakdown: ${lastTrackUpload.serverTiming}`] : [])].join('\n');
 }
 export async function collectDiagnostics() {
   let version: string | undefined;
