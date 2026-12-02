@@ -38,7 +38,7 @@ test('database migration indexes active parent and date query paths', () => {
 });
 
 test('static-hosted practice audio uses verified R2 without dead API retries or Firestore fallback', () => {
-  assert.match(cloudMedia, /await uploadVerifiedR2\(blob, fileName\)/);
+  assert.match(cloudMedia, /return uploadVerifiedR2\(blob, fileName, options\)/);
   assert.doesNotMatch(cloudMedia, /Firestore|XMLHttpRequest|\/api\/upload-media/);
   const r2 = source('../src/services/r2Media.ts');
   assert.match(r2, /headers\.set\('Authorization', 'Bearer '/);

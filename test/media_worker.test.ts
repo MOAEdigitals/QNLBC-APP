@@ -103,18 +103,19 @@ test('client translates stored legacy references into signed Worker requests whi
   const exports: any = {};
   let requested = 0;
   let playbackError: { status: number; error: string } | undefined;
+  let uploadResponse = async (_init: RequestInit) => Response.json({ error: 'Not found.' }, { status: 404 });
   const signed = new URL(origin + '/media/worship_media/legacy.mp3');
   const expiresAt = Math.floor(Date.now() / 1000) + 600;
   signed.search = new URLSearchParams({ expires: String(expiresAt), sig: 'f'.repeat(64) }).toString();
   const code = ts.transpileModule(readFileSync('src/services/r2Media.ts', 'utf8').replaceAll('import.meta.env', '({})'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   runInNewContext(code, {
-    exports, URL, Headers, AbortSignal, crypto,
+    exports, URL, Headers, AbortSignal, AbortController, DOMException, setTimeout, clearTimeout, crypto,
     require: (name: string) => name === '../supabase'
       ? { supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 'test' } } }) } } }
       : { resolveMediaUrl: (url: string) => url },
     fetch: async (url: URL, init: RequestInit) => {
       if (url.pathname === '/api/upload-private-media') {
-        return Response.json({ error: 'Not found.' }, { status: 404 });
+        return uploadResponse(init);
       }
       requested++;
       assert.equal(url.pathname, '/api/media-access');
@@ -143,4 +144,23 @@ test('client translates stored legacy references into signed Worker requests whi
     exports.uploadVerifiedR2(new Blob(['synthetic track'], { type: 'audio/mpeg' }), 'track.mp3'),
     /File uploads are unavailable.*existing link/,
   );
+
+  const upload = new AbortController();
+  const phases: string[] = [];
+  let beginRequest!: () => void;
+  const requestStarted = new Promise<void>(resolve => { beginRequest = resolve; });
+  uploadResponse = async (init: RequestInit) => new Promise<Response>((_, reject) => {
+    const signal = init.signal!;
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    beginRequest();
+  });
+  const pending = exports.uploadVerifiedR2(new Blob(['synthetic track']), 'track.mp3', {
+    signal: upload.signal,
+    onPhase: (phase: string) => phases.push(phase),
+  });
+  await requestStarted;
+  assert.deepEqual(phases, ['uploading']);
+  upload.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.deepEqual(phases, ['uploading']);
 });

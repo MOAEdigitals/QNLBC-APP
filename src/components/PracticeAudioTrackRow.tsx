@@ -22,7 +22,9 @@ import {
 } from '../utils/audioCoordinator';
 import { downloadPracticeTrack, findPracticeDownload, removePracticeDownload, type PracticeDownload } from '../services/practiceDownloads';
 import { resolveMediaUrl } from '../utils/mediaUtils';
-import { uploadMediaToCloudStorage, syncLocalAudioToCloud, dataUrlToBlob } from '../services/cloudMediaStorage';
+import { syncLocalAudioToCloud, dataUrlToBlob } from '../services/cloudMediaStorage';
+import { useTrackUpload } from '../hooks/useTrackUpload';
+import { TrackUploadStatus } from './TrackUploadStatus';
 import { getMediaPlaybackUrl, isManagedMediaUrl, mediaHash, verifiedMediaHash } from '../services/r2Media';
 
 export interface PracticeAudioTrackRowProps {
@@ -112,7 +114,8 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
   const [, setIsDragging] = useState<boolean>(false);
 
   const [isUploadingCloud, setIsUploadingCloud] = useState<boolean>(false);
-  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const isUploadingCloudRef = useRef(false);
+  const { uploadPhase, uploadFile, cancelUpload } = useTrackUpload();
   const [isCheckingSync, setIsCheckingSync] = useState<boolean>(false);
 
   const isWebUrl = Boolean(
@@ -442,20 +445,14 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
   // Direct upload of an MP3 file (e.g. from the laptop to fix missing track)
   const handleUploadTrackDirectly = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !onAudioUrlUpdated || isUploadingCloud) return;
+    if (!file || !onAudioUrlUpdated || isUploadingCloudRef.current) return;
+    isUploadingCloudRef.current = true;
     setIsUploadingCloud(true);
-    setUploadProgress(10);
     setAudioError(null);
 
     try {
-      const res = await uploadMediaToCloudStorage(
-        file,
-        id,
-        file.name,
-        (pct) => setUploadProgress(pct)
-      );
-
-      if (res.url) {
+      const res = await uploadFile(file, id);
+      if (res?.url) {
         await onAudioUrlUpdated(res.url);
         setAudioError(null);
       }
@@ -463,8 +460,8 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
       console.error('Direct audio upload error:', err);
       setAudioError(`Upload failed: ${err?.message || 'Network error'}`);
     } finally {
+      isUploadingCloudRef.current = false;
       setIsUploadingCloud(false);
-      setUploadProgress(0);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -661,6 +658,8 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
           : 'bg-transparent hover:bg-slate-50 dark:hover:bg-slate-800/50'
       }`}
     >
+      {uploadPhase && <TrackUploadStatus phase={uploadPhase} onCancel={cancelUpload} />}
+      {isUploadingCloud && !uploadPhase && <p role="status" className="text-xs">Saving attachment…</p>}
       {/* Hidden file input for laptop/desktop direct MP3 upload */}
       <input
         ref={fileInputRef}
@@ -721,14 +720,6 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
         </span>
 
         <div className="flex shrink-0 items-center">
-          {/* Uploading indicator */}
-          {isUploadingCloud && (
-            <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-1 rounded-lg">
-              <Loader2 className="w-3 h-3 animate-spin" />
-              <span>{uploadProgress > 0 ? `${uploadProgress}%` : 'Syncing...'}</span>
-            </div>
-          )}
-
           {localAudio && <Download className="mr-1 h-3 w-3 text-emerald-500" aria-label="Downloaded for offline playback" />}
           {downloadBusy && <Loader2 className="mr-1 h-3 w-3 animate-spin" aria-label="Downloading audio" />}
           {/* 3-Dots Dropdown Menu */}
@@ -907,7 +898,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
                 ) : (
                   <Upload className="w-3.5 h-3.5" />
                 )}
-                <span>{isUploadingCloud ? `Uploading (${uploadProgress}%)...` : 'Upload / Attach MP3 Here'}</span>
+                <span>{isUploadingCloud ? 'Uploading…' : 'Upload / Attach MP3 Here'}</span>
               </button>
               <button
                 type="button"

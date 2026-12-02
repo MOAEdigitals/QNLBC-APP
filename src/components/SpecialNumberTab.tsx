@@ -48,6 +48,8 @@ import {
   deleteAudioFromStorage,
 } from '../utils/audioStorage';
 import { uploadMediaToCloudStorage, syncLocalAudioToCloud } from '../services/cloudMediaStorage';
+import { useTrackUpload } from '../hooks/useTrackUpload';
+import { TrackUploadStatus } from './TrackUploadStatus';
 import { generateUUID, isUUID } from '../services/supabaseData';
 import { directMediaKind, getYouTubeEmbedUrl } from '../utils/mediaUtils';
 import { ManagedMediaPlayer } from './ManagedMediaPlayer';
@@ -468,8 +470,9 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
   const recordingTimerRef = useRef<any>(null);
 
   // Universal Cloud Media Upload state
-  const [isUploadingCloudMedia, setIsUploadingCloudMedia] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
+  const { uploadPhase, uploadFile, cancelUpload } = useTrackUpload();
+  const [isSyncingCloudMedia, setIsUploadingCloudMedia] = useState(false);
+  const isUploadingCloudMedia = Boolean(uploadPhase) || isSyncingCloudMedia;
   const [uploadStatusText, setUploadStatusText] = useState('');
 
   // Hidden File input helper for paperclip attachments (vocal parts and practice tracks)
@@ -503,28 +506,12 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
       : 'file';
 
     const fileId = generateUUID();
-    setIsUploadingCloudMedia(true);
-    setUploadProgress(10);
-    setUploadStatusText(`Uploading "${file.name}" to Universal Cloud Media Storage...`);
-
     try {
-      const uploadRes = await uploadMediaToCloudStorage(
-        file,
-        fileId,
-        file.name,
-        (pct) => {
-          setUploadProgress(pct);
-          setUploadStatusText(`Uploading "${file.name}" (${pct}%)...`);
-        }
-      );
-
+      const uploadRes = await uploadFile(file, fileId);
+      if (!uploadRes) return;
       callback.onFileLoaded(uploadRes.url, file.name, fType);
     } catch (err) {
       callback.onError(err instanceof Error ? err.message : 'Could not upload this track. Please try again.');
-    } finally {
-      setIsUploadingCloudMedia(false);
-      setUploadProgress(0);
-      setUploadStatusText('');
     }
   };
 
@@ -2841,24 +2828,8 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                   </button>
                 </div>
 
-                {/* Cloud Upload Progress Bar */}
-                {isUploadingCloudMedia && (
-                  <div className="mt-2.5 p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs text-sky-800 dark:text-sky-300 font-semibold">
-                      <span className="flex items-center gap-1.5">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600" />
-                        <span>{uploadStatusText || 'Uploading to Cloud Media Storage...'}</span>
-                      </span>
-                      <span>{uploadProgress}%</span>
-                    </div>
-                    <div className="w-full bg-sky-200 dark:bg-sky-900 h-1.5 rounded-full overflow-hidden">
-                      <div
-                        className="bg-sky-600 h-full transition-all duration-200 rounded-full"
-                        style={{ width: `${Math.max(uploadProgress, 5)}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
+                {uploadPhase && <TrackUploadStatus phase={uploadPhase} onCancel={cancelUpload} />}
+                {isSyncingCloudMedia && <p className="mt-2 text-xs">{uploadStatusText || 'Syncing recording…'}</p>}
 
                 {/* Cloud Synced Attachment Status */}
                 {!isUploadingCloudMedia && trackFileName && (
@@ -3163,24 +3134,8 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                       </button>
                     </div>
 
-                    {/* Cloud Upload Progress Bar */}
-                    {isUploadingCloudMedia && (
-                      <div className="mt-2.5 p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 space-y-1.5">
-                        <div className="flex items-center justify-between text-xs text-sky-800 dark:text-sky-300 font-semibold">
-                          <span className="flex items-center gap-1.5">
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600" />
-                            <span>{uploadStatusText || 'Uploading to Cloud Media Storage...'}</span>
-                          </span>
-                          <span>{uploadProgress}%</span>
-                        </div>
-                        <div className="w-full bg-sky-200 dark:bg-sky-900 h-1.5 rounded-full overflow-hidden">
-                          <div
-                            className="bg-sky-600 h-full transition-all duration-200 rounded-full"
-                            style={{ width: `${Math.max(uploadProgress, 5)}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
+                    {uploadPhase && <TrackUploadStatus phase={uploadPhase} onCancel={cancelUpload} />}
+                    {isSyncingCloudMedia && <p className="mt-2 text-xs">{uploadStatusText || 'Syncing recording…'}</p>}
 
                     {!isUploadingCloudMedia && vocalPartFileName && (
                       <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between text-xs text-emerald-800 dark:text-emerald-300">

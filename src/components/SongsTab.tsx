@@ -20,6 +20,8 @@ import { Song, Setlist, SongAttachment, AttachmentCategory } from '../types';
 import { isPastDate, formatDateStr } from '../utils/dateUtils';
 import { formatDuplicateTitle } from '../utils/storage';
 import { uploadMediaToCloudStorage } from '../services/cloudMediaStorage';
+import { useTrackUpload } from '../hooks/useTrackUpload';
+import { TrackUploadStatus } from './TrackUploadStatus';
 import { generateUUID, isUUID } from '../services/supabaseData';
 import {
   Music,
@@ -304,9 +306,8 @@ export const SongsTab: React.FC<SongsTabProps> = ({
   const [attachmentError, setAttachmentError] = useState('');
   const [isSavingAttachment, setIsSavingAttachment] = useState(false);
   const savingAttachmentRef = useRef(false);
-  const [isUploadingCloudMedia, setIsUploadingCloudMedia] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [uploadStatusText, setUploadStatusText] = useState('');
+  const { uploadPhase, uploadFile, cancelUpload } = useTrackUpload();
+  const isUploadingCloudMedia = Boolean(uploadPhase);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const expandedItemRef = useRef<HTMLDivElement>(null);
@@ -881,21 +882,9 @@ if (isEditing && !savingSongRef.current) {
     }
 
     const attId = editingAttachmentId || generateUUID();
-    setIsUploadingCloudMedia(true);
-    setUploadProgress(10);
-    setUploadStatusText(`Uploading "${file.name}" to Universal Cloud Media Storage...`);
-
     try {
-      const uploadRes = await uploadMediaToCloudStorage(
-        file,
-        attId,
-        file.name,
-        (pct) => {
-          setUploadProgress(pct);
-          setUploadStatusText(`Uploading "${file.name}" (${pct}%)...`);
-        }
-      );
-
+      const uploadRes = await uploadFile(file, attId);
+      if (!uploadRes) return;
       setAttachmentLinkOrData(uploadRes.url);
       setAttachmentType(detectedType);
       setAttachmentFileName(file.name);
@@ -904,10 +893,6 @@ if (isEditing && !savingSongRef.current) {
       }
     } catch (err) {
       setAttachmentError(err instanceof Error ? err.message : 'Could not upload this track. Please try again.');
-    } finally {
-      setIsUploadingCloudMedia(false);
-      setUploadProgress(0);
-      setUploadStatusText('');
     }
   };
 
@@ -1905,24 +1890,7 @@ if (isEditing && !savingSongRef.current) {
                   />
                 </div>
 
-                {/* Cloud Upload Progress Bar */}
-                {isUploadingCloudMedia && (
-                  <div className="mt-2.5 p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs text-sky-800 dark:text-sky-300 font-semibold">
-                      <span className="flex items-center gap-1.5">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600" />
-                        <span>{uploadStatusText || 'Uploading to Cloud Media Storage...'}</span>
-                      </span>
-                      <span>{uploadProgress}%</span>
-                    </div>
-                    <div className="w-full bg-sky-200 dark:bg-sky-900 h-1.5 rounded-full overflow-hidden">
-                      <div
-                        className="bg-sky-600 h-full transition-all duration-200 rounded-full"
-                        style={{ width: `${Math.max(uploadProgress, 5)}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
+                {uploadPhase && <TrackUploadStatus phase={uploadPhase} onCancel={cancelUpload} />}
 
                 {/* Uploaded file status */}
                 {!isUploadingCloudMedia && attachmentFileName && (

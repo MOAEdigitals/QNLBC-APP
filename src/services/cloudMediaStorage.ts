@@ -1,5 +1,5 @@
 import { saveAudioToStorage, getAudioFromStorage } from '../utils/audioStorage';
-import { uploadVerifiedR2 } from './r2Media';
+import { uploadVerifiedR2, type RecordingUploadOptions } from './r2Media';
 
 export interface MediaUploadResult {
   url: string; fileName: string; size: number; isCloudUrl: boolean; provider?: string; error?: string;
@@ -28,7 +28,7 @@ export async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
 
 export async function uploadMediaToCloudStorage(
   fileOrData: File | Blob | string, fileId: string, originalFileName?: string,
-  onProgress?: (percent: number) => void
+  options?: RecordingUploadOptions
 ): Promise<MediaUploadResult> {
   const cleanId = fileId.replace(/^indexeddb:/, '');
   const fileName = originalFileName || (typeof fileOrData !== 'string' && (fileOrData as File).name) || `recording_${cleanId}.webm`;
@@ -36,18 +36,16 @@ export async function uploadMediaToCloudStorage(
     return { url: fileOrData, fileName, size: 0, isCloudUrl: true };
   }
   if (typeof fileOrData === 'string' && !fileOrData.startsWith('data:')) throw new Error('Recording data is unavailable.');
+  options?.signal?.throwIfAborted();
+  options?.onPhase?.('preparing');
   const blob = typeof fileOrData === 'string' ? await dataUrlToBlob(fileOrData) : fileOrData;
   if (typeof fileOrData === 'string') void saveAudioToStorage(cleanId, fileOrData, fileName);
-  onProgress?.(10);
-  const result = await uploadVerifiedR2(blob, fileName);
-  onProgress?.(100);
-  return result;
+  return uploadVerifiedR2(blob, fileName, options);
 }
 export async function syncLocalAudioToCloud(
   audioId: string,
   customTitle?: string,
-  fallbackId?: string,
-  onProgress?: (percent: number) => void
+  fallbackId?: string
 ): Promise<string | null> {
   const cleanId = audioId.replace(/^indexeddb:/, '');
   const localData = await getAudioFromStorage(cleanId, fallbackId);
@@ -65,7 +63,7 @@ export async function syncLocalAudioToCloud(
   }
 
   const fileName = `${customTitle ? customTitle.replace(/[^a-zA-Z0-9_-]/g, '_') : 'track'}_${cleanId}.mp3`;
-  const result = await uploadMediaToCloudStorage(localData, cleanId, fileName, onProgress);
+  const result = await uploadMediaToCloudStorage(localData, cleanId, fileName);
   if (result.isCloudUrl && result.url && !result.url.startsWith('indexeddb:')) {
     return result.url;
   }

@@ -35,6 +35,7 @@ test('practice playback converts local recordings to blobs and recovers a failed
       :name.includes('audioCoordinator')?{registerActiveAudio(){},notifyAudioStopped(){}}
       :name.includes('mediaUtils')?{resolveMediaUrl:(url:string)=>url||''}
       :name.includes('cloudMediaStorage')?{dataUrlToBlob:async()=>new Blob(['recording'],{type:'audio/webm'})}
+      :name.includes('useTrackUpload')?{useTrackUpload:()=>({uploadPhase:null})}
       :name.includes('r2Media')?{
         isManagedMediaUrl:(url:string)=>url===cloud, verifiedMediaHash:()=> 'a'.repeat(64), mediaHash:async()=> 'a'.repeat(64),
         getMediaPlaybackUrl:async(url:string)=>{assert.equal(url,cloud);grants++;return signed;},

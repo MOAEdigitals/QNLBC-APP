@@ -41,7 +41,9 @@ export async function mediaHash(blob: Blob): Promise<string> {
 }
 
 export async function mediaWorkerRequest(path: string, init: RequestInit = {}): Promise<Response> {
+  init.signal?.throwIfAborted();
   const { data, error } = await supabase.auth.getSession();
+  init.signal?.throwIfAborted();
   if (error || !data.session) throw new Error('Please sign in again.');
   const url = new URL(path, MEDIA_WORKER_ORIGIN);
   if (url.origin !== MEDIA_WORKER_ORIGIN) throw new Error('Unexpected media request.');
@@ -72,25 +74,50 @@ export async function getMediaPlaybackUrl(raw?: string): Promise<string> {
   return url.href;
 }
 
-export async function uploadVerifiedR2(blob: Blob, fileName: string) {
+export type RecordingUploadPhase = 'preparing' | 'uploading' | 'verifying';
+
+export interface RecordingUploadOptions {
+  signal?: AbortSignal;
+  onPhase?: (phase: RecordingUploadPhase) => void;
+}
+
+export async function uploadVerifiedR2(blob: Blob, fileName: string, options: RecordingUploadOptions = {}) {
   if (!blob.size) throw new Error('The recording is empty.');
   if (blob.size > 50 * 1024 * 1024) throw new Error('Maximum file size is 50 MB.');
-  const hash = await mediaHash(blob);
-  const response = await mediaWorkerRequest(R2_UPLOAD_ENDPOINT, {
-    method: 'POST',
-    headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(fileName) },
-    body: blob, signal: AbortSignal.timeout(180000),
-  });
-  const result = await response.json();
-  if (response.status === 404 && result.error === 'Not found.') {
-    throw new Error('File uploads are unavailable until private media storage is enabled. You can still attach an existing link.');
+  options.signal?.throwIfAborted();
+  const request = new AbortController();
+  const cancel = () => request.abort(options.signal?.reason);
+  options.signal?.addEventListener('abort', cancel, { once: true });
+  const timeout = setTimeout(() => request.abort(new DOMException('Upload timed out. Please try again.', 'TimeoutError')), 180000);
+
+  try {
+    options.onPhase?.('uploading');
+    const [response, hash] = await Promise.all([
+      mediaWorkerRequest(R2_UPLOAD_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(fileName) },
+        body: blob, signal: request.signal,
+      }),
+      mediaHash(blob),
+    ]);
+    request.signal.throwIfAborted();
+    options.onPhase?.('verifying');
+    const result = await response.json();
+    request.signal.throwIfAborted();
+    if (response.status === 404 && result.error === 'Not found.') {
+      throw new Error('File uploads are unavailable until private media storage is enabled. You can still attach an existing link.');
+    }
+    if (!response.ok) throw new Error(result.error || 'Recording upload failed.');
+    if (!result.success || result.sha256 !== hash || result.size !== blob.size ||
+      result.url !== MEDIA_WORKER_ORIGIN + '/media/worship_media/verified/' + hash) {
+      throw new Error('Recording upload could not be verified.');
+    }
+    return result as { url: string; fileName: string; size: number; sha256: string; isCloudUrl: true; provider: string };
+  } finally {
+    clearTimeout(timeout);
+    options.signal?.removeEventListener('abort', cancel);
+    request.abort();
   }
-  if (!response.ok) throw new Error(result.error || 'Recording upload failed.');
-  if (!result.success || result.sha256 !== hash || result.size !== blob.size ||
-    result.url !== MEDIA_WORKER_ORIGIN + '/media/worship_media/verified/' + hash) {
-    throw new Error('Recording upload could not be verified.');
-  }
-  return result as { url: string; fileName: string; size: number; sha256: string; isCloudUrl: true; provider: string };
 }
 
 // Used before migration changes a database reference, not for every normal upload.

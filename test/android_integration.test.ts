@@ -23,7 +23,7 @@ test('lyrics use the native keep-awake plugin inside the Android app', () => {
 
 test('Android declares recording permission and avoids an unavailable local upload endpoint', () => {
   assert.match(manifest, /android\.permission\.RECORD_AUDIO/);
-  assert.match(media, /await uploadVerifiedR2\(blob, fileName\)/);
+  assert.match(media, /return uploadVerifiedR2\(blob, fileName, options\)/);
   const r2 = readFileSync('src/services/r2Media.ts', 'utf8');
   assert.match(r2, /https:\/\/qnlbc-media\.aigems2026\.workers\.dev/);
   assert.match(r2, /\/api\/upload-private-media/);
