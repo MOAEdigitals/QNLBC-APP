@@ -108,8 +108,9 @@ export const notifyAudioStored = (audioId: string, base64Data: string) => {
  * Get audio dataUrl by track/part ID:
  * 1. Checks memory cache
  * 2. Checks local IndexedDB for exact ID match
- * 3. Scans IndexedDB records in case ID differed between attachment and storage key
- * 4. Returns null when no local copy exists; cloud URLs are handled above.
+ * 3. Checks the legacy localStorage key for a copy saved by the Songs editor
+ * 4. Scans IndexedDB records in case ID differed between attachment and storage key
+ * 5. Returns null when no local copy exists; cloud URLs are handled above.
  */
 export async function getAudioFromStorage(
   id: string,
@@ -164,10 +165,23 @@ export async function getAudioFromStorage(
       }
     }
   } catch {
-    // Continue to scan / cloud fallback
+    // Continue to the older device storage format.
   }
 
-  // 3. Fallback scan: in case timestamp or attachment ID differed slightly
+  // Older versions wrote the file here but saved an indexeddb reference.
+  try {
+    for (const testId of allIds) {
+      const legacyAudio = window.localStorage.getItem(`audio_${testId}`);
+      if (legacyAudio && /^data:(audio|video)\//i.test(legacyAudio)) {
+        audioMemCache.set(testId, legacyAudio);
+        return legacyAudio;
+      }
+    }
+  } catch {
+    // Local storage can be disabled.
+  }
+
+  // Fallback scan: in case timestamp or attachment ID differed slightly.
   try {
     const db = await getDB();
     const allRecords = await new Promise<StoredAudioItem[]>((resolve) => {

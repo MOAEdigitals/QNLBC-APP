@@ -66,7 +66,7 @@ import {
   buildSongUsageMap,
   SongUsageHistory,
 } from '../utils/songSearch';
-import { getYouTubeEmbedUrl } from '../utils/mediaUtils';
+import { directMediaKind, getYouTubeEmbedUrl, localRecordingId } from '../utils/mediaUtils';
 import { isManagedMediaUrl } from '../services/r2Media';
 import { ManagedMediaPlayer } from './ManagedMediaPlayer';
 
@@ -861,7 +861,7 @@ if (isEditing && !savingSongRef.current) {
     setOpenAttachmentMenuId(null);
     setAttachmentCategory(attachment.category);
     setAttachmentName(attachment.name);
-    setAttachmentLinkOrData(attachment.urlOrData);
+    setAttachmentLinkOrData(attachment.urlOrData || attachment.url || '');
     setAttachmentType(attachment.type);
     setAttachmentFileName('');
     setIsAddingAttachment(true);
@@ -928,7 +928,7 @@ if (isEditing && !savingSongRef.current) {
         : undefined;
       let finalUrl = attachmentLinkOrData.trim();
       const attId = existingAttachment?.id || generateUUID();
-      if (finalUrl.startsWith('data:') && finalUrl !== existingAttachment?.urlOrData) {
+      if (finalUrl.startsWith('data:') && finalUrl !== (existingAttachment?.urlOrData || existingAttachment?.url)) {
         const res = await uploadMediaToCloudStorage(finalUrl, attId, finalName);
         finalUrl = res.url;
       }
@@ -1108,7 +1108,7 @@ if (isEditing && !savingSongRef.current) {
             const attachments = song.attachments || [];
             const plusOneList = attachments.filter((a) => a.category === 'plus_one');
             const minusOneList = attachments.filter((a) => a.category === 'minus_one' || !a.category);
-            const hasLegacyMinusOne = Boolean(song.minusOneLink && !attachments.some((a) => a.urlOrData === song.minusOneLink));
+            const hasLegacyMinusOne = Boolean(song.minusOneLink && !attachments.some((a) => (a.urlOrData || a.url) === song.minusOneLink));
             const totalTrackCount = attachments.length + (hasLegacyMinusOne ? 1 : 0);
             const hasAttachments = totalTrackCount > 0;
             const isMenuOpen = openMenuSongId === song.id;
@@ -1450,6 +1450,7 @@ if (isEditing && !savingSongRef.current) {
 
                         {/* YouTube Embed Player */}
                         {(() => {
+                          if (!activeMedia.url.trim()) return <p role="alert">This attachment has no recording link.</p>;
                           const ytEmbed = getYouTubeEmbedUrl(activeMedia.url);
                           if (ytEmbed) {
                             return (
@@ -1465,7 +1466,8 @@ if (isEditing && !savingSongRef.current) {
                             );
                           }
 
-                          if (activeMedia.type === 'video' || activeMedia.url.startsWith('data:video/')) {
+                          const mediaKind = directMediaKind(activeMedia.url);
+                          if (activeMedia.type === 'video' || mediaKind === 'video') {
                             return (
                               <ManagedMediaPlayer
                                 kind="video"
@@ -1476,7 +1478,7 @@ if (isEditing && !savingSongRef.current) {
                             );
                           }
 
-                          if (activeMedia.type === 'audio' || activeMedia.url.startsWith('data:audio/') || isManagedMediaUrl(activeMedia.url)) {
+                          if (activeMedia.type === 'audio' || mediaKind === 'audio' || localRecordingId(activeMedia.url) || isManagedMediaUrl(activeMedia.url)) {
                             return (
                               <div className="p-2 bg-slate-800/80 rounded-xl">
                                 <ManagedMediaPlayer kind="audio" source={activeMedia.url} loop={isLooping} className="w-full" />
@@ -1522,7 +1524,7 @@ if (isEditing && !savingSongRef.current) {
                                       setActiveMedia({
                                         id: att.id,
                                         name: att.name,
-                                        url: att.urlOrData,
+                                        url: att.urlOrData || att.url || '',
                                         type: att.type,
                                       })
                                     }
@@ -1606,7 +1608,7 @@ if (isEditing && !savingSongRef.current) {
                                       setActiveMedia({
                                         id: att.id,
                                         name: att.name,
-                                        url: att.urlOrData,
+                                        url: att.urlOrData || att.url || '',
                                         type: att.type,
                                       })
                                     }
@@ -1877,7 +1879,7 @@ if (isEditing && !savingSongRef.current) {
                     onChange={(e) => {
                       setAttachmentError('');
                       setAttachmentFileName('');
-                      setAttachmentType('link');
+                      setAttachmentType(directMediaKind(e.target.value) ?? 'link');
                       setAttachmentLinkOrData(e.target.value);
                     }}
                     placeholder="Paste link"

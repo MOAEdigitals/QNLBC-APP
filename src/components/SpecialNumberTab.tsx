@@ -49,7 +49,7 @@ import {
 } from '../utils/audioStorage';
 import { uploadMediaToCloudStorage, syncLocalAudioToCloud } from '../services/cloudMediaStorage';
 import { generateUUID, isUUID } from '../services/supabaseData';
-import { getYouTubeEmbedUrl } from '../utils/mediaUtils';
+import { directMediaKind, getYouTubeEmbedUrl } from '../utils/mediaUtils';
 import { ManagedMediaPlayer } from './ManagedMediaPlayer';
 import { AutofillInput } from './AutofillInput';
 import { PracticeAudioTrackRow } from './PracticeAudioTrackRow';
@@ -2153,7 +2153,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                                   const rawUrl = att.url || att.urlOrData || '';
                                   const isVideo =
                                     att.type === 'video' ||
-                                    rawUrl.startsWith('data:video/') ||
+                                    directMediaKind(rawUrl) === 'video' ||
                                     rawUrl.includes('youtube.com') ||
                                     rawUrl.includes('youtu.be');
 
@@ -2816,13 +2816,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                       setTrackSaveError(null);
                       setTrackUrlOrData(e.target.value);
                       setTrackFileName('');
-                      setTrackType(
-                        e.target.value.includes('youtube.com') ||
-                        e.target.value.includes('youtu.be') ||
-                        e.target.value.endsWith('.mp4')
-                          ? 'video'
-                          : 'link'
-                      );
+                      setTrackType(getYouTubeEmbedUrl(e.target.value) ? 'video' : directMediaKind(e.target.value) ?? 'link');
                     }}
                     placeholder="Paste link"
                     className="w-full pl-3 pr-11 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900"

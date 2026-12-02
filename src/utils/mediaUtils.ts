@@ -22,6 +22,24 @@ export function resolveMediaUrl(rawUrl?: string): string {
   return trimmed;
 }
 
+export function directMediaKind(rawUrl: string): 'audio' | 'video' | undefined {
+  const source = rawUrl.trim();
+  if (/^data:audio\//i.test(source)) return 'audio';
+  if (/^data:video\//i.test(source)) return 'video';
+  try {
+    const url = new URL(source);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
+    if (/\.(mp3|m4a|aac|wav|ogg|flac|opus)$/i.test(url.pathname)) return 'audio';
+    if (/\.(mp4|webm|mov|mkv)$/i.test(url.pathname)) return 'video';
+  } catch {
+    return undefined;
+  }
+}
+
+export function localRecordingId(source: string): string | undefined {
+  return /^(?:indexeddb:|firestore:media:)([a-z0-9_-]{1,200})$/i.exec(source.trim())?.[1];
+}
+
 /**
  * Extracts YouTube Video ID and returns embed URL
  */
