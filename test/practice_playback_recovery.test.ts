@@ -47,6 +47,7 @@ test('practice playback converts local recordings to blobs and recovers a failed
     assert.equal(audios.at(-1).src,'blob:recording-1','local data URL is decoded as a Blob for WebView playback');
     await act(async()=>root.render(React.createElement(exports.PracticeAudioTrackRow,{...props,audioUrl:cloud})));
     assert.equal(grants,0,'listing a private track does not authorize audio');
+    assert.equal(document.querySelector('[title="Duration unavailable"]')?.textContent, '--:--');
     const play=document.querySelector<HTMLButtonElement>('[aria-label="Play Tenor 1 track"]')!;
     await act(async()=>play.click());
     assert.equal(grants,1);
@@ -60,9 +61,16 @@ test('practice playback converts local recordings to blobs and recovers a failed
     assert.ok(revoked.includes('blob:recording-1'));
     await act(()=>play.click());
     assert.equal(plays,1);
-    const audio=audios.at(-1);audio.duration=12;
+    const audio=audios.at(-1);
+    audio.duration=Infinity;
+    audio.currentTime=3;
+    await act(()=>audio.dispatchEvent(new dom.window.Event('timeupdate')));
+    assert.equal(document.querySelector('[title="Elapsed time"]')?.textContent, '00:03');
+    audio.duration=12;
+    audio.currentTime=0;
+    await act(()=>audio.dispatchEvent(new dom.window.Event('timeupdate')));
     await act(()=>audio.dispatchEvent(new dom.window.Event('loadedmetadata')));
-    assert.match(document.body.textContent!,/00:12/);
+    assert.equal(document.querySelector('[title="Time remaining"]')?.textContent, '00:12');
     await act(async()=>root.render(React.createElement(exports.PracticeAudioTrackRow,{...props,audioUrl:cloud,offline:true})));
     assert.equal(fetches,1,'offline mode does not attempt network recovery');
   } finally {

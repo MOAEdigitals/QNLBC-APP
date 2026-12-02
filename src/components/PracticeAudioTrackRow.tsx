@@ -642,7 +642,10 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
     }
   };
 
-  const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+  const hasDuration = duration > 0;
+  const progressPercent = hasDuration ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+  const trackTime = hasDuration ? formatTime(Math.max(0, duration - currentTime)) : currentTime > 0 ? formatTime(currentTime) : '--:--';
+  const trackTimeLabel = hasDuration ? 'Time remaining' : currentTime > 0 ? 'Elapsed time' : 'Duration unavailable';
   const hasAudioSource = Boolean(resolvedAudioSrc || (audioUrl && audioUrl.trim()));
   const waveformBars = Array.from({ length: 36 }, (_, index) => {
     const seed = `${id}:${badgeLabel}`.charCodeAt(index % `${id}:${badgeLabel}`.length);
@@ -693,10 +696,11 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
           className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-[2px] overflow-hidden px-0.5"
           role="slider"
           aria-label={`Seek ${badgeLabel} track`}
-          aria-valuenow={currentTime}
+          aria-valuenow={hasDuration ? Math.min(currentTime, duration) : 0}
           aria-valuemin={0}
           aria-valuemax={duration}
-          tabIndex={0}
+          aria-disabled={!hasDuration}
+          tabIndex={hasDuration ? 0 : -1}
         >
           {waveformBars.map((height, index) => (
             <span
@@ -712,8 +716,8 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
           ))}
         </div>
 
-        <span className="w-9 shrink-0 text-right font-mono text-[9px] text-slate-400" title="Time remaining">
-          {formatTime(Math.max(0, duration - currentTime))}
+        <span className="w-9 shrink-0 text-right font-mono text-[9px] text-slate-400" title={trackTimeLabel}>
+          {trackTime}
         </span>
 
         <div className="flex shrink-0 items-center">
