@@ -327,7 +327,7 @@ it('modal renders error feedback, no success popup, and disables controls while 
   assert.doesNotMatch(modalMarkup, /role="status"/);
   assert.match(modalMarkup, /role="alert"/);
   assert.match(modalMarkup, /<fieldset disabled=\{isSavingVocalPart\}/);
-  assert.match(modalMarkup, /onClick=\{handleCloseVocalPartModal\}\s+disabled=\{isSavingVocalPart\}/);
+  assert.match(modalMarkup, /onClick=\{handleCloseVocalPartModal\}\s+disabled=\{isSavingVocalPart \|\| isUploadingCloudMedia\}/);
   assert.match(modalMarkup, /type="submit"\s+disabled=\{isSavingVocalPart \|\| isUploadingCloudMedia\}/);
   assert.match(modalMarkup, /animate-spin/);
   assert.match(modalMarkup, /Saving…/);

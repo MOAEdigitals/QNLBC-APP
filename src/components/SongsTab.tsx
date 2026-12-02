@@ -18,7 +18,7 @@ import { AutoGrowTextarea } from './AutoGrowTextarea';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useDeferredValue, useCallback } from 'react';
 import { Song, Setlist, SongAttachment, AttachmentCategory } from '../types';
 import { isPastDate, formatDateStr } from '../utils/dateUtils';
-import { formatDuplicateTitle, saveAudioToStorage } from '../utils/storage';
+import { formatDuplicateTitle } from '../utils/storage';
 import { uploadMediaToCloudStorage } from '../services/cloudMediaStorage';
 import { generateUUID, isUUID } from '../services/supabaseData';
 import {
@@ -301,6 +301,9 @@ export const SongsTab: React.FC<SongsTabProps> = ({
   const [attachmentLinkOrData, setAttachmentLinkOrData] = useState('');
   const [attachmentType, setAttachmentType] = useState<'link' | 'audio' | 'video' | 'image' | 'text' | 'file'>('link');
   const [attachmentFileName, setAttachmentFileName] = useState('');
+  const [attachmentError, setAttachmentError] = useState('');
+  const [isSavingAttachment, setIsSavingAttachment] = useState(false);
+  const savingAttachmentRef = useRef(false);
   const [isUploadingCloudMedia, setIsUploadingCloudMedia] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadStatusText, setUploadStatusText] = useState('');
@@ -469,7 +472,7 @@ if (isEditing && !savingSongRef.current) {
   useBackLayer(!isStagePrompterOpen && (isSortMenuOpen || !!openMenuSongId || isEditing || isAddingAttachment || isAddToSetlistOpen || !!selectedSongId), () => {
     if (isSortMenuOpen) setIsSortMenuOpen(false);
     else if (isEditing) { if (!savingSongRef.current) { setIsEditing(false); setEditingSong(null); } }
-    else if (isAddingAttachment) { if (!isUploadingCloudMedia) setIsAddingAttachment(false); }
+    else if (isAddingAttachment) { if (!isUploadingCloudMedia && !savingAttachmentRef.current) setIsAddingAttachment(false); }
     else if (isAddToSetlistOpen) setIsAddToSetlistOpen(false);
     else if (openAttachmentMenuId) setOpenAttachmentMenuId(null);
     else if (openMenuSongId) setOpenMenuSongId(null);
@@ -840,6 +843,7 @@ if (isEditing && !savingSongRef.current) {
 
   const handleOpenAddAttachment = (category: AttachmentCategory = 'minus_one', e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    setAttachmentError('');
     setEditingAttachmentId(null);
     setOpenAttachmentMenuId(null);
     setAttachmentCategory(category);
@@ -852,6 +856,7 @@ if (isEditing && !savingSongRef.current) {
 
   const handleOpenEditAttachment = (attachment: SongAttachment, e: React.MouseEvent) => {
     e.stopPropagation();
+    setAttachmentError('');
     setEditingAttachmentId(attachment.id);
     setOpenAttachmentMenuId(null);
     setAttachmentCategory(attachment.category);
@@ -863,16 +868,16 @@ if (isEditing && !savingSongRef.current) {
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!file || isUploadingCloudMedia || savingAttachmentRef.current) return;
+    setAttachmentError('');
 
-    let detectedType: 'audio' | 'video' | 'image' | 'file' = 'file';
+    let detectedType: 'audio' | 'video' | 'file' = 'file';
     if (file.type.startsWith('audio/')) {
       detectedType = 'audio';
     } else if (file.type.startsWith('video/')) {
       detectedType = 'video';
-    } else if (file.type.startsWith('image/')) {
-      detectedType = 'image';
     }
 
     const attId = editingAttachmentId || generateUUID();
@@ -898,19 +903,7 @@ if (isEditing && !savingSongRef.current) {
         setAttachmentName(file.name.replace(/\.[^/.]+$/, ''));
       }
     } catch (err) {
-      console.warn('Fallback saving file to IndexedDB:', err);
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const result = reader.result as string;
-        await saveAudioToStorage(attId, result, file.name);
-        setAttachmentLinkOrData(`indexeddb:${attId}`);
-        setAttachmentType(detectedType);
-        setAttachmentFileName(file.name);
-        if (!attachmentName.trim()) {
-          setAttachmentName(file.name.replace(/\.[^/.]+$/, ''));
-        }
-      };
-      reader.readAsDataURL(file);
+      setAttachmentError(err instanceof Error ? err.message : 'Could not upload this track. Please try again.');
     } finally {
       setIsUploadingCloudMedia(false);
       setUploadProgress(0);
@@ -920,54 +913,53 @@ if (isEditing && !savingSongRef.current) {
 
   const handleSaveAttachment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSong || !attachmentLinkOrData.trim()) return;
+    if (!selectedSong || !attachmentLinkOrData.trim() || isUploadingCloudMedia || savingAttachmentRef.current) return;
+    savingAttachmentRef.current = true;
+    setIsSavingAttachment(true);
+    setAttachmentError('');
 
-    const finalName =
-      attachmentName.trim() ||
-      (attachmentType === 'link' ? 'Web Track Link' : attachmentFileName || 'Audio/Video Track');
+    try {
+      const finalName =
+        attachmentName.trim() ||
+        (attachmentType === 'link' ? 'Web Track Link' : attachmentFileName || 'Audio/Video Track');
 
-    const existingAttachment = editingAttachmentId
-      ? (selectedSong.attachments || []).find(attachment => attachment.id === editingAttachmentId)
-      : undefined;
-    let finalUrl = attachmentLinkOrData.trim();
-    const attId = existingAttachment?.id || generateUUID();
-    if (finalUrl.startsWith('data:')) {
-      try {
+      const existingAttachment = editingAttachmentId
+        ? (selectedSong.attachments || []).find(attachment => attachment.id === editingAttachmentId)
+        : undefined;
+      let finalUrl = attachmentLinkOrData.trim();
+      const attId = existingAttachment?.id || generateUUID();
+      if (finalUrl.startsWith('data:') && finalUrl !== existingAttachment?.urlOrData) {
         const res = await uploadMediaToCloudStorage(finalUrl, attId, finalName);
         finalUrl = res.url;
-      } catch {
-        await saveAudioToStorage(attId, finalUrl, finalName);
-        finalUrl = `indexeddb:${attId}`;
       }
+
+      const newAtt: SongAttachment = {
+        id: attId,
+        name: finalName,
+        category: attachmentCategory,
+        type: attachmentType,
+        urlOrData: finalUrl,
+        createdAt: existingAttachment?.createdAt || new Date().toISOString().split('T')[0],
+      };
+
+      const updatedSong: Song = {
+        ...selectedSong,
+        attachments: existingAttachment
+          ? (selectedSong.attachments || []).map(attachment => attachment.id === newAtt.id ? newAtt : attachment)
+          : [...(selectedSong.attachments || []), newAtt],
+        updatedAt: new Date().toISOString(),
+      };
+
+      await onSaveSong(updatedSong);
+      setIsAddingAttachment(false);
+      setEditingAttachmentId(null);
+      setActiveMedia({ id: newAtt.id, name: newAtt.name, url: newAtt.urlOrData, type: newAtt.type });
+    } catch (err) {
+      setAttachmentError(err instanceof Error ? err.message : 'Could not save this attachment. Please try again.');
+    } finally {
+      savingAttachmentRef.current = false;
+      setIsSavingAttachment(false);
     }
-
-    const newAtt: SongAttachment = {
-      id: attId,
-      name: finalName,
-      category: attachmentCategory,
-      type: attachmentType,
-      urlOrData: finalUrl,
-      createdAt: existingAttachment?.createdAt || new Date().toISOString().split('T')[0],
-    };
-
-    const updatedSong: Song = {
-      ...selectedSong,
-      attachments: existingAttachment
-        ? (selectedSong.attachments || []).map(attachment => attachment.id === newAtt.id ? newAtt : attachment)
-        : [...(selectedSong.attachments || []), newAtt],
-      updatedAt: new Date().toISOString(),
-    };
-
-    onSaveSong(updatedSong);
-    setIsAddingAttachment(false);
-    setEditingAttachmentId(null);
-    // Automatically play the newly added media
-    setActiveMedia({
-      id: newAtt.id,
-      name: newAtt.name,
-      url: newAtt.urlOrData,
-      type: newAtt.type,
-    });
   };
 
   const handleDeleteAttachment = (attId: string, e: React.MouseEvent) => {
@@ -1798,13 +1790,15 @@ if (isEditing && !savingSongRef.current) {
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 <span>{editingAttachmentId ? 'Edit Track or Attachment' : 'Add Track or Attachment'}</span>
               </h3>
-              <button onClick={() => { setIsAddingAttachment(false); setEditingAttachmentId(null); }} className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+              <button type="button" onClick={() => { setIsAddingAttachment(false); setEditingAttachmentId(null); }}
+                disabled={isUploadingCloudMedia || isSavingAttachment} aria-label="Close attachment editor" className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSaveAttachment} autoComplete="off" data-form-type="other" className="ui-modal-form">
               <div className="ui-form-body">
+              {attachmentError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{attachmentError}</p>}
               {/* Category Choice: Plus One vs. Minus One */}
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
@@ -1881,26 +1875,29 @@ if (isEditing && !savingSongRef.current) {
                     required
                     value={attachmentFileName ? `Attached File: ${attachmentFileName}` : attachmentLinkOrData}
                     onChange={(e) => {
+                      setAttachmentError('');
                       setAttachmentFileName('');
                       setAttachmentType('link');
                       setAttachmentLinkOrData(e.target.value);
                     }}
                     placeholder="Paste link"
+                    disabled={isUploadingCloudMedia || isSavingAttachment}
                     className="w-full pr-10 pl-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white placeholder-slate-400"
                   />
                   {/* File Upload Trigger Icon at the farthest right */}
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
+                    disabled={isUploadingCloudMedia || isSavingAttachment}
                     className="absolute right-2 p-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                    title="Attach Audio, Video, or Image file from device"
+                    title="Attach an audio or video file from this device"
                   >
                     <Paperclip className="w-4 h-4" />
                   </button>
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="audio/*,video/*,image/*"
+                    accept="audio/*,video/*"
                     onChange={handleFileUpload}
                     className="hidden"
                   />
@@ -1925,12 +1922,12 @@ if (isEditing && !savingSongRef.current) {
                   </div>
                 )}
 
-                {/* Successfully Attached & Synced Badge */}
+                {/* Uploaded file status */}
                 {!isUploadingCloudMedia && attachmentFileName && (
                   <div className="mt-2 p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between text-xs text-emerald-800 dark:text-emerald-300">
                     <span className="truncate font-semibold flex items-center gap-1.5">
                       <Cloud className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span className="truncate">Attached & Cloud-Synced: {attachmentFileName}</span>
+                      <span className="truncate">File uploaded: {attachmentFileName}</span>
                     </span>
                     <button
                       type="button"
@@ -1955,20 +1952,20 @@ if (isEditing && !savingSongRef.current) {
                 <button
                   type="button"
                   onClick={() => { setIsAddingAttachment(false); setEditingAttachmentId(null); }}
-                  disabled={isUploadingCloudMedia}
+                  disabled={isUploadingCloudMedia || isSavingAttachment}
                   className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={isUploadingCloudMedia || !attachmentLinkOrData.trim()}
+                  disabled={isUploadingCloudMedia || isSavingAttachment || !attachmentLinkOrData.trim()}
                   className="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
                 >
-                  {isUploadingCloudMedia ? (
+                  {isUploadingCloudMedia || isSavingAttachment ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Uploading...</span>
+                      <span>{isSavingAttachment ? 'Saving…' : 'Uploading…'}</span>
                     </>
                   ) : (
                     <span>{editingAttachmentId ? 'Save Changes' : 'Save Attachment'}</span>

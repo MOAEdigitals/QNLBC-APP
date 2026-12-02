@@ -108,11 +108,14 @@ test('client translates stored legacy references into signed Worker requests whi
   signed.search = new URLSearchParams({ expires: String(expiresAt), sig: 'f'.repeat(64) }).toString();
   const code = ts.transpileModule(readFileSync('src/services/r2Media.ts', 'utf8').replaceAll('import.meta.env', '({})'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   runInNewContext(code, {
-    exports, URL, Headers, AbortSignal,
+    exports, URL, Headers, AbortSignal, crypto,
     require: (name: string) => name === '../supabase'
       ? { supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 'test' } } }) } } }
       : { resolveMediaUrl: (url: string) => url },
     fetch: async (url: URL, init: RequestInit) => {
+      if (url.pathname === '/api/upload-private-media') {
+        return Response.json({ error: 'Not found.' }, { status: 404 });
+      }
       requested++;
       assert.equal(url.pathname, '/api/media-access');
       assert.equal(url.searchParams.get('key'), 'worship_media/legacy.mp3');
@@ -136,4 +139,8 @@ test('client translates stored legacy references into signed Worker requests whi
   await assert.rejects(exports.getMediaPlaybackUrl(reference), /Recording unavailable/);
   playbackError = { status: 403, error: 'Access denied.' };
   await assert.rejects(exports.getMediaPlaybackUrl(reference), /Access denied/);
+  await assert.rejects(
+    exports.uploadVerifiedR2(new Blob(['synthetic track'], { type: 'audio/mpeg' }), 'track.mp3'),
+    /File uploads are unavailable.*existing link/,
+  );
 });

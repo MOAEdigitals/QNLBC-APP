@@ -82,6 +82,9 @@ export async function uploadVerifiedR2(blob: Blob, fileName: string) {
     body: blob, signal: AbortSignal.timeout(180000),
   });
   const result = await response.json();
+  if (response.status === 404 && result.error === 'Not found.') {
+    throw new Error('File uploads are unavailable until private media storage is enabled. You can still attach an existing link.');
+  }
   if (!response.ok) throw new Error(result.error || 'Recording upload failed.');
   if (!result.success || result.sha256 !== hash || result.size !== blob.size ||
     result.url !== MEDIA_WORKER_ORIGIN + '/media/worship_media/verified/' + hash) {

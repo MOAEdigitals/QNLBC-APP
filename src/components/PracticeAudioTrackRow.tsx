@@ -442,7 +442,7 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
   // Direct upload of an MP3 file (e.g. from the laptop to fix missing track)
   const handleUploadTrackDirectly = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !onAudioUrlUpdated) return;
+    if (!file || !onAudioUrlUpdated || isUploadingCloud) return;
     setIsUploadingCloud(true);
     setUploadProgress(10);
     setAudioError(null);
@@ -457,7 +457,6 @@ export const PracticeAudioTrackRow: React.FC<PracticeAudioTrackRowProps> = ({
 
       if (res.url) {
         await onAudioUrlUpdated(res.url);
-        setResolvedAudioSrc(res.url);
         setAudioError(null);
       }
     } catch (err: any) {

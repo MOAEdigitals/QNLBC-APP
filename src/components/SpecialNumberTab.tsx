@@ -474,10 +474,16 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
 
   // Hidden File input helper for paperclip attachments (vocal parts and practice tracks)
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const pendingFileCallbackRef = useRef<((fileUrl: string, fileName: string, fileType: 'audio' | 'video' | 'file') => void) | null>(null);
+  const pendingFileCallbackRef = useRef<{
+    onFileLoaded: (fileUrl: string, fileName: string, fileType: 'audio' | 'video' | 'file') => void;
+    onError: (error: string | null) => void;
+  } | null>(null);
 
-  const handleTriggerFileUpload = (onFileLoaded: (fileUrl: string, fileName: string, fileType: 'audio' | 'video' | 'file') => void) => {
-    pendingFileCallbackRef.current = onFileLoaded;
+  const handleTriggerFileUpload = (
+    onFileLoaded: (fileUrl: string, fileName: string, fileType: 'audio' | 'video' | 'file') => void,
+    onError: (error: string | null) => void
+  ) => {
+    pendingFileCallbackRef.current = { onFileLoaded, onError };
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
       fileInputRef.current.click();
@@ -485,8 +491,11 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
   };
 
   const handleFileInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !pendingFileCallbackRef.current) return;
+    const file = e.currentTarget.files?.[0];
+    const callback = pendingFileCallbackRef.current;
+    pendingFileCallbackRef.current = null;
+    if (!file || !callback || isUploadingCloudMedia) return;
+    callback.onError(null);
     const fType: 'audio' | 'video' | 'file' = file.type.startsWith('audio/')
       ? 'audio'
       : file.type.startsWith('video/')
@@ -509,24 +518,9 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
         }
       );
 
-      if (pendingFileCallbackRef.current) {
-        pendingFileCallbackRef.current(uploadRes.url, file.name, fType);
-      }
+      callback.onFileLoaded(uploadRes.url, file.name, fType);
     } catch (err) {
-      console.warn('Fallback saving file to IndexedDB:', err);
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const result = reader.result as string;
-        try {
-          await saveAudioToStorage(fileId, result, file.name);
-        } catch (e) {
-          console.warn('Local save error:', e);
-        }
-        if (pendingFileCallbackRef.current) {
-          pendingFileCallbackRef.current(`indexeddb:${fileId}`, file.name, fType);
-        }
-      };
-      reader.readAsDataURL(file);
+      callback.onError(err instanceof Error ? err.message : 'Could not upload this track. Please try again.');
     } finally {
       setIsUploadingCloudMedia(false);
       setUploadProgress(0);
@@ -2752,7 +2746,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                   setEditingTrackIndex(null);
                    trackSubmissionIdRef.current = null;
                 }}
-                 disabled={isSavingTrack}
+                 disabled={isSavingTrack || isUploadingCloudMedia}
                  aria-label="Close track modal"
                 className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
@@ -2819,6 +2813,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                         : trackUrlOrData
                     }
                     onChange={(e) => {
+                      setTrackSaveError(null);
                       setTrackUrlOrData(e.target.value);
                       setTrackFileName('');
                       setTrackType(
@@ -2842,8 +2837,9 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                         if (!trackTitle.trim()) {
                           setTrackTitle(fileName.replace(/\.[^/.]+$/, ''));
                         }
-                      })
+                      }, setTrackSaveError)
                     }
+                    disabled={isUploadingCloudMedia || isSavingTrack}
                     className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
                     title="Attach Audio or Video File from Device"
                   >
@@ -2875,7 +2871,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                   <div className="mt-2 p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between text-xs text-emerald-800 dark:text-emerald-300">
                     <span className="truncate font-semibold flex items-center gap-1.5">
                       <Cloud className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span className="truncate">Attached & Cloud-Synced: {trackFileName}</span>
+                      <span className="truncate">{/^(?:indexeddb:|data:|firestore:media:)/.test(trackUrlOrData) ? 'On this device' : 'File ready'}: {trackFileName}</span>
                     </span>
                     <button
                       type="button"
@@ -2942,7 +2938,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
               <button data-dialog-close
                 type="button"
                 onClick={handleCloseVocalPartModal}
-                disabled={isSavingVocalPart}
+                disabled={isSavingVocalPart || isUploadingCloudMedia}
                 aria-label="Close vocal part modal"
                 className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
@@ -3150,6 +3146,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                         data-lpignore="true"
                         value={vocalPartAudioUrl}
                         onChange={(e) => {
+                          setVocalPartSaveError(null);
                           setVocalPartAudioUrl(e.target.value);
                           setVocalPartFileName('');
                         }}
@@ -3162,8 +3159,9 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                           handleTriggerFileUpload((url, fileName) => {
                             setVocalPartAudioUrl(url);
                             setVocalPartFileName(fileName);
-                          })
+                          }, setVocalPartSaveError)
                         }
+                        disabled={isUploadingCloudMedia || isSavingVocalPart}
                         className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
                         title="Attach Audio Stem File from Device"
                       >
@@ -3194,7 +3192,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                       <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between text-xs text-emerald-800 dark:text-emerald-300">
                         <span className="truncate font-semibold flex items-center gap-1.5">
                           <Cloud className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span className="truncate">Attached & Cloud-Synced: {vocalPartFileName}</span>
+                          <span className="truncate">{/^(?:indexeddb:|data:|firestore:media:)/.test(vocalPartAudioUrl) ? 'On this device' : 'File ready'}: {vocalPartFileName}</span>
                         </span>
                         <button
                           type="button"
