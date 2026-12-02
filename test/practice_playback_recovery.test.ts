@@ -6,6 +6,8 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { audioVersion } from '../src/utils/audioVersion.ts';
+import * as practiceDurationCache from '../src/utils/practiceDurationCache.ts';
 
 test('practice playback converts local recordings to blobs and recovers a failed cloud stream on the recording device', async () => {
   const dom=new JSDOM('<div id="root"></div>',{url:'https://example.test'});
@@ -16,6 +18,7 @@ test('practice playback converts local recordings to blobs and recovers a failed
   const audios:any[]=[], revoked:string[]=[];
   let blobs=0, fetches=0, plays=0, pauses=0, grants=0;
   const cloud = 'https://media.test/worship_media/verified/' + 'a'.repeat(64);
+  const replacement = 'https://media.test/worship_media/verified/' + 'b'.repeat(64);
   const signed = cloud + '?expires=' + (Math.floor(Date.now() / 1000) + 600) + '&sig=test';
   class Audio extends dom.window.EventTarget {
     src=''; currentTime=0; duration=0; loop=false; preload=''; error:any=null;
@@ -36,13 +39,16 @@ test('practice playback converts local recordings to blobs and recovers a failed
       :name.includes('mediaUtils')?{resolveMediaUrl:(url:string)=>url||''}
       :name.includes('cloudMediaStorage')?{dataUrlToBlob:async()=>new Blob(['recording'],{type:'audio/webm'})}
       :name.includes('useTrackUpload')?{useTrackUpload:()=>({uploadPhase:null})}
+      :name.includes('audioVersion')?{audioVersion}
+      :name.includes('practiceDurationCache')?practiceDurationCache
       :name.includes('r2Media')?{
-        isManagedMediaUrl:(url:string)=>url===cloud, verifiedMediaHash:()=> 'a'.repeat(64), mediaHash:async()=> 'a'.repeat(64),
-        getMediaPlaybackUrl:async(url:string)=>{assert.equal(url,cloud);grants++;return signed;},
+        isManagedMediaUrl:(url:string)=>url===cloud || url===replacement, verifiedMediaHash:()=> 'a'.repeat(64), mediaHash:async()=> 'a'.repeat(64),
+        getMediaPlaybackUrl:async(url:string)=>{assert.ok(url===cloud || url===replacement);grants++;return signed.replace(cloud,url);},
       }
       :new Proxy({},{get:()=>()=>null}),
   });
-  const props={id:'track',badgeLabel:'Tenor 1',badgeCategory:'vocal_part',performerName:'Bro Eric',isCurrentlyPlaying:false,onPlay(){},onPause(){pauses++;}};
+  const props={id:'track',badgeLabel:'Tenor 1',badgeCategory:'vocal_part',performerName:'Bro Eric',isCurrentlyPlaying:false,onPlay(){},onPause(){pauses++;},
+    practice:{accountId:'member',practiceId:'practice',songTitle:'Song'}};
   try {
     await act(async()=>root.render(React.createElement(exports.PracticeAudioTrackRow,{...props,audioUrl:'data:audio/webm;base64,YQ=='})));
     assert.equal(audios.at(-1).src,'blob:recording-1','local data URL is decoded as a Blob for WebView playback');
@@ -80,6 +86,34 @@ test('practice playback converts local recordings to blobs and recovers a failed
     assert.equal(document.querySelector('[title="Track duration"]')?.textContent, '00:12');
     await act(async()=>root.render(React.createElement(exports.PracticeAudioTrackRow,{...props,audioUrl:cloud,offline:true})));
     assert.equal(fetches,1,'offline mode does not attempt network recovery');
+    assert.equal(document.querySelector('[title="Track duration"]')?.textContent, '00:12');
+
+    const originalGrantCount=grants;
+    await act(()=>root.render(null));
+    await act(async()=>root.render(React.createElement(exports.PracticeAudioTrackRow,{...props,audioUrl:cloud})));
+    assert.equal(document.querySelector('[title="Track duration"]')?.textContent, '00:12');
+    assert.equal(grants,originalGrantCount,'a remounted row reads its duration from device storage without authorizing the audio');
+
+    const waveform=document.querySelector<HTMLElement>('[role="slider"]')!;
+    waveform.getBoundingClientRect=()=>({left:0,width:100} as DOMRect);
+    await act(()=>{
+      waveform.dispatchEvent(new dom.window.MouseEvent('mousedown',{bubbles:true,clientX:50}));
+      dom.window.dispatchEvent(new dom.window.MouseEvent('mouseup'));
+    });
+    const cachedPlay=document.querySelector<HTMLButtonElement>('[aria-label="Play Tenor 1 track"]')!;
+    await act(async()=>cachedPlay.click());
+    assert.equal(grants,originalGrantCount+1,'private playback still gets a fresh grant');
+    await act(async()=>root.render(React.createElement(exports.PracticeAudioTrackRow,{...props,audioUrl:cloud,isCurrentlyPlaying:true})));
+    assert.equal(audios.at(-1).currentTime,6,'a seek selected before playback is applied after authorization');
+
+    await act(async()=>root.render(React.createElement(exports.PracticeAudioTrackRow,{...props,audioUrl:replacement})));
+    assert.equal(document.querySelector('[title="Track duration"]'),null,'a replacement never displays the previous file duration');
+    assert.equal(grants,originalGrantCount+2,'a replacement reads its own metadata');
+    audios.at(-1).duration=23;
+    await act(()=>audios.at(-1).dispatchEvent(new dom.window.Event('loadedmetadata')));
+    assert.equal(document.querySelector('[title="Track duration"]')?.textContent, '00:23');
+    await act(async()=>root.render(React.createElement(exports.PracticeAudioTrackRow,{...props,audioUrl:replacement,practice:{...props.practice,accountId:'other-member'}})));
+    assert.equal(document.querySelector('[title="Track duration"]'),null,'another account cannot reuse this duration cache');
   } finally {
     await act(()=>root.unmount());
     assert.ok(revoked.includes('blob:recording-2'));
