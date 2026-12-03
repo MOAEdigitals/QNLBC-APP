@@ -7,6 +7,10 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 190));
 for (const [name, start, stops, expected] of [
   ['slow approach from above', 277, [282, 288], 300],
   ['slow approach from below', 325, [319, 312], 300],
+  ['last line remains above the gap', 205, [213, 220], 300],
+  ['more than one line remains above the gap', 200, [206, 213], undefined],
+  ['crossed heading by one line', 297, [305, 315, 325, 335, 345, 354], 300],
+  ['crossed heading by more than one line', 297, [305, 315, 325, 335, 345, 355], undefined],
   ['middle of a verse', 180, [186, 192], undefined],
   ['scroll away from an aligned heading', 300, [305, 309], undefined],
   ['tiny scroll near a heading', 289, [292], undefined],
@@ -14,13 +18,18 @@ for (const [name, start, stops, expected] of [
 ] as const) {
   test(name, async () => {
     const viewport = Object.assign(new EventTarget(), {
+      ownerDocument: { defaultView: { getComputedStyle: () => ({ lineHeight: '54px' }) } },
       scrollTop: start as number,
       getBoundingClientRect: () => ({ top: 50 }),
     });
-    const section = { getBoundingClientRect: () => ({ top: 350 - viewport.scrollTop }) };
+
+    const section = (position: number, bottom: number) => ({
+      getBoundingClientRect: () => ({ top: position + 50 - viewport.scrollTop }),
+      querySelector: () => ({ getBoundingClientRect: () => ({ bottom: bottom + 50 - viewport.scrollTop }) }),
+    });
     let result: number | undefined;
     const gesture = observeLyricsScroll(viewport as unknown as HTMLElement,
-      () => [section as HTMLElement], top => { result = top; });
+      () => [section(0, 268), section(300, 700)] as unknown as HTMLElement[], top => { result = top; });
     viewport.dispatchEvent(Object.assign(new Event('touchstart'), { touches: [{}] }));
     for (const top of stops) {
       viewport.scrollTop = top;

@@ -36,18 +36,27 @@ export function observeLyricsScroll(
       const travel = Math.abs(top - origin);
       if (fast || travel < 8) return;
       const edge = viewport.getBoundingClientRect().top;
-      let nearest = 19;
+      let nearest = Infinity;
       let destination = top;
+      let previousTextBottom: number | undefined;
       for (const section of sections()) {
         const offset = section.getBoundingClientRect().top - edge;
         const distance = Math.abs(offset);
-        // Avoid pulling the reader back to a heading they just scrolled away from.
-        if (distance < nearest && distance < Math.abs(top + offset - origin)) {
+        const lyrics = section.querySelector<HTMLElement>('[data-selectable-text]');
+        if (!lyrics) continue;
+        const lineHeight = parseFloat(viewport.ownerDocument.defaultView!.getComputedStyle(lyrics).lineHeight);
+        // Before the heading, exclude the visual gap after the previous lyric.
+        const remaining = offset > 0 && previousTextBottom !== undefined
+          ? Math.max(0, previousTextBottom - edge) : distance;
+        previousTextBottom = lyrics.getBoundingClientRect().bottom;
+        const startOffset = top + offset - origin;
+        const crossed = startOffset * offset < 0;
+        if (remaining <= lineHeight && distance < nearest && (crossed || distance < Math.abs(startOffset))) {
           nearest = distance;
           destination = top + offset;
         }
       }
-      if (nearest <= 18 && nearest > 0.5) align(destination);
+      if (destination !== top && nearest > 0.5) align(destination);
     }, 150);
   }
   viewport.addEventListener('touchstart', event => {
