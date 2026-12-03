@@ -1,4 +1,5 @@
 import type { Setlist, SetlistSongItem, Song } from '../types';
+import { songResolver } from './linkedSongs.ts';
 
 /** A duplicate stays a draft; identities and stale service dates never carry over. */
 export function duplicateSetlist(source: Setlist, date: string, uuid: () => string): Setlist {
@@ -17,7 +18,8 @@ export function duplicateSetlist(source: Setlist, date: string, uuid: () => stri
   return copy;
 }
 
-export interface ReadinessIssue { label: string; detail: string }
+export type SongRepair = 'lyrics' | 'minus_one';
+export interface ReadinessIssue { label: string; detail: string; repair?: SongRepair; songId?: string }
 export function setlistReadiness(setlist: Setlist, songs: Song[], checkTracks = true): ReadinessIssue[] {
   const issues: ReadinessIssue[] = [];
   const sunday = !setlist.type || setlist.type === 'sunday';
@@ -25,17 +27,18 @@ export function setlistReadiness(setlist: Setlist, songs: Song[], checkTracks = 
     : [['Program', setlist.program]] as const;
   if (setlist.type !== 'prayer_meeting' && !setlist.presider?.trim()) issues.push({ label: 'Presider', detail: 'Not assigned' });
   const theme = setlist.themeSong?.trim() || setlist.theme_song?.trim();
+  const resolveSong = songResolver(songs);
   const checkSong = (slot: SetlistSongItem, label: string) => {
     if (!slot.title?.trim()) { issues.push({ label, detail: 'No song selected' }); return; }
     const id = slot.songId || slot.song_id;
-    const song = id ? songs.find(song => song.id === id) : songs.find(song => song.title.trim().toLowerCase() === slot.title.trim().toLowerCase());
+    const song = resolveSong(id, slot.title);
     const mode = slot.lyricsMode || slot.lyrics_mode;
     const lyrics = mode && mode !== 'live' ? slot.lyricsSnapshot ?? slot.lyrics_snapshot : song?.lyrics;
-    if (!lyrics?.trim()) issues.push({ label: slot.title, detail: 'Lyrics missing' });
+    if (!lyrics?.trim()) issues.push({ label: slot.title, detail: 'Lyrics missing', repair: 'lyrics', songId: !mode || mode === 'live' ? song?.id : undefined });
     if (checkTracks && !song?.minusOneLink?.trim() && !song?.minus_one_link?.trim() && !song?.attachments?.some(track =>
       (!track.category || track.category === 'minus_one') && ['audio', 'video', 'link'].includes(track.type) &&
       (track.url?.trim() || track.urlOrData?.trim()))) {
-      issues.push({ label: slot.title, detail: 'Minus One missing' });
+      issues.push({ label: slot.title, detail: 'Minus One missing', repair: 'minus_one', songId: song?.id });
     }
   };
   for (const [name, section] of sections) {

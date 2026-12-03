@@ -204,6 +204,7 @@ export default function App() {
   // Deep linking and navigation helpers
   const [selectedSongIdForTab, setSelectedSongIdForTab] = useState<string | null>(null);
   const [songNavigationTrigger, setSongNavigationTrigger] = useState<SongNavigationRequest | null>(null);
+  const [returnReadinessId, setReturnReadinessId] = useState<string | null>(null);
   const pendingSharedSetlist = useRef(readSetlistShareId(window.location.href, window.location.href));
   const [sharedLinkRequest, setSharedLinkRequest] = useState(0);
   const [sharedSetlistError, setSharedSetlistError] = useState('');
@@ -308,6 +309,8 @@ export default function App() {
     returnSetlistIdRef.current = null;
     savedSetlistScrollPosRef.current = null;
     setInitialSelectedSetlistId(null);
+    setReturnReadinessId(null);
+    setSongNavigationTrigger(null);
     setSharedSetlistError('');
     setSetlistJourney(null);
     setNotepadOpen(false);
@@ -1467,7 +1470,7 @@ export default function App() {
   };
 
   // Cross-Navigation Helpers
-  const handleOpenSongDetail = (songId: string, returnSetlistId?: string) => {
+  const handleOpenSongDetail = (songId: string, returnSetlistId?: string, repair?: SongNavigationRequest['repair']) => {
     returnSetlistIdRef.current = returnSetlistId || null;
     const currentScrollY = window.scrollY || document.documentElement.scrollTop || 0;
     savedSetlistScrollPosRef.current = returnSetlistId ? { setlistId: returnSetlistId, scrollY: currentScrollY } : null;
@@ -1481,7 +1484,7 @@ export default function App() {
       } catch {}
     }
     setSelectedSongIdForTab(songId);
-    setSongNavigationTrigger({ songId, timestamp: Date.now() });
+    setSongNavigationTrigger({ songId, timestamp: Date.now(), repair });
     handleNavigateTab('songs', { instantScroll: true, preserveSongSelection: true });
   };
 
@@ -1680,6 +1683,8 @@ export default function App() {
             }}
             initialSelectedSetlistId={rememberedSetlists.current ? rememberedSetlists.current.ids.at(-1) || null : initialSelectedSetlistId || returnSetlistIdRef.current || savedSetlistScrollPosRef.current?.setlistId || setlistJourney?.setlistId}
             initialExpandedSetlistIds={rememberedSetlists.current?.ids}
+            initialReadinessId={returnReadinessId}
+            onReadinessRestored={() => setReturnReadinessId(null)}
             onExpandedSetlistsChange={ids => { rememberedSetlists.current = { ids }; }}
             initialScrollY={savedSetlistScrollPosRef.current?.scrollY}
             collapseSignal={collapseSignals.home}
@@ -1763,6 +1768,11 @@ export default function App() {
             collapseSignal={collapseSignals.songs}
             returnSetlistId={returnSetlistIdRef.current}
             onBackToSetlist={handleBackToSetlist}
+            onFinishReadinessRepair={() => {
+              setReturnReadinessId(returnSetlistIdRef.current);
+              setSongNavigationTrigger(null);
+              handleBackToSetlist();
+            }}
           />
         ))}
 

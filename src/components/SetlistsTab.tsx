@@ -3,6 +3,7 @@ import { CopyIcon as Copy } from './AnimatedIcons';
 import { copyWithFeedback } from '../services/clipboard';
 import { BottomSheet } from './BottomSheet';
 import { SetlistReadiness } from './SetlistReadiness';
+import type { SongRepair } from '../utils/setlistDraft';
 import { duplicateSetlist } from '../utils/setlistDraft';
 import { SheetDateField } from './SheetDateField';
 import { confirmAction } from '../services/appDialogs';
@@ -186,7 +187,9 @@ interface SetlistsTabProps {
   onReorderSetlists?: SaveSetlistOrder;
   canReorder?: boolean;
   onDeleteSetlist: (id: string) => void;
-  onOpenSongDetail: (songId: string, returnSetlistId?: string) => void;
+  onOpenSongDetail: (songId: string, returnSetlistId?: string, repair?: SongRepair) => void;
+  initialReadinessId?: string | null;
+  onReadinessRestored?: () => void;
   onSubViewChange?: (hasActiveSubView: boolean) => void;
   initialSelectedSetlistId?: string | null;
   initialExpandedSetlistIds?: string[];
@@ -206,6 +209,8 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
   canReorder = false,
   onDeleteSetlist,
   onOpenSongDetail,
+  initialReadinessId,
+  onReadinessRestored,
   onSubViewChange,
   initialSelectedSetlistId,
   initialExpandedSetlistIds,
@@ -221,13 +226,13 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
   });
   useEffect(() => { onExpandedSetlistsChange?.(expandedSetlistIds); }, [expandedSetlistIds, onExpandedSetlistsChange]);
 
-  const handleOpenSong = (songId: string, setlistId: string) => {
+  const handleOpenSong = (songId: string, setlistId: string, repair?: SongRepair) => {
     const currentY = window.scrollY || document.documentElement.scrollTop || 0;
     try {
       sessionStorage.setItem('nlbc_saved_setlist_scroll_y', String(currentY));
       sessionStorage.setItem('nlbc_saved_setlist_id', setlistId);
     } catch {}
-    onOpenSongDetail(songId, setlistId);
+    onOpenSongDetail(songId, setlistId, repair);
   };
 
   const restoredScrollRef = useRef(false);
@@ -329,7 +334,9 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
   const [showCustomTitle, setShowCustomTitle] = useState(false);
   const [showTypeSelector, setShowTypeSelector] = useState(false);
   const [openMenuSetlistId, setOpenMenuSetlistId] = useState<string | null>(null);
-  const [readinessSetlist, setReadinessSetlist] = useState<Setlist | null>(null);
+  const [readinessId, setReadinessId] = useState(initialReadinessId);
+  useEffect(() => { if (initialReadinessId) onReadinessRestored?.(); }, [initialReadinessId, onReadinessRestored]);
+  const readinessSetlist = setlists.find(item => item.id === readinessId);
   const [searchQuery, setSearchQuery] = useState('');
   const scrollToSearchResults = useSearchResultsScroll(searchQuery);
   useHeaderSearch({ value: searchQuery, onChange: setSearchQuery, onOpen: scrollToSearchResults, placeholder: 'Search names, songs, dates, or setlists', label: 'Search setlists' });
@@ -907,7 +914,11 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
 
   return (
     <div className="ui-revamp ui-screen setlists-screen space-y-6">
-      {readinessSetlist && <SetlistReadiness setlist={readinessSetlist} songs={songs} offline={readOnly} onClose={() => setReadinessSetlist(null)} />}
+      {readinessSetlist && !isEditing && <SetlistReadiness setlist={readinessSetlist} songs={songs} offline={readOnly} onClose={() => setReadinessId(null)}
+        onRepair={canReorder && !readOnly ? issue => {
+          if (issue.songId) handleOpenSong(issue.songId, readinessSetlist.id, issue.repair);
+          else handleStartEdit(readinessSetlist);
+        } : undefined} />}
       {reorder.error && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{reorder.error}</p>}
       <span role="status" aria-live="polite" className="sr-only">{reorder.announcement || (reorder.busy ? 'Saving setlist order…' : '')}</span>
       {reorder.drag && createPortal(<div aria-hidden="true" className="pointer-events-none fixed z-[220] max-w-[80vw] rounded-xl border border-blue-400 bg-white px-4 py-3 text-sm font-semibold text-slate-900 shadow-xl dark:bg-slate-800 dark:text-white" style={{ left: Math.max(8, Math.min(reorder.drag.x + 12, window.innerWidth - 220)), top: reorder.drag.y + 12 }}>
@@ -1049,7 +1060,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
                         <Copy className="w-4 h-4" />
                         <span>Copy setlist</span>
                       </button>
-                      <button type="button" onClick={() => { setOpenMenuSetlistId(null); setReadinessSetlist(item); }} className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2">
+                      <button type="button" onClick={() => { setOpenMenuSetlistId(null); setReadinessId(item.id); }} className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2">
                         <CheckCircle className="h-3.5 w-3.5" /><span>Check readiness</span>
                       </button>
                       {!readOnly && <button type="button" onClick={() => handleDuplicate(item)} className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2">

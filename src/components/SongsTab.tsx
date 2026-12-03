@@ -134,6 +134,7 @@ interface SongsTabProps {
   collapseSignal?: number;
   returnSetlistId?: string | null;
   onBackToSetlist?: () => void;
+  onFinishReadinessRepair?: () => void;
 }
 
 export const SongsTab: React.FC<SongsTabProps> = ({
@@ -154,6 +155,7 @@ export const SongsTab: React.FC<SongsTabProps> = ({
   collapseSignal,
   returnSetlistId,
   onBackToSetlist,
+  onFinishReadinessRepair,
 }) => {
   const [starOverrides, setStarOverrides] = useState<Record<string, boolean>>({});
   const starWrites = useRef(new Map<string, { song: Song; desired: boolean }>());
@@ -855,6 +857,24 @@ if (isEditing && !savingSongRef.current) {
     setIsAddingAttachment(true);
   };
 
+  const openedRepair = useRef<number | null>(null);
+  const repairEditorWasOpen = useRef(false);
+  useEffect(() => {
+    const request = songNavigationTrigger;
+    if (!request?.repair || readOnly || request.songId !== selectedSong?.id) return;
+    if (openedRepair.current !== request.timestamp) {
+      openedRepair.current = request.timestamp;
+      repairEditorWasOpen.current = false;
+      if (request.repair === 'lyrics') handleStartEditSong(selectedSong);
+      else handleOpenAddAttachment('minus_one');
+    } else if (isEditing || isAddingAttachment) {
+      repairEditorWasOpen.current = true;
+    } else if (repairEditorWasOpen.current) {
+      repairEditorWasOpen.current = false;
+      onFinishReadinessRepair?.();
+    }
+  }, [songNavigationTrigger, selectedSong, readOnly, isEditing, isAddingAttachment, onFinishReadinessRepair]);
+
   const handleOpenEditAttachment = (attachment: SongAttachment, e: React.MouseEvent) => {
     e.stopPropagation();
     setAttachmentError('');
@@ -938,7 +958,7 @@ if (isEditing && !savingSongRef.current) {
       await onSaveSong(updatedSong);
       setIsAddingAttachment(false);
       setEditingAttachmentId(null);
-      setActiveMedia({ id: newAtt.id, name: newAtt.name, url: newAtt.urlOrData, type: newAtt.type });
+      if (!songNavigationTrigger?.repair) setActiveMedia({ id: newAtt.id, name: newAtt.name, url: newAtt.urlOrData, type: newAtt.type });
     } catch (err) {
       setAttachmentError(err instanceof Error ? err.message : 'Could not save this attachment. Please try again.');
     } finally {
@@ -1795,6 +1815,7 @@ if (isEditing && !savingSongRef.current) {
                   <button
                     type="button"
                     onClick={() => setAttachmentCategory('plus_one')}
+                    disabled={songNavigationTrigger?.repair === 'minus_one'}
                     className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-all text-center cursor-pointer ${
                       attachmentCategory === 'plus_one'
                         ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 border-slate-900 shadow-xs'
@@ -1997,6 +2018,7 @@ if (isEditing && !savingSongRef.current) {
                 </div>
                 <AutoGrowTextarea
                   id="song-lyrics-input"
+                  autoFocus={songNavigationTrigger?.repair === 'lyrics'}
                   name="library_song_lyrics"
                   autoComplete="off"
                   autoCorrect="off"

@@ -47,6 +47,9 @@ test('Sunday needs two Sunday School songs and three worship songs including at 
   theme.lyrics = ' ';
   theme.attachments = [{ id: '1', name: 'Guide', category: 'plus_one', type: 'link', url: 'https://example.test/guide' }];
   assert.deepEqual(setlistReadiness(list, songs).map(issue => issue.detail), ['Lyrics missing', 'Minus One missing']);
+  assert.deepEqual(setlistReadiness(list, songs).map(issue => [issue.songId, issue.repair]), [['E', 'lyrics'], ['E', 'minus_one']]);
+  const ambiguous = [...songs, { ...theme, id: 'different-song' }];
+  assert.ok(setlistReadiness(list, ambiguous).every(issue => !issue.songId), 'a title shared by two songs must be relinked before editing');
   theme.lyrics = 'Verse';
   theme.attachments[0].category = 'minus_one';
   assert.deepEqual(setlistReadiness(list, songs), []);
