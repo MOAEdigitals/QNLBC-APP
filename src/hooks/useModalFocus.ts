@@ -32,7 +32,9 @@ export function isTopModal(root: HTMLElement | null) {
   return !!root && stack.at(-1) === root;
 }
 
-export function useModalFocus(ref: RefObject<HTMLElement | null>, open: boolean, onEscape: () => void, initial?: string) {
+export function useModalFocus(ref: RefObject<HTMLElement | null>, open: boolean, onEscape: () => void, initial?: string, onRestore?: (target: HTMLElement) => void) {
+  const restoreFocus = useRef(onRestore);
+  restoreFocus.current = onRestore;
   const escape = useRef(onEscape);
   escape.current = onEscape;
   useLayoutEffect(() => {
@@ -74,8 +76,9 @@ export function useModalFocus(ref: RefObject<HTMLElement | null>, open: boolean,
       document.removeEventListener('focusin', keepFocus);
       if (top) {
         const parent = stack.at(-1);
-        if (restore?.isConnected && !restore.closest('[inert]') && (!parent || parent.contains(restore))) restore.focus({ preventScroll: true });
-        else parent?.focus({ preventScroll: true });
+        const target = restore?.isConnected && !restore.closest('[inert]') && (!parent || parent.contains(restore)) ? restore : parent;
+        if (target && restoreFocus.current) restoreFocus.current(target);
+        else target?.focus({ preventScroll: true });
       }
     };
   }, [ref, open, initial]);

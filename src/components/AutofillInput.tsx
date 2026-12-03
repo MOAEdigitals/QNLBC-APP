@@ -1,6 +1,7 @@
 import { pickerPlacement } from '../utils/pickerPlacement';
 import { BottomSheet } from './BottomSheet';
 import { useBackLayer } from '../hooks/useBackLayer';
+import { useModalFocus } from '../hooks/useModalFocus';
 import React, { useState, useRef, useEffect, useMemo, useDeferredValue, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { compareTracksFirst } from '../utils/songTracks';
@@ -239,6 +240,13 @@ const AutofillInputComponent: React.FC<AutofillInputProps> = ({
   }, [isOpen, isTouchPicker, Boolean(mobilePickerPosition)]);
   const containerRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const restoringFocus = useRef(false);
+  useModalFocus(viewportRef, isOpen && isTouchPicker && Boolean(mobilePickerPosition?.maxHeight), closePicker, '[aria-label="Close picker"]', target => {
+    restoringFocus.current = true;
+    try { target.focus({ preventScroll: true }); }
+    finally { restoringFocus.current = false; }
+  });
   const inputRef = useRef<HTMLInputElement>(null);
   const inputTouchStartRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const ignoreTouchClickRef = useRef(false);
@@ -880,6 +888,7 @@ const AutofillInputComponent: React.FC<AutofillInputProps> = ({
             setHighlightedIndex(-1);
           }}
           onFocus={() => {
+            if (restoringFocus.current) return;
             if (showAllOnFocus) { setDesktopBrowsing(true); onSongFilterChange('all'); }
             setIsFocused(true);
             setIsOpen(true);
@@ -1186,7 +1195,7 @@ const AutofillInputComponent: React.FC<AutofillInputProps> = ({
         // Subtract only the inset still visible above the visual viewport (e.g. with a keyboard).
         // Overlay keyboards do not resize visualViewport. Use the same keyboard
         // boundary as forms and BottomSheet, retaining measured geometry as fallback.
-        if (isTouchPicker) return createPortal(<div className="ui-picker-viewport fixed z-[200] inset-x-0 flex flex-col justify-end" style={{
+        if (isTouchPicker) return createPortal(<div ref={viewportRef} tabIndex={-1} className="ui-picker-viewport fixed z-[200] inset-x-0 flex flex-col justify-end" style={{
           transition: isPickerClosing ? 'none' : undefined,
           top: closingGeometry?.top ?? `max(var(--form-viewport-top, ${mobilePickerPosition.top}px), var(--app-safe-top, 0px))`,
           height: closingGeometry?.height ?? `calc(var(--form-viewport-height, ${mobilePickerPosition.maxHeight}px) - max(0px, calc(var(--app-safe-top, 0px) - var(--form-viewport-top, ${mobilePickerPosition.top}px))))`,

@@ -21,7 +21,7 @@ test('searched songs select on a fresh tap after scrolling; drags, cancellations
   const exports: any = {}; const ui = createUiTestLoader(dom, React);
   runInNewContext(ts.transpileModule(fs.readFileSync('src/components/AutofillInput.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText, {
     exports, window: dom.window, document: dom.window.document, CustomEvent: dom.window.CustomEvent, ResizeObserver: NoResize, setTimeout, clearTimeout,
-    require: (name: string) => name.endsWith('BottomSheet') ? ui(name) : name.includes('songSearch') ? search : name.includes('songTracks') ? tracks : name.includes('pickerPlacement') ? { pickerPlacement: () => ({ top: 100, maxHeight: 300 }) } : name.includes('useBackLayer') ? { useBackLayer() {} } : require(name),
+    require: (name: string) => (name.endsWith('BottomSheet') || name.endsWith('useModalFocus')) ? ui(name) : name.includes('songSearch') ? search : name.includes('songTracks') ? tracks : name.includes('pickerPlacement') ? { pickerPlacement: () => ({ top: 100, maxHeight: 300 }) } : name.includes('useBackLayer') ? { useBackLayer() {} } : require(name),
   });
   const root = createRoot(document.getElementById('root'));
   const selected: string[] = [];
@@ -32,9 +32,11 @@ test('searched songs select on a fresh tap after scrolling; drags, cancellations
     { id: 'alpha', title: 'Alpha Grace', lyrics: '', categories: ['Choir'], createdAt: '2022-01-01' },
   ];
   const setlists = [{ date: '2020-01-01', welcomeSong: 'Amazing Grace' }, { date: '2021-01-01', welcomeSong: 'Zulu Grace' }];
+  const { EditorDialog } = ui('EditorDialog');
   function Harness({ clearOnReselect = false, namesOnly = false }: { clearOnReselect?: boolean; namesOnly?: boolean } = {}) {
     const [value, setValue] = React.useState('');
-    return React.createElement(exports.AutofillInput, { value, onChange: setValue, clearOnReselect, selectedSongTitles: ['Alpha Grace'], songs: namesOnly ? undefined : songs, setlists, suggestions: namesOnly ? ['BRO ERIC', 'BRO JV'] : songs.map(s => s.title), showAllOnFocus: true, onSelectSuggestion: (title: string) => selected.push(title) });
+    return React.createElement(EditorDialog, { label: 'Editor', className: 'ui-form-screen' },
+      React.createElement(exports.AutofillInput, { value, onChange: setValue, clearOnReselect, selectedSongTitles: ['Alpha Grace'], songs: namesOnly ? undefined : songs, setlists, suggestions: namesOnly ? ['BRO ERIC', 'BRO JV'] : songs.map(s => s.title), showAllOnFocus: true, onSelectSuggestion: (title: string) => selected.push(title) }));
   }
   function pointer(target: Element, type: string, y = 100) {
     const event = new dom.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 40, clientY: y });
@@ -47,6 +49,7 @@ test('searched songs select on a fresh tap after scrolling; drags, cancellations
     await act(() => { pointer(field, 'pointerup'); });
     const input = document.querySelector<HTMLInputElement>('input[aria-label="Search songs"]')!;
     assert.ok(input, 'touch sheet opens');
+    assert.ok(!input.closest('[inert]'), 'editor must allow interacting with its song picker');
     await act(() => input.click());
     await act(() => {
       Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!.call(input, 'grace');
@@ -136,6 +139,7 @@ test('searched songs select on a fresh tap after scrolling; drags, cancellations
       return [...document.querySelectorAll('[role="option"]')].find(row => row.textContent?.includes('BRO ERIC'))!;
     };
     row = await openNames();
+    assert.ok(!row.closest('[inert]'), 'name options must receive real pointer input');
     await act(() => { pointer(row, 'pointerdown'); pointer(row, 'pointerup'); });
     assert.equal(document.querySelector<HTMLInputElement>('#root input')!.value, 'BRO ERIC');
     row = await openNames();
@@ -145,6 +149,15 @@ test('searched songs select on a fresh tap after scrolling; drags, cancellations
     assert.equal(document.querySelector<HTMLInputElement>('#root input')!.value, '', 'reselecting a name clears the assignment');
     await openNames();
     assert.equal(document.querySelector('[aria-label="Selected name"]'), null, 'cleared names do not retain a checkmark');
+    await act(() => document.querySelector<HTMLButtonElement>('[aria-label="Close picker"]')!.click());
+    const field = document.querySelector<HTMLInputElement>('#root input')!;
+    await act(() => field.focus());
+    await act(() => field.click());
+    const nameOption = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.includes('BRO JV'))!;
+    assert.ok(!nameOption.closest('[inert]'));
+    await act(() => nameOption.click());
+    assert.equal(field.value, 'BRO JV');
+    assert.ok(!document.querySelector('[role="listbox"]'), 'returning focus after a click must leave the picker closed');
 
   } finally {
     await act(() => root.unmount()); dom.window.close();
