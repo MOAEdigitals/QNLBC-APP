@@ -8,9 +8,11 @@ for (const [name, start, stops, expected] of [
   ['slow approach from above', 277, [282, 288], 300],
   ['slow approach from below', 325, [319, 312], 300],
   ['last line remains above the gap', 205, [213, 220], 300],
-  ['more than one line remains above the gap', 200, [206, 213], undefined],
+  ['more than one line remains above the gap', 199, [205, 212], undefined],
   ['crossed heading by one line', 297, [305, 315, 325, 335, 345, 354], 300],
-  ['crossed heading by more than one line', 297, [305, 315, 325, 335, 345, 355], undefined],
+  ['past heading and first lyric line', 370, [379, 388, 394], 300],
+  ['beyond first lyric line', 380, [388, 396], undefined],
+  ['return toward last line of preceding verse', 238, [230, 220], 300],
   ['middle of a verse', 180, [186, 192], undefined],
   ['scroll away from an aligned heading', 300, [305, 309], undefined],
   ['tiny scroll near a heading', 289, [292], undefined],
@@ -25,7 +27,7 @@ for (const [name, start, stops, expected] of [
 
     const section = (position: number, bottom: number) => ({
       getBoundingClientRect: () => ({ top: position + 50 - viewport.scrollTop }),
-      querySelector: () => ({ getBoundingClientRect: () => ({ bottom: bottom + 50 - viewport.scrollTop }) }),
+      querySelector: () => ({ getBoundingClientRect: () => ({ top: position + 40 + 50 - viewport.scrollTop, bottom: bottom + 50 - viewport.scrollTop }) }),
     });
     let result: number | undefined;
     const gesture = observeLyricsScroll(viewport as unknown as HTMLElement,

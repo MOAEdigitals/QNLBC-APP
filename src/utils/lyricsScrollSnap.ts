@@ -46,18 +46,19 @@ export function observeLyricsScroll(
         if (!lyrics) continue;
         const lineHeight = parseFloat(viewport.ownerDocument.defaultView!.getComputedStyle(lyrics).lineHeight);
         // Before the heading, exclude the visual gap after the previous lyric.
+        const text = lyrics.getBoundingClientRect();
         const remaining = offset > 0 && previousTextBottom !== undefined
-          ? Math.max(0, previousTextBottom - edge) : distance;
-        previousTextBottom = lyrics.getBoundingClientRect().bottom;
-        const startOffset = top + offset - origin;
-        const crossed = startOffset * offset < 0;
-        if (remaining <= lineHeight && distance < nearest && (crossed || distance < Math.abs(startOffset))) {
+          ? Math.max(0, previousTextBottom - edge) : offset > 0 ? distance : Math.max(0, edge - text.top);
+        previousTextBottom = text.bottom;
+        // Allow a nudge away from an aligned heading until the lyric reaches the top.
+        const startedAtHeading = Math.abs(top + offset - origin) <= 1;
+        if (remaining <= lineHeight + 1 && distance < nearest && !(startedAtHeading && text.top > edge)) {
           nearest = distance;
           destination = top + offset;
         }
       }
       if (destination !== top && nearest > 0.5) align(destination);
-    }, 150);
+    }, 60);
   }
   viewport.addEventListener('touchstart', event => {
     if (event.touches.length === 1) begin('touch');

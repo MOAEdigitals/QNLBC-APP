@@ -1623,7 +1623,7 @@ export default function App() {
       {/* Sticky Top Header */}
       {isPracticeDetailOpen ? (
         <header data-app-header data-practice-detail-header="true" className="sticky top-0 z-40 bg-white dark:bg-slate-950">
-          <div className="mx-auto flex w-full max-w-4xl items-center justify-between p-5">
+          <div className="mx-auto flex w-full max-w-4xl items-center justify-between px-3.5 sm:px-6 py-0.5">
             <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
               <Users className="h-4 w-4 text-slate-700 dark:text-slate-300" />
               <span>Practice</span>
@@ -1631,7 +1631,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setPracticeCloseSignal((signal) => signal + 1)}
-              className="cursor-pointer p-1 text-slate-400 transition-colors hover:text-slate-600 dark:hover:text-slate-200"
+              className="grid size-11 place-items-center cursor-pointer text-slate-400 transition-colors hover:text-slate-600 dark:hover:text-slate-200"
               aria-label="Close saved practice"
             >
               <X className="h-5 w-5" />
@@ -1655,7 +1655,7 @@ export default function App() {
       {isNotepadOpen && <Suspense fallback={<div role="status" className="fixed inset-0 z-[180] bg-white dark:bg-slate-950 p-6">Loading notepad…</div>}><Notepad key={currentUser.id} offlineNotes={offlineReadOnly ? offlineText?.notes ?? [] : undefined} onContentChanged={scheduleOfflineSync} userId={currentUser.id} onClose={() => setNotepadOpen(false)} /></Suspense>}
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-4xl w-full mx-auto px-3.5 sm:px-6 py-5 pb-28" style={hideMainHeader ? { paddingTop: 'calc(var(--app-safe-top, 0px) + 1.25rem)' } : undefined}>
+      <main className="flex-1 max-w-4xl w-full mx-auto px-3.5 sm:px-6 py-5 pb-28" style={hideMainHeader ? { paddingTop: 'calc(var(--app-safe-top, 0px) + 1.25rem)' } : isPracticeDetailOpen ? { paddingTop: 0 } : undefined}>
         {sharedSetlistError && currentTab === 'home' && <div role="alert" className="mb-4 rounded-xl border border-amber-300 p-3 text-sm">{sharedSetlistError}<button type="button" className="ml-3 underline" onClick={() => setSharedSetlistError('')}>Dismiss</button></div>}
         {refreshError && !sectionFailed && !offlineReadOnly && <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-300 p-3 text-sm"><span>{refreshError}</span><button type="button" className="ui-secondary" onClick={() => { setRefreshError(''); void reloadAllData(); }}>Retry</button></div>}
         {sectionFailed && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400 p-3 text-sm">
