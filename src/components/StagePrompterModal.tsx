@@ -1,7 +1,7 @@
 import { useBackLayer } from '../hooks/useBackLayer';
 import { useLyricsScreenAwake } from './LyricsScreenAwake';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { Song } from '../types';
+import type { StageSong } from '../utils/setlistStageSongs';
 import {
   X,
   Maximize2,
@@ -18,7 +18,8 @@ interface StagePrompterModalProps {
   readOnly?: boolean;
   isOpen: boolean;
   onClose: () => void;
-  song: Song | null;
+  song: StageSong | null;
+  setlistNavigation?: { index: number; total: number; nextTitle?: string; move: (step: -1 | 1) => void };
 }
 
 const FONT_SIZES = [
@@ -52,6 +53,7 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
   isOpen,
   onClose,
   song,
+  setlistNavigation,
 }) => {
   // Persistent Preferences
   const [fontSizeIndex, setFontSizeIndex] = useState<number>(() => {
@@ -250,10 +252,11 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
       }
     };
     document.addEventListener('fullscreenchange', handleFullscreenChange);
+    if (isOpen) setIsFullscreen(Boolean(document.fullscreenElement));
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, [isOpen, onClose]);
 
-  // Escape closes the lyrics view. Song navigation and auto-scroll are intentionally unavailable.
+  // Escape closes the lyrics view.
   useEffect(() => {
     if (!isOpen) return;
 
@@ -403,7 +406,7 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
       resize.disconnect();
       container.removeEventListener('scroll', handleScroll);
     };
-  }, [isOpen, song?.id, parsedSections]);
+  }, [isOpen, song?.id, parsedSections, setlistNavigation?.index]);
 
   useEffect(() => {
     const strip = sectionButtonsRef.current;
@@ -431,6 +434,7 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
   return (
     <div
       id="stage-prompter-overlay"
+      data-no-swipe
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -624,6 +628,15 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
           </div>
         )}
       </main>
+      {setlistNavigation && (
+        <nav aria-label="Setlist songs" className="order-last flex shrink-0 items-center justify-between gap-2 border-t px-3 pt-1 pb-[calc(var(--app-safe-bottom,0px)+0.25rem)] text-sm font-bold">
+          <button type="button" disabled={setlistNavigation.index === 0} onClick={() => setlistNavigation.move(-1)}
+            className="min-h-11 shrink-0 rounded-lg px-2 disabled:opacity-40">‹ Previous song</button>
+          <span aria-live="polite" className="shrink-0 text-xs">{setlistNavigation.index + 1} / {setlistNavigation.total}</span>
+          <button type="button" disabled={!setlistNavigation.nextTitle} onClick={() => setlistNavigation.move(1)}
+            className="min-h-11 min-w-0 truncate rounded-lg px-2 text-right disabled:opacity-40">{setlistNavigation.nextTitle ? `Next: ${setlistNavigation.nextTitle} ›` : 'Last song'}</button>
+        </nav>
+      )}
 
     </div>
   );

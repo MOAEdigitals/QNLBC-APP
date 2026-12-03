@@ -3,10 +3,12 @@ import { CopyIcon as Copy } from './AnimatedIcons';
 import { copyWithFeedback } from '../services/clipboard';
 import { BottomSheet } from './BottomSheet';
 import { SetlistReadiness } from './SetlistReadiness';
+import { StagePrompterModal } from './StagePrompterModal';
+import type { StageSong } from '../utils/setlistStageSongs';
 import type { SongRepair } from '../utils/setlistDraft';
 import { duplicateSetlist } from '../utils/setlistDraft';
 import { SheetDateField } from './SheetDateField';
-import { confirmAction } from '../services/appDialogs';
+import { confirmAction, showAppMessage } from '../services/appDialogs';
 import { AssignmentRecipients } from './AssignmentRecipients';
 import { PersonAvatar } from './PersonAvatar';
 import { UpcomingBadge } from './UpcomingBadge';
@@ -55,6 +57,7 @@ import {
   AlertCircle,
   CheckCircle,
   MoreHorizontal,
+  Maximize2,
   Check,
   Search,
   GripVertical,
@@ -180,6 +183,8 @@ function SetlistPerson({ role, name, avatars }: { role: string; name?: string; a
 interface SetlistsTabProps {
   readOnly?: boolean;
   directoryAvatars?: Record<string, string>;
+  userId?: string;
+  getStageSongs: (setlist: Setlist) => StageSong[];
   setlists: Setlist[];
   songs: Song[];
   savedNames?: string[];
@@ -201,6 +206,8 @@ interface SetlistsTabProps {
 export const SetlistsTab: React.FC<SetlistsTabProps> = ({
   readOnly = false,
   directoryAvatars = {},
+  userId,
+  getStageSongs,
   setlists,
   songs,
   savedNames,
@@ -335,6 +342,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
   const [showTypeSelector, setShowTypeSelector] = useState(false);
   const [openMenuSetlistId, setOpenMenuSetlistId] = useState<string | null>(null);
   const [readinessId, setReadinessId] = useState(initialReadinessId);
+  const [stage, setStage] = useState<{ songs: StageSong[]; index: number } | null>(null);
   useEffect(() => { if (initialReadinessId) onReadinessRestored?.(); }, [initialReadinessId, onReadinessRestored]);
   const readinessSetlist = setlists.find(item => item.id === readinessId);
   const [searchQuery, setSearchQuery] = useState('');
@@ -607,11 +615,11 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
 
   // Notify parent App whether there is an active subview (expanded setlist or editor modal)
   useEffect(() => {
-    const hasActive = isEditing;
+    const hasActive = isEditing || Boolean(stage);
     if (onSubViewChange) {
       onSubViewChange(hasActive);
     }
-  }, [selectedSetlistId, isEditing, onSubViewChange]);
+  }, [selectedSetlistId, isEditing, stage, onSubViewChange]);
 
   useBackLayer(isEditing, () => {
     if (saveInProgressRef.current) return;
@@ -914,6 +922,11 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
 
   return (
     <div className="ui-revamp ui-screen setlists-screen space-y-6">
+      {stage && createPortal(<StagePrompterModal isOpen userId={userId} readOnly={readOnly}
+        song={stage.songs[stage.index]} onClose={() => setStage(null)}
+        setlistNavigation={{ index: stage.index, total: stage.songs.length, nextTitle: stage.songs[stage.index + 1]?.title,
+          move: step => setStage(current => current && ({ ...current, index: Math.max(0, Math.min(current.index + step, current.songs.length - 1)) })),
+        }} />, document.body)}
       {readinessSetlist && !isEditing && <SetlistReadiness setlist={readinessSetlist} songs={songs} offline={readOnly} onClose={() => setReadinessId(null)}
         onRepair={canReorder && !readOnly ? issue => {
           if (issue.songId) handleOpenSong(issue.songId, readinessSetlist.id, issue.repair);
@@ -1059,6 +1072,20 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
                       >
                         <Copy className="w-4 h-4" />
                         <span>Copy setlist</span>
+                      </button>
+                      <button type="button" onClick={() => {
+                        setOpenMenuSetlistId(null);
+                        const lyrics = getStageSongs(item);
+                        if (!lyrics.length) {
+                          void showAppMessage('Add a song to this setlist to open fullscreen lyrics.');
+                          return;
+                        }
+                        setStage({ songs: lyrics, index: 0 });
+                        if (document.fullscreenEnabled && !document.fullscreenElement) {
+                          void document.documentElement.requestFullscreen().catch(() => {});
+                        }
+                      }} className="flex min-h-11 w-full items-center gap-2 px-3.5 py-2 text-left text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <Maximize2 className="h-3.5 w-3.5" />Fullscreen lyrics
                       </button>
                       <button type="button" onClick={() => { setOpenMenuSetlistId(null); setReadinessId(item.id); }} className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2">
                         <CheckCircle className="h-3.5 w-3.5" /><span>Check readiness</span>

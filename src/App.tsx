@@ -12,6 +12,7 @@ import { disableAssignmentPush, flushPendingPushRevocations, requestInitialPushP
 import { SwipeNavigationProvider } from './components/SwipeNavigation';
 import { readSetlistShareId } from './utils/setlistSharing';
 import { songResolver, linkSetlist, linkSongEntry, linkPracticeEntry } from './utils/linkedSongs';
+import { setlistStageSongs } from './utils/setlistStageSongs';
 import { initialAppTab } from './utils/tabNavigation';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { App as NativeApp } from '@capacitor/app';
@@ -1668,6 +1669,8 @@ export default function App() {
         {(!sectionFailed || sectionReady) && <>
         {currentTab === 'home' && (isLoadingCoreData ? <TabLoadingSkeleton /> : (
           <SetlistsTab
+            userId={currentUser.id}
+            getStageSongs={item => setlistStageSongs(setlists.find(raw => raw.id === item.id) ?? item, resolveLibrarySong)}
             readOnly={offlineReadOnly}
             directoryAvatars={directoryAvatars}
             setlists={linkedSetlists}

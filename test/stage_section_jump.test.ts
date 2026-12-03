@@ -44,6 +44,18 @@ test('section jump aligns the selected heading with the lyrics viewport, includi
     node.children?.forEach(visit);
   }
   visit(exports.StagePrompterModal(props));
+  assert.ok(!nodes.some(node => node.props['aria-label'] === 'Setlist songs'));
+  const moves: number[] = [];
+  const stageNodes = [...nodes];
+  nodes.length = 0;
+  visit(exports.StagePrompterModal({ ...props, setlistNavigation: { index: 0, total: 2, nextTitle: 'Second hymn', move: (step: number) => moves.push(step) } }));
+  assert.deepEqual(moves, []);
+  assert.ok(!nodes.some(node => ['audio', 'video', 'iframe'].includes(node.tag)));
+  assert.equal(nodes.find(node => node.children.includes('‹ Previous song')).props.disabled, true);
+  nodes.find(node => node.children.includes('Next: Second hymn ›')).props.onClick();
+  assert.deepEqual(moves, [1]);
+  nodes.length = 0;
+  nodes.push(...stageNodes);
   let target: any;
   const main = nodes.find(node => node.tag === 'main');
   main.props.ref.current = {
