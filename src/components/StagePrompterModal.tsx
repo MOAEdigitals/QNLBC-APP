@@ -2,6 +2,7 @@ import { useBackLayer } from '../hooks/useBackLayer';
 import { useLyricsScreenAwake } from './LyricsScreenAwake';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import type { StageSong } from '../utils/setlistStageSongs';
+import { observeLyricsScroll } from '../utils/lyricsScrollSnap';
 import {
   X,
   Maximize2,
@@ -88,6 +89,7 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
   const sectionButtonsRef = useRef<HTMLDivElement>(null);
   const jumpScrollTopRef = useRef<number | null>(null);
   const scrollFrame = useRef(0);
+  const snapGesture = useRef<ReturnType<typeof observeLyricsScroll> | null>(null);
   const sectionElementsRef = useRef(new Map<string, HTMLElement>());
   const [selectedId, setActiveSectionId] = useState<string | null>(null);
   const [sequenceStep, setSequenceStep] = useState<{ id: string; index: number } | null>(null);
@@ -332,6 +334,7 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
     : sequence.findIndex(section => section.id === activeSectionId);
   const nextSection = sequence[currentStep + 1];
   const jumpToSection = (sectionId: string, step?: number) => {
+    snapGesture.current?.cancel();
     const el = sectionElementsRef.current.get(sectionId);
     const container = scrollContainerRef.current;
     if (el && container) {
@@ -391,7 +394,12 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
     const manualEvents = ['pointerdown', 'wheel', 'keydown'];
     manualEvents.forEach(event => container.addEventListener(event, resumeManualScroll, { passive: true }));
     container.addEventListener('scroll', handleScroll, { passive: true });
+    const gesture = observeLyricsScroll(container, () => sectionElementsRef.current.values(),
+      top => container.scrollTo({ top, behavior: scrollBehavior() }));
+    snapGesture.current = gesture;
     return () => {
+      gesture.dispose();
+      snapGesture.current = null;
       window.cancelAnimationFrame(scrollFrame.current);
       manualEvents.forEach(event => container.removeEventListener(event, resumeManualScroll));
       resize.disconnect();
