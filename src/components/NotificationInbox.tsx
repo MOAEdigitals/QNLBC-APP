@@ -24,17 +24,17 @@ const manilaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', y
 const manilaTime = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' });
 const manilaShortDate = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', weekday: 'long', month: 'short', day: 'numeric' });
 const categories = {
-  assigned: { label: 'Setlist', Icon: CalendarDays, color: 'bg-blue-600' },
-  updated: { label: 'Setlist', Icon: CalendarDays, color: 'bg-blue-600' },
-  removed: { label: 'Setlist', Icon: CalendarDays, color: 'bg-blue-600' },
-  practice: { label: 'Setlist reminder', Icon: CalendarDays, color: 'bg-blue-600' },
-  backup_setlist: { label: 'Setlist', Icon: CalendarDays, color: 'bg-blue-600' },
-  announcement: { label: 'Announcement', Icon: Megaphone, color: 'bg-violet-600' },
-  birthday: { label: 'Birthday', Icon: Cake, color: 'bg-pink-600' },
-  event: { label: 'Activities', Icon: Calendar, color: 'bg-cyan-700' },
-  anniversary: { label: 'Anniversary', Icon: Heart, color: 'bg-rose-600' },
-  recognition: { label: 'Achievement', Icon: Award, color: 'bg-amber-600' },
-  missing_lyrics: { label: 'Song Numbers', Icon: Music, color: 'bg-orange-600' },
+  assigned: { label: 'Setlist', Icon: CalendarDays, color: 'bg-blue-600', surface: 'bg-blue-50 dark:bg-blue-950' },
+  updated: { label: 'Setlist', Icon: CalendarDays, color: 'bg-blue-600', surface: 'bg-blue-50 dark:bg-blue-950' },
+  removed: { label: 'Setlist', Icon: CalendarDays, color: 'bg-blue-600', surface: 'bg-blue-50 dark:bg-blue-950' },
+  practice: { label: 'Setlist reminder', Icon: CalendarDays, color: 'bg-blue-600', surface: 'bg-blue-50 dark:bg-blue-950' },
+  backup_setlist: { label: 'Setlist', Icon: CalendarDays, color: 'bg-blue-600', surface: 'bg-blue-50 dark:bg-blue-950' },
+  announcement: { label: 'Announcement', Icon: Megaphone, color: 'bg-violet-600', surface: 'bg-violet-50 dark:bg-violet-950' },
+  birthday: { label: 'Birthday', Icon: Cake, color: 'bg-pink-600', surface: 'bg-pink-50 dark:bg-pink-950' },
+  event: { label: 'Activities', Icon: Calendar, color: 'bg-cyan-700', surface: 'bg-cyan-50 dark:bg-cyan-950' },
+  anniversary: { label: 'Anniversary', Icon: Heart, color: 'bg-rose-600', surface: 'bg-rose-50 dark:bg-rose-950' },
+  recognition: { label: 'Achievement', Icon: Award, color: 'bg-amber-600', surface: 'bg-amber-50 dark:bg-amber-950' },
+  missing_lyrics: { label: 'Song Numbers', Icon: Music, color: 'bg-orange-600', surface: 'bg-orange-50 dark:bg-orange-950' },
 };
 
 export function NotificationInbox({ items, unreadCount, loading, error, hasMore, loadingMore, moreError, loadMore, pushStatus, onComplete, onEnable, onRefresh, onClose }: Props) {
@@ -134,13 +134,13 @@ export function NotificationInbox({ items, unreadCount, loading, error, hasMore,
               </button>
             </div>
             {group.map(item => {
-              const { label: category, Icon, color } = categories[item.kind] ?? categories.recognition;
+              const { label: category, Icon, color, surface } = categories[item.kind] ?? categories.recognition;
               const done = notificationDone(item, clock);
               const unread = !item.read_at && !done;
               const copy = notificationCopy(item, now);
               const preview = copy.body;
-              return <SwipeNotification key={item.id} disabled={!!opening || markingAll} label={copy.title} onDelete={() => void remove([item.id])} onOpen={() => void open(item)} unread={unread}>
-                <span className="flex items-center gap-2 border-b border-slate-900/5 bg-slate-100/80 px-3 py-2.5 text-xs text-slate-600 dark:border-white/5 dark:bg-white/5 dark:text-slate-300">
+              return <SwipeNotification key={item.id} surface={surface} disabled={!!opening || markingAll} label={copy.title} onDelete={() => void remove([item.id])} onOpen={() => void open(item)} unread={unread}>
+                <span className="flex items-center gap-2 border-b border-slate-900/5 bg-black/[0.025] px-3 py-2.5 text-xs text-slate-600 dark:border-white/5 dark:bg-white/5 dark:text-slate-300">
                   <span className={`grid size-6 shrink-0 place-items-center rounded-lg text-white ${color}`}><Icon className="size-3.5" aria-hidden="true" /></span>
                   <span className="flex-1 font-medium">{category}</span>
                   {done && <span className="text-xs text-slate-500 dark:text-slate-400">Done</span>}
@@ -166,7 +166,7 @@ export function NotificationInbox({ items, unreadCount, loading, error, hasMore,
   </div>;
 }
 
-export function SwipeNotification({ children, label, disabled, onDelete, onOpen, unread }: { children: React.ReactNode; label: string; disabled: boolean; onDelete: () => void; onOpen: () => void; unread: boolean }) {
+export function SwipeNotification({ children, label, disabled, onDelete, onOpen, unread, surface }: { surface?: string; children: React.ReactNode; label: string; disabled: boolean; onDelete: () => void; onOpen: () => void; unread: boolean }) {
   const start = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null), suppressClick = useRef(false);
   const [offset, setOffset] = useState(0);
   return <div className="relative overflow-hidden rounded-xl bg-rose-600" style={{ touchAction: 'pan-y' }} onPointerDown={e => {
@@ -186,7 +186,7 @@ export function SwipeNotification({ children, label, disabled, onDelete, onOpen,
     if (p && !disabled && Math.abs(dx) >= 88 && Math.abs(dx) > Math.abs(dy) * 1.5) { suppressClick.current = true; onDelete(); }
   }} onPointerCancel={() => { start.current = null; setOffset(0); }}>
     <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center text-white text-sm">Delete</span>
-    <button type="button" disabled={disabled} onClick={() => { if (!suppressClick.current) onOpen(); }} style={{ transform: `translateX(${offset}px)` }} className={`relative block w-full overflow-hidden rounded-xl border text-left ${offset === 0 ? 'motion-safe:transition-transform motion-safe:duration-150' : ''} ${unread ? 'border-blue-200 bg-blue-50 dark:border-blue-800/60 dark:bg-slate-900' : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'}`}>{children}</button>
+    <button type="button" disabled={disabled} onClick={() => { if (!suppressClick.current) onOpen(); }} style={{ transform: `translateX(${offset}px)` }} className={`relative block w-full overflow-hidden rounded-xl border text-left ${offset === 0 ? 'motion-safe:transition-transform motion-safe:duration-150' : ''} ${unread ? 'border-blue-300 dark:border-blue-800' : 'border-slate-200 dark:border-slate-800'} ${surface || 'bg-white dark:bg-slate-900'}`}>{children}</button>
     <button type="button" disabled={disabled} aria-label={`Delete notification: ${label}`} onClick={onDelete} className="absolute bottom-1 right-1 w-10 h-10 grid place-items-center rounded-lg text-slate-500 hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-slate-800"><Trash2 className="w-4 h-4" /></button>
   </div>;
 }

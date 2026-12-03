@@ -218,8 +218,8 @@ test('dispatcher sends only claimed device deliveries and acknowledges provider 
       assert.equal(payload.message.data.userId, user1); assert.equal(payload.message.data.setlistId, standalone ? undefined : setlistId);
       if (standalone) assert.equal(payload.message.data.kind, kind);
       assert.equal(payload.message.android.priority, 'high');
-      assert.equal(payload.message.notification.title, 'QNLBC');
-      assert.equal(payload.message.notification.body, 'Open the app to view your notification.');
+      assert.equal(payload.message.notification.title, 'Assignment');
+      assert.equal(payload.message.notification.body, 'Assigned for Sunday');
       assert.equal(payload.message.android.notification.tag, setlistId);
       if (outcome === 'sent') return Response.json({ name: 'messages/test' });
       return Response.json({ error: { details: outcome === 'invalid' ? [{ errorCode: 'UNREGISTERED' }] : [] } }, { status: outcome === 'invalid' ? 404 : 503 });

@@ -10,9 +10,9 @@ import { celebrationConfetti } from '../utils/celebrationConfetti';
 import { useSwipeSubtabs } from './SwipeNavigation';
 import { CardDate } from './CardDate';
 import { isBirthdayRecognitionWeek, isAnniversaryRecognitionWeek } from '../utils/dateUtils';
-import { isAnnualDatePast, orderBirthdayRecognitionMonths, groupBirthdayRecognitionMonths } from '../utils/recognitionOrder';
+import { compareMonthKeys, isAnnualDatePast, orderBirthdayRecognitionMonths, groupBirthdayRecognitionMonths } from '../utils/recognitionOrder';
 import { useBackLayer } from '../hooks/useBackLayer';
-import { monthList, completedMonthList } from './MonthSeparators';
+import { groupByMonth, completedMonthList } from './MonthSeparators';
 import { useHeaderSearch } from './HeaderSearch';
 import React, { useState, useEffect } from 'react';
 import {
@@ -180,8 +180,8 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
   const birthdayMonths = groupBirthdayRecognitionMonths(filteredBirthdays, b => b.birthDate, birthdayToday);
 
   const recognitionQuery = birthdaySearchQuery.trim().toLowerCase();
-  const filteredAnniversaries = orderBirthdayRecognitionMonths(anniversaries.filter(a => a.anniversaryDate), a => a.anniversaryDate, birthdayToday, false).filter(item => !recognitionQuery || `${item.title} ${item.type} ${item.notes || ''}`.toLowerCase().includes(recognitionQuery));
-  const anniversaryMonths = groupBirthdayRecognitionMonths(filteredAnniversaries, a => a.anniversaryDate, birthdayToday);
+  const filteredAnniversaries = anniversaries.filter(a => a.anniversaryDate).filter(item => !recognitionQuery || `${item.title} ${item.type} ${item.notes || ''}`.toLowerCase().includes(recognitionQuery));
+
   const specialGroups = partitionSpecialRecognitions(specialRecognitions.filter(item => !recognitionQuery || `${item.name} ${item.recognitionType} ${item.customType || ''} ${item.description || ''}`.toLowerCase().includes(recognitionQuery)), item => item.date);
 
   const handleAddBirthday = async (e: React.FormEvent) => {
@@ -261,21 +261,34 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
   const isAnyModalOpen = isAddingBirthday || isAddingAnniversary || isAddingSpecial;
 
   const completedBirthdays = completedAnnualOccurrences(filteredBirthdays,item=>item.birthDate,birthdayToday,item=>item.createdAt);
-  const completedAnniversaries = completedAnnualOccurrences(filteredAnniversaries,item=>item.anniversaryDate,birthdayToday,item=>item.createdAt);
-  const anniversaryCompleted = (item: AnniversaryCelebrant) => isAnnualDatePast(item.anniversaryDate,birthdayToday) && !isAnniversaryRecognitionWeek(item.anniversaryDate);
-  const renderAnniversaryMonths = (groups: typeof anniversaryMonths, completed=false, displayYear?:number) => groups.map(({key,month,items}) => <section key={key} className="space-y-3">
-          {!completed && <div className="flex items-center gap-3 px-1"><h3 className="shrink-0 text-sm font-bold text-slate-700 dark:text-slate-200">{new Date(2000,month,1).toLocaleDateString('en-US',{month:'long'})}</h3><div aria-hidden="true" className="h-px flex-1 bg-slate-200 dark:bg-slate-700" /></div>}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{items.map(item => {
-            const years = anniversaryYears(item, (displayYear ?? annualRecognitionYear(item.anniversaryDate)));
+  const anniversaryRows = filteredAnniversaries.map(item => {
+    const year = annualRecognitionYear(item.anniversaryDate);
+    const date = year + '-' + item.anniversaryDate.slice(5);
+    return { item, year, date, completed: date < birthdayToday && !isAnniversaryRecognitionWeek(item.anniversaryDate) };
+  });
+  const previousAnniversaries = completedAnnualOccurrences(filteredAnniversaries, item => item.anniversaryDate, birthdayToday, item => item.createdAt)
+    .filter(row => row.year < Number(birthdayToday.slice(0, 4)) && row.year !== annualRecognitionYear(row.item.anniversaryDate))
+    .map(row => ({ ...row, completed: true }));
+  const specialRows = [...specialGroups.upcoming.map(item => ({item, date: item.date, completed: false})),
+    ...specialGroups.past.map(item => ({item, date: item.date, completed: true}))];
+  function openMonths<T extends { date: string; completed: boolean }>(rows: T[], render: (row: T) => React.ReactNode) {
+    const groups = groupByMonth(rows, row => row.date).sort((a,b) => compareMonthKeys(a.key,b.key,birthdayToday.slice(0,7)));
+    return groups.map(group => <section key={group.key} className="space-y-2">
+      <h3 className="px-1 text-sm font-bold">{group.label}</h3>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{group.items.sort((a,b) =>
+        Number(a.completed) - Number(b.completed) || a.date.localeCompare(b.date)).map(render)}</div>
+    </section>);
+  }
+  const renderAnniversary = ({item, completed, year: displayYear, date}: typeof anniversaryRows[number]) => {
+            const years = anniversaryYears(item, displayYear);
             const detail = [item.type, years != null && years > 0 ? `${years} years` : null].filter(Boolean).join(' · ');
-            return <div key={item.id} style={celebrationConfetti(item.id)} data-birthday-celebrant={!completed && isAnniversaryRecognitionWeek(item.anniversaryDate) || undefined} data-past={completed || isAnnualDatePast(item.anniversaryDate,birthdayToday) && !isAnniversaryRecognitionWeek(item.anniversaryDate) || undefined} className="app-date-card birthday-card p-3 rounded-2xl border shadow-xs flex items-center justify-between gap-2 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
-              <div className="flex min-w-0 flex-1 items-center gap-3"><CardDate date={`${(displayYear ?? annualRecognitionYear(item.anniversaryDate))}-${item.anniversaryDate.slice(5)}`} /><div className="min-w-0 flex-1"><h4 className="app-card-title text-sm font-bold text-slate-900 dark:text-white">{item.title}</h4><p className="app-card-secondary text-xs text-slate-500 dark:text-slate-400">{detail}</p>{item.notes && <p className="app-card-secondary text-xs text-slate-500 dark:text-slate-400">{item.notes}</p>}</div></div>
+            return <div key={item.id} style={celebrationConfetti(item.id)} data-birthday-celebrant={!completed && isAnniversaryRecognitionWeek(item.anniversaryDate) || undefined} data-past={completed || undefined} className="app-date-card birthday-card p-3 rounded-2xl border shadow-xs flex items-center justify-between gap-2 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+              <div className="flex min-w-0 flex-1 items-center gap-3"><CardDate date={date} /><div className="min-w-0 flex-1"><h4 className="app-card-title text-sm font-bold text-slate-900 dark:text-white">{item.title}</h4><p className="app-card-secondary text-xs text-slate-500 dark:text-slate-400">{detail}</p>{item.notes && <p className="app-card-secondary text-xs text-slate-500 dark:text-slate-400">{item.notes}</p>}</div></div>
               {recognitionActions(`${completed ? displayYear : 'current'}:anniversary:${item.id}`,item.title, [item.title,parseDate(item.anniversaryDate).toLocaleDateString('en-US',{month:'long',day:'numeric'}),detail,item.notes].filter(Boolean).join('\n'), () => {
                 setEditingAnniversary(item); setAnnivForm({title:item.title, anniversaryDate:item.anniversaryDate,type:item.type,startingYear:String(anniversaryStartingYear(item) ?? ''),notes:item.notes || ''}); setIsAddingAnniversary(true);
               }, () => onDeleteAnniversary(item.id))}
             </div>;
-          })}</div>
-        </section>);
+  };
   const renderSpecialRecognition = (item: SpecialRecognition, completed=false) => <div key={item.id} style={celebrationConfetti(item.id)} data-birthday-celebrant={!completed && isSpecialRecognitionActive(item.date) || undefined} data-past={completed || undefined} className="app-date-card birthday-card p-3 rounded-2xl border shadow-xs flex items-center justify-between gap-2 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
             <div className="flex min-w-0 flex-1 items-center gap-3"><CardDate date={item.date} /><div className="min-w-0 flex-1 space-y-1"><h4 className="app-card-title text-sm font-bold text-slate-900 dark:text-white">{item.name}</h4><p className="app-card-secondary text-xs font-semibold text-indigo-600 dark:text-indigo-400">{item.recognitionType === 'Custom' ? item.customType : [item.recognitionType,item.customType].filter(Boolean).join(' · ')}</p>{item.description && <p className="app-card-secondary text-xs text-slate-500 dark:text-slate-400">{item.description}</p>}</div></div>
             {recognitionActions(`special:${item.id}`,item.name,[item.name,item.recognitionType === 'Custom' ? item.customType : item.recognitionType,item.recognitionType !== 'Custom' && item.customType,formatDateStr(item.date),item.description].filter(Boolean).join('\n'),() => {
@@ -300,13 +313,13 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
                           <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 self-stretch">
                             <div className="-mr-0.5 mt-3.5 flex w-8 shrink-0 flex-col items-center self-start" aria-label={item.birthDate.slice(5)}>
                               {items[index - 1]?.birthDate.slice(5) !== item.birthDate.slice(5) && <>
-                                <span className="text-lg leading-none font-semibold tabular-nums">{Number(item.birthDate.slice(8))}</span>
+                                <span className="text-base leading-none font-semibold tabular-nums">{Number(item.birthDate.slice(8))}</span>
                                 <span className="text-[10px]/[11px] text-slate-500 dark:text-slate-400">{parseDate(`${displayYear ?? annualRecognitionYear(item.birthDate)}-${item.birthDate.slice(5)}`).toLocaleDateString('en-US', { weekday: 'short' })}</span>
                               </>}
                             </div>
                             <span aria-hidden="true" className="h-[22px] w-[3px] shrink-0 rounded-full bg-rose-500" />
                             <div className="min-w-0 flex-1">
-                              <h4 title={[item.name, item.ministryOrGroup].filter(Boolean).join(' · ')} className="app-card-title flex min-w-0 items-center gap-2 text-[17px]/[22px] font-medium text-slate-900 dark:text-white">
+                              <h4 title={[item.name, item.ministryOrGroup].filter(Boolean).join(' · ')} className="app-card-title flex min-w-0 items-center gap-2 text-sm leading-5 font-medium text-slate-900 dark:text-white">
                                 <span className="birthday-name truncate">
                                 {item.name}
                                 </span>
@@ -385,7 +398,7 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
             ) : (
               <div className="space-y-6">
                 {renderBirthdayMonths(birthdayMonths.map(group => ({...group,items:group.items.filter(item => !birthdayCompleted(item))})).filter(group => group.items.length))}
-                {completedMonthList(completedBirthdays,item=>item.date,(items,key)=>renderBirthdayMonths([{key,month:Number(key.slice(5,7))-1,items:items.map(entry=>entry.item)}],true,items[0].year),{kind:'birthdays',reveal:!!birthdaySearchQuery.trim(),currentYear:Number(birthdayToday.slice(0,4))})}
+                <div className="space-y-1.5">{completedMonthList(completedBirthdays,item=>item.date,(items,key)=>renderBirthdayMonths([{key,month:Number(key.slice(5,7))-1,items:items.map(entry=>entry.item)}],true,items[0].year),{kind:'birthdays',reveal:!!birthdaySearchQuery.trim(),currentYear:Number(birthdayToday.slice(0,4))})}</div>
               </div>
             )}
           </div>
@@ -394,16 +407,12 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
 
       {subTab === 'anniversaries' && <div className="app-subtab-content space-y-6">
         {!filteredAnniversaries.length && <p className="p-4 text-center text-xs text-slate-500">No anniversaries found.</p>}
-        {renderAnniversaryMonths(anniversaryMonths.map(group => ({...group,items:group.items.filter(item => !anniversaryCompleted(item))})).filter(group => group.items.length))}
-        {completedMonthList(completedAnniversaries,item=>item.date,(items,key)=>renderAnniversaryMonths([{key,month:Number(key.slice(5,7))-1,items:items.map(entry=>entry.item)}],true,items[0].year),{kind:'anniversaries',reveal:!!recognitionQuery,currentYear:Number(birthdayToday.slice(0,4))})}
+        {openMonths([...anniversaryRows, ...previousAnniversaries], renderAnniversary)}
       </div>}
 
       {subTab === 'special' && <div className="app-subtab-content space-y-6">
         {!specialGroups.upcoming.length && !specialGroups.past.length && <p className="p-4 text-center text-xs text-slate-500">No special recognitions found.</p>}
-        {<>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{monthList(specialGroups.upcoming,item=>item.date,['recognition','recognitions']).render(item=>renderSpecialRecognition(item))}</div>
-          {completedMonthList(specialGroups.past,item=>item.date,items=><div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{items.map(item=>renderSpecialRecognition(item,true))}</div>,{kind:'recognitions',reveal:!!recognitionQuery,currentYear:Number(birthdayToday.slice(0,4))})}
-        </>}
+        {openMonths(specialRows, row => renderSpecialRecognition(row.item, row.completed))}
       </div>}
 
       {/* MODAL 1: ADD BIRTHDAY */}

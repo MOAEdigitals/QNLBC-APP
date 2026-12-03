@@ -45,7 +45,7 @@ Deno.serve(async request => {
         try {
           const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`, {
             method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
-            body: JSON.stringify({ message: { token: delivery.token, notification: { title: 'QNLBC', body: 'Open the app to view your notification.' }, data: { userId: delivery.user_id, ...(delivery.setlist_id ? { setlistId: delivery.setlist_id } : { kind: delivery.kind || 'announcement' }), notificationId: delivery.notification_id }, android: { priority: 'high', ttl: '3600s', notification: { channel_id: 'assignments', sound: 'default', default_sound: true, tag: delivery.notification_id, icon: 'ic_notification' } } } }),
+            body: JSON.stringify({ message: { token: delivery.token, notification: { title: Array.from(delivery.title || 'QNLBC').slice(0, 100).join(''), body: Array.from(delivery.body || '').slice(0, 600).join('') }, data: { userId: delivery.user_id, ...(delivery.setlist_id ? { setlistId: delivery.setlist_id } : { kind: delivery.kind || 'announcement' }), notificationId: delivery.notification_id }, android: { priority: 'high', ttl: '3600s', notification: { channel_id: 'assignments', sound: 'default', default_sound: true, tag: delivery.notification_id, icon: 'ic_notification' } } } }),
           });
           if (response.ok) result = 'sent';
           else {

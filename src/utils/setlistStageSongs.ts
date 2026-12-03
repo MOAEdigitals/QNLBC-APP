@@ -17,10 +17,11 @@ export function setlistStageSongs(setlist: Setlist, resolve: (id?: string, title
   if (sunday) {
     for (const slot of setlist.sundaySchool?.songs ?? []) add(slot.title, slot);
   }
-  add(setlist.welcomeSong || setlist.welcome_song);
+  if (!sunday) add(setlist.welcomeSong || setlist.welcome_song);
   const service = sunday ? setlist.worshipService : setlist.program;
   for (const slot of service?.songs ?? []) add(slot.title, slot);
   add(setlist.themeSong || setlist.theme_song);
+  if (sunday) add(setlist.welcomeSong || setlist.welcome_song);
   add(setlist.closingSong || setlist.closing_song);
   return result;
 }

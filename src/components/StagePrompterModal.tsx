@@ -87,6 +87,7 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const sectionButtonsRef = useRef<HTMLDivElement>(null);
   const jumpScrollTopRef = useRef<number | null>(null);
+  const scrollFrame = useRef(0);
   const sectionElementsRef = useRef(new Map<string, HTMLElement>());
   const [selectedId, setActiveSectionId] = useState<string | null>(null);
   const [sequenceStep, setSequenceStep] = useState<{ id: string; index: number } | null>(null);
@@ -336,7 +337,17 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
     if (el && container) {
       const top = container.scrollTop + el.getBoundingClientRect().top - container.getBoundingClientRect().top;
       jumpScrollTopRef.current = Math.max(0, top);
-      container.scrollTo({ top: jumpScrollTopRef.current, behavior: scrollBehavior() });
+      window.cancelAnimationFrame(scrollFrame.current);
+      const from = container.scrollTop;
+      const to = jumpScrollTopRef.current;
+      const started = performance.now();
+      const animate = (now: number) => {
+        const progress = Math.min(1, Math.max(0, (now - started) / 140));
+        container.scrollTo({ top: from + (to - from) * (1 - (1 - progress) ** 3), behavior: 'instant' });
+        if (progress < 1) scrollFrame.current = window.requestAnimationFrame(animate);
+      };
+      if (scrollBehavior() === 'instant') container.scrollTo({ top: to, behavior: 'instant' });
+      else scrollFrame.current = window.requestAnimationFrame(animate);
       setActiveSectionId(sectionId);
       const index = step ?? (sequence[currentStep + 1]?.id === sectionId ? currentStep + 1
         : sequence[currentStep]?.id === sectionId ? currentStep : sequence.findIndex(section => section.id === sectionId));
@@ -376,11 +387,12 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
       }
       updateActiveSection();
     };
-    const resumeManualScroll = () => { jumpScrollTopRef.current = null; };
+    const resumeManualScroll = () => { window.cancelAnimationFrame(scrollFrame.current); jumpScrollTopRef.current = null; };
     const manualEvents = ['pointerdown', 'wheel', 'keydown'];
     manualEvents.forEach(event => container.addEventListener(event, resumeManualScroll, { passive: true }));
     container.addEventListener('scroll', handleScroll, { passive: true });
     return () => {
+      window.cancelAnimationFrame(scrollFrame.current);
       manualEvents.forEach(event => container.removeEventListener(event, resumeManualScroll));
       resize.disconnect();
       container.removeEventListener('scroll', handleScroll);

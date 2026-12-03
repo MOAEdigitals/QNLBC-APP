@@ -28,7 +28,7 @@ test('section jump aligns the selected heading with the lyrics viewport, includi
   runInNewContext(ts.transpileModule(readFileSync('src/components/StagePrompterModal.tsx', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true },
   }).outputText, {
-    exports, window: { matchMedia: () => ({ matches: false }) },
+    exports, performance: { now: () => 0 }, window: { cancelAnimationFrame() {}, requestAnimationFrame: (frame: (now: number) => void) => { frame(140); return 1; }, matchMedia: () => ({ matches: false }) },
     localStorage: {
       getItem: (key: string) => preferences.get(key) ?? null,
       setItem: (key: string, value: string) => preferences.set(key, value),
@@ -68,7 +68,7 @@ test('section jump aligns the selected heading with the lyrics viewport, includi
   const chorus = nodes.find(node => node.props['aria-label'] === 'Jump to Chorus');
   chorus.props.onClick();
   assert.equal(target.top, 300);
-  assert.equal(target.behavior, 'smooth');
+  assert.equal(target.behavior, 'instant');
   nodes.find(node => node.props['aria-label'] === 'Jump to Bridge').props.onClick();
   assert.equal(target.top, 600);
   assert.ok('minHeight' in sections.at(-1).props.style, 'last section reserves space to reach the viewport top');

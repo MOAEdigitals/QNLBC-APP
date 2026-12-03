@@ -1763,7 +1763,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                                 <span className="italic font-medium">{item.songTitle}</span>
                               ) : (
                                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-800/80">
-                                  No song yet (TBD)
+                                  No songs yet
                                 </span>
                               )}
                             </div>
@@ -1973,6 +1973,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                     <div
                       key={group.id}
                       id={`practice-card-${group.id}`}
+                      data-past={isDone || undefined}
                       data-upcoming-card={!isDone && isToday(group.practiceDate || group.targetDate || '') ? 'today' : practiceUpcoming.get(group.id)}
                       onClick={() => {
                         if (!isSelected) setSelectedPracticeId(group.id);
@@ -1986,7 +1987,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                       role={isSelected ? undefined : 'button'}
                       tabIndex={isSelected ? undefined : 0}
                       className={`app-date-card practice-card rounded-xl border border-slate-200 dark:border-slate-800 p-4 ${
-                        isSelected ? '' : 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-600'
+                        isSelected ? '' : 'cursor-pointer bg-teal-50 dark:bg-teal-950/40 shadow-xs hover:border-teal-300 dark:hover:border-teal-700'
                       }`}
                     >
                       {/* Card Header */}
