@@ -23,3 +23,36 @@ test('readiness reports missing assignments, lyrics and media while honoring cus
   list.program!.songs[0].lyricsMode='custom';list.program!.songs[0].lyricsSnapshot='Practice lyrics';
   assert.ok(!setlistReadiness(list,[song]).some(issue=>issue.detail==='Lyrics missing'));
 });
+
+test('Sunday needs two Sunday School songs and three worship songs including at most one theme', () => {
+  const songs: Song[] = ['A', 'B', 'C', 'D', 'E'].map(title => ({
+    id: title, title, updatedAt: '', lyrics: 'Verse', minus_one_link: 'https://example.test/backing',
+  }));
+  const slots = (titles: string[]) => titles.map(title => ({ id: title, title }));
+  const list: Setlist = {
+    id: 'sunday', date: '', updatedAt: '', presider: 'P',
+    sundaySchool: { songLeader: 'S', songs: slots(['A', 'B']) },
+    worshipService: { songLeader: 'W', songs: slots(['C', 'D', 'E']) },
+  };
+  assert.deepEqual(setlistReadiness(list, songs), []);
+  list.worshipService!.songs.pop();
+  list.welcomeSong = 'E';
+  list.closingSong = 'A';
+  assert.deepEqual(setlistReadiness(list, songs), [{ label: 'Worship Service', detail: '2 of 3 songs selected' }]);
+  delete list.welcomeSong;
+  list.theme_song = 'E';
+  assert.deepEqual(setlistReadiness(list, songs), []);
+  const theme = songs[4];
+  theme.minus_one_link = ' ';
+  theme.lyrics = ' ';
+  theme.attachments = [{ id: '1', name: 'Guide', category: 'plus_one', type: 'link', url: 'https://example.test/guide' }];
+  assert.deepEqual(setlistReadiness(list, songs).map(issue => issue.detail), ['Lyrics missing', 'Minus One missing']);
+  theme.lyrics = 'Verse';
+  theme.attachments[0].category = 'minus_one';
+  assert.deepEqual(setlistReadiness(list, songs), []);
+  list.theme_song = ' C ';
+  list.sundaySchool!.songs.pop();
+  assert.ok(setlistReadiness(list, songs).some(issue => issue.detail === '2 of 3 songs selected'));
+  assert.ok(setlistReadiness(list, songs).some(issue => issue.detail === '1 of 2 songs selected'));
+  assert.ok(setlistReadiness(list, songs, false).some(issue => issue.detail === 'Go online to verify'));
+});

@@ -24,6 +24,7 @@ export function setlistReadiness(setlist: Setlist, songs: Song[], checkTracks = 
   const sections = sunday ? [['Sunday School', setlist.sundaySchool], ['Worship Service', setlist.worshipService]] as const
     : [['Program', setlist.program]] as const;
   if (setlist.type !== 'prayer_meeting' && !setlist.presider?.trim()) issues.push({ label: 'Presider', detail: 'Not assigned' });
+  const theme = setlist.themeSong?.trim() || setlist.theme_song?.trim();
   const checkSong = (slot: SetlistSongItem, label: string) => {
     if (!slot.title?.trim()) { issues.push({ label, detail: 'No song selected' }); return; }
     const id = slot.songId || slot.song_id;
@@ -31,17 +32,26 @@ export function setlistReadiness(setlist: Setlist, songs: Song[], checkTracks = 
     const mode = slot.lyricsMode || slot.lyrics_mode;
     const lyrics = mode && mode !== 'live' ? slot.lyricsSnapshot ?? slot.lyrics_snapshot : song?.lyrics;
     if (!lyrics?.trim()) issues.push({ label: slot.title, detail: 'Lyrics missing' });
-    if (checkTracks && !song?.minusOneLink && !song?.minus_one_link && !song?.attachments?.some(track => ['audio','video','link'].includes(track.type) && (track.url || track.urlOrData))) {
-      issues.push({ label: slot.title, detail: 'No practice track' });
+    if (checkTracks && !song?.minusOneLink?.trim() && !song?.minus_one_link?.trim() && !song?.attachments?.some(track =>
+      (!track.category || track.category === 'minus_one') && ['audio', 'video', 'link'].includes(track.type) &&
+      (track.url?.trim() || track.urlOrData?.trim()))) {
+      issues.push({ label: slot.title, detail: 'Minus One missing' });
     }
   };
   for (const [name, section] of sections) {
     if (!section?.songLeader?.trim()) issues.push({ label: `${name} song leader`, detail: 'Not assigned' });
-    if (!section?.songs?.some(slot => slot.title?.trim())) issues.push({ label: name, detail: 'No songs selected' });
-    else section.songs.forEach((slot, index) => checkSong(slot, `${name} song ${index + 1}`));
+    const slots = section?.songs ?? [];
+    const titles = new Set(slots.map(slot => slot.title?.trim().toLowerCase()).filter(Boolean));
+    if (name === 'Worship Service' && theme) titles.add(theme.toLowerCase());
+    const minimum = sunday ? (name === 'Sunday School' ? 2 : 3) : 1;
+    if (titles.size < minimum) {
+      issues.push({ label: name, detail: sunday ? `${titles.size} of ${minimum} songs selected` : 'No songs selected' });
+    }
+    slots.forEach((slot, index) => checkSong(slot, `${name} song ${index + 1}`));
   }
-  for (const [label, title] of [['Welcome song', setlist.welcomeSong || setlist.welcome_song], ['Closing song', setlist.closingSong || setlist.closing_song], ['Theme song', setlist.themeSong || setlist.theme_song]]) {
+  for (const [label, title] of [['Welcome song', setlist.welcomeSong || setlist.welcome_song], ['Closing song', setlist.closingSong || setlist.closing_song], ['Theme song', theme]]) {
     if (title) checkSong({ id: '', title }, label!);
   }
+  if (!checkTracks) issues.push({ label: 'Minus One tracks', detail: 'Go online to verify' });
   return issues;
 }
