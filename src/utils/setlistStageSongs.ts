@@ -13,12 +13,13 @@ export function setlistStageSongs(setlist: Setlist, resolve: (id?: string, title
       : song?.lyrics;
     result.push({ id: song?.id ?? slot?.id ?? title, title: song?.title ?? title.trim(), lyrics: lyrics ?? '' });
   }
-  add(setlist.welcomeSong || setlist.welcome_song);
-  const sections = !setlist.type || setlist.type === 'sunday'
-    ? [setlist.sundaySchool, setlist.worshipService] : [setlist.program];
-  for (const section of sections) {
-    for (const slot of section?.songs ?? []) add(slot.title, slot);
+  const sunday = !setlist.type || setlist.type === 'sunday';
+  if (sunday) {
+    for (const slot of setlist.sundaySchool?.songs ?? []) add(slot.title, slot);
   }
+  add(setlist.welcomeSong || setlist.welcome_song);
+  const service = sunday ? setlist.worshipService : setlist.program;
+  for (const slot of service?.songs ?? []) add(slot.title, slot);
   add(setlist.themeSong || setlist.theme_song);
   add(setlist.closingSong || setlist.closing_song);
   return result;

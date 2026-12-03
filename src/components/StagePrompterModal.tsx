@@ -6,7 +6,6 @@ import {
   X,
   Maximize2,
   Minimize2,
-  Repeat2,
   Music,
   ArrowLeft,
   AlignCenter,
@@ -21,6 +20,8 @@ interface StagePrompterModalProps {
   song: StageSong | null;
   setlistNavigation?: { index: number; total: number; nextTitle?: string; move: (step: -1 | 1) => void };
 }
+
+const scrollBehavior = (): ScrollBehavior => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
 
 const FONT_SIZES = [
   { label: 'Normal', size: '18px', cssClass: 'text-[18px] leading-[1.6]' },
@@ -48,7 +49,6 @@ interface ParsedSection {
 }
 
 export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
-  userId,
   readOnly = false,
   isOpen,
   onClose,
@@ -88,17 +88,8 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
   const sectionButtonsRef = useRef<HTMLDivElement>(null);
   const jumpScrollTopRef = useRef<number | null>(null);
   const sectionElementsRef = useRef(new Map<string, HTMLElement>());
-  const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
-  const [focusedSectionId, setFocusedSectionId] = useState<string | null>(null);
+  const [selectedId, setActiveSectionId] = useState<string | null>(null);
   const [sequenceStep, setSequenceStep] = useState<{ id: string; index: number } | null>(null);
-  const preferenceKey = userId && song?.id
-    ? `qnlbc.stage.repeat-chorus.${encodeURIComponent(userId)}/${encodeURIComponent(song.id)}`
-    : null;
-  const [repeatOverride, setRepeatOverride] = useState<{ key: string; enabled: boolean } | null>(null);
-  const savedRepeat = useMemo(() => {
-    try { return Boolean(preferenceKey && localStorage.getItem(preferenceKey) === 'true'); }
-    catch { return false; }
-  }, [preferenceKey, isOpen]);
   const [viewportHeight, setViewportHeight] = useState(0);
 
   // Swipe-back gesture detection & visual states
@@ -324,15 +315,14 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
       sections.push(currentSection);
     }
 
-    return sections;
+    return sections.filter(section => section.title || section.lines.some(line => line.trim()));
   }, [song?.lyrics]);
 
+  const activeSectionId = selectedId ?? parsedSections[0]?.id;
   const namedSections = parsedSections.filter(section => section.type === 'section');
   const choruses = namedSections.filter(section => section.kind === 'chorus');
-  const canSequence = Boolean(preferenceKey && namedSections.length > 1);
-  const sequenceEnabled = canSequence && (repeatOverride?.key === preferenceKey ? repeatOverride?.enabled : savedRepeat);
-  const sequence = namedSections.flatMap((section, index) =>
-    sequenceEnabled && choruses.length === 1 && (section.kind === 'verse' || section.kind === 'bridge') && namedSections[index + 1]?.kind !== 'chorus'
+  const sequence = parsedSections.flatMap((section, index) =>
+    choruses.length === 1 && (section.kind === 'verse' || section.kind === 'bridge') && parsedSections[index + 1]?.kind !== 'chorus'
       ? [section, choruses[0]]
       : [section],
   );
@@ -340,27 +330,13 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
     ? sequenceStep.index
     : sequence.findIndex(section => section.id === activeSectionId);
   const nextSection = sequence[currentStep + 1];
-  const showNext = sequenceEnabled;
-  const toggleSequence = () => {
-    if (!canSequence || !preferenceKey) return;
-    const enabled = !sequenceEnabled;
-    setRepeatOverride({ key: preferenceKey, enabled });
-    setSequenceStep(null);
-    try {
-      if (readOnly) return;
-      if (enabled) localStorage.setItem(preferenceKey, 'true');
-      else localStorage.removeItem(preferenceKey);
-    } catch {}
-  };
-
   const jumpToSection = (sectionId: string, step?: number) => {
     const el = sectionElementsRef.current.get(sectionId);
     const container = scrollContainerRef.current;
     if (el && container) {
       const top = container.scrollTop + el.getBoundingClientRect().top - container.getBoundingClientRect().top;
-      container.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
-      jumpScrollTopRef.current = container.scrollTop;
-      setFocusedSectionId(sectionId);
+      jumpScrollTopRef.current = Math.max(0, top);
+      container.scrollTo({ top: jumpScrollTopRef.current, behavior: scrollBehavior() });
       setActiveSectionId(sectionId);
       const index = step ?? (sequence[currentStep + 1]?.id === sectionId ? currentStep + 1
         : sequence[currentStep]?.id === sectionId ? currentStep : sequence.findIndex(section => section.id === sectionId));
@@ -372,10 +348,10 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
     const container = scrollContainerRef.current;
     if (!isOpen || !container) return;
     const updateActiveSection = () => {
+      if (jumpScrollTopRef.current !== null) return;
       const top = container.getBoundingClientRect().top;
-      let active = parsedSections.find(section => section.type === 'section')?.id ?? null;
+      let active = parsedSections[0]?.id ?? null;
       for (const section of parsedSections) {
-        if (section.type !== 'section') continue;
         const element = sectionElementsRef.current.get(section.id);
         if (element && element.getBoundingClientRect().top <= top + 16) active = section.id;
       }
@@ -388,21 +364,24 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
     });
     resize.observe(container);
     jumpScrollTopRef.current = null;
-    setFocusedSectionId(null);
-    container.scrollTop = 0;
+    container.scrollTo({ top: 0, behavior: 'instant' });
     setSequenceStep(null);
     setViewportHeight(container.clientHeight);
     updateActiveSection();
     const handleScroll = () => {
       const jumpTop = jumpScrollTopRef.current;
-      if (jumpTop !== null && Math.abs(container.scrollTop - jumpTop) > 0.5) {
-        jumpScrollTopRef.current = null;
-        setFocusedSectionId(null);
+      if (jumpTop !== null) {
+        if (Math.abs(container.scrollTop - jumpTop) <= 1) jumpScrollTopRef.current = null;
+        return;
       }
       updateActiveSection();
     };
+    const resumeManualScroll = () => { jumpScrollTopRef.current = null; };
+    const manualEvents = ['pointerdown', 'wheel', 'keydown'];
+    manualEvents.forEach(event => container.addEventListener(event, resumeManualScroll, { passive: true }));
     container.addEventListener('scroll', handleScroll, { passive: true });
     return () => {
+      manualEvents.forEach(event => container.removeEventListener(event, resumeManualScroll));
       resize.disconnect();
       container.removeEventListener('scroll', handleScroll);
     };
@@ -414,9 +393,9 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
     if (!strip || !selected) return;
     const bounds = strip.getBoundingClientRect();
     const button = selected.getBoundingClientRect();
-    if (button.left < bounds.left) strip.scrollLeft += button.left - bounds.left;
-    else if (button.right > bounds.right) strip.scrollLeft += button.right - bounds.right;
-  }, [activeSectionId, showNext, isOpen]);
+    const delta = button.left < bounds.left ? button.left - bounds.left : Math.max(0, button.right - bounds.right);
+    if (delta) strip.scrollBy({ left: delta, behavior: scrollBehavior() });
+  }, [activeSectionId, isOpen]);
 
   if (!isOpen || !song) return null;
 
@@ -463,16 +442,6 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
 
         {/* Right: Stage Sizing & Action Toolbar */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {canSequence && <button
-            type="button"
-            onClick={toggleSequence}
-            aria-label={choruses.length === 1 ? 'Repeat Chorus' : 'Next mode'}
-            aria-pressed={Boolean(sequenceEnabled)}
-            title={choruses.length === 1 ? 'Repeat Chorus' : 'Next mode'}
-            className={`grid size-11 place-items-center rounded-xl border cursor-pointer transition-colors ${sequenceEnabled ? 'bg-white text-slate-950 border-white' : themeStyles.btnSecondary}`}
-          >
-            <Repeat2 className="size-5" aria-hidden="true" />
-          </button>}
           <button
             type="button"
             onClick={toggleLyricsAlignment}
@@ -536,10 +505,9 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
       </header>
 
       {/* SECTION JUMP PILLS (CHORUS, VERSE 1, BRIDGE) */}
-      {parsedSections.some((s) => s.type === 'section') && (
         <nav
           aria-label="Lyrics sections"
-          className={`order-3 sm:order-none px-2 sm:px-4 pt-2 pb-[calc(var(--app-safe-bottom,0px)+0.75rem)] sm:pb-2 border-t sm:border-t-0 sm:border-b flex items-center gap-1 sm:gap-2 shrink-0 ${themeStyles.headerBg}`}
+          className={`order-3 w-full max-w-lg mx-auto px-3 pt-1 border-t ${setlistNavigation ? 'pb-1' : 'pb-[calc(var(--app-safe-bottom,0px)+0.75rem)]'} flex items-center gap-1 sm:gap-2 shrink-0 ${themeStyles.headerBg}`}
         >
           <span className="hidden sm:block mr-1 shrink-0 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Jump To:
@@ -559,24 +527,23 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
                 aria-label={`Jump to ${s.title}`}
                 aria-current={selected ? 'location' : undefined}
                 onClick={() => jumpToSection(s.id)}
-                className={`min-h-11 min-w-11 flex-[1_0_auto] sm:flex-none px-1.5 sm:px-3 py-2 rounded-xl border text-sm font-bold tracking-wide uppercase whitespace-nowrap transition-colors cursor-pointer ${buttonColor} ${selected && hasSectionColor ? 'outline outline-2 -outline-offset-2 outline-current' : ''}`}
+                className={`min-h-11 min-w-11 flex-[1_0_auto] px-1.5 sm:px-3 py-2 rounded-xl border text-sm font-bold tracking-wide uppercase whitespace-nowrap transition-colors cursor-pointer ${buttonColor} ${selected && hasSectionColor ? 'outline outline-2 -outline-offset-2 outline-current' : ''}`}
               >
                 {s.shortLabel || s.title}
               </button>
             );
           })}
           </div>
-          {showNext && <button
+          <button
             type="button"
             aria-label="Next lyrics section"
             disabled={!nextSection}
             onClick={() => { if (nextSection) jumpToSection(nextSection.id, currentStep + 1); }}
-            className="min-h-11 shrink-0 rounded-xl bg-blue-600 px-2.5 text-sm font-bold text-white disabled:opacity-40 sm:px-4"
+            className="min-h-11 w-16 shrink-0 rounded-xl bg-blue-600 px-2.5 text-sm font-bold text-white disabled:opacity-40 sm:px-4"
           >
             Next
-          </button>}
+          </button>
         </nav>
-      )}
 
       {/* LYRICS STAGE DISPLAY VIEWPORT */}
       <main
@@ -592,8 +559,8 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
           <div data-lyrics-alignment={lyricsAlignment} className={`max-w-4xl mx-auto space-y-8 ${lyricsAlignment === 'center' ? 'text-center' : 'text-left'}`}>
             {parsedSections.map((section, index) => {
               const { text, surface } = SECTION_COLORS[section.kind ?? 'verse'];
-              const focused = focusedSectionId === section.id;
-              const dimmed = focusedSectionId !== null && !focused;
+              const focused = activeSectionId === section.id;
+              const dimmed = !focused;
               return (
               <section
                 key={section.id}
@@ -629,12 +596,15 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
         )}
       </main>
       {setlistNavigation && (
-        <nav aria-label="Setlist songs" className="order-last flex shrink-0 items-center justify-between gap-2 border-t px-3 pt-1 pb-[calc(var(--app-safe-bottom,0px)+0.25rem)] text-sm font-bold">
+        <nav aria-label="Setlist songs" className="order-last grid w-full max-w-lg mx-auto shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 pb-[calc(var(--app-safe-bottom,0px)+0.75rem)] text-sm font-bold">
           <button type="button" disabled={setlistNavigation.index === 0} onClick={() => setlistNavigation.move(-1)}
-            className="min-h-11 shrink-0 rounded-lg px-2 disabled:opacity-40">‹ Previous song</button>
+            className="min-h-11 rounded-lg border px-2 disabled:opacity-40">‹ Previous song</button>
           <span aria-live="polite" className="shrink-0 text-xs">{setlistNavigation.index + 1} / {setlistNavigation.total}</span>
           <button type="button" disabled={!setlistNavigation.nextTitle} onClick={() => setlistNavigation.move(1)}
-            className="min-h-11 min-w-0 truncate rounded-lg px-2 text-right disabled:opacity-40">{setlistNavigation.nextTitle ? `Next: ${setlistNavigation.nextTitle} ›` : 'Last song'}</button>
+            className="flex h-11 min-w-0 flex-col items-center justify-center rounded-lg border px-2 disabled:opacity-40">
+            <span>Next song ›</span>
+            <span className="w-full truncate text-xs font-normal">{setlistNavigation.nextTitle || 'Last song'}</span>
+          </button>
         </nav>
       )}
 

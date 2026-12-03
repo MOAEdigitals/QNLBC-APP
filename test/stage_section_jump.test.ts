@@ -28,7 +28,7 @@ test('section jump aligns the selected heading with the lyrics viewport, includi
   runInNewContext(ts.transpileModule(readFileSync('src/components/StagePrompterModal.tsx', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true },
   }).outputText, {
-    exports,
+    exports, window: { matchMedia: () => ({ matches: false }) },
     localStorage: {
       getItem: (key: string) => preferences.get(key) ?? null,
       setItem: (key: string, value: string) => preferences.set(key, value),
@@ -52,7 +52,7 @@ test('section jump aligns the selected heading with the lyrics viewport, includi
   assert.deepEqual(moves, []);
   assert.ok(!nodes.some(node => ['audio', 'video', 'iframe'].includes(node.tag)));
   assert.equal(nodes.find(node => node.children.includes('‹ Previous song')).props.disabled, true);
-  nodes.find(node => node.children.includes('Next: Second hymn ›')).props.onClick();
+  nodes.find(node => node.tag === 'button' && node.children.some((child: any) => child?.children?.includes('Second hymn'))).props.onClick();
   assert.deepEqual(moves, [1]);
   nodes.length = 0;
   nodes.push(...stageNodes);
@@ -68,13 +68,13 @@ test('section jump aligns the selected heading with the lyrics viewport, includi
   const chorus = nodes.find(node => node.props['aria-label'] === 'Jump to Chorus');
   chorus.props.onClick();
   assert.equal(target.top, 300);
-  assert.equal(target.behavior, 'instant');
+  assert.equal(target.behavior, 'smooth');
   nodes.find(node => node.props['aria-label'] === 'Jump to Bridge').props.onClick();
   assert.equal(target.top, 600);
   assert.ok('minHeight' in sections.at(-1).props.style, 'last section reserves space to reach the viewport top');
   assert.match(nodes.find(node => node.tag === 'span' && node.children.includes('Chorus')).props.className, /text-amber-900/);
   assert.match(nodes.find(node => node.tag === 'span' && node.children.includes('Verse 1')).props.className, /dark:text-white/);
-  assert.match(nodes.find(node => node.props['aria-label'] === 'Jump to Verse 1').props.className, /bg-slate-100/);
+  assert.match(nodes.find(node => node.props['aria-label'] === 'Jump to Verse 1').props.className, /bg-white/);
   const nav = nodes.find(node => node.tag === 'nav');
   assert.match(nav.props.className, /order-3/);
   assert.match(nav.props.className, /var\(--app-safe-bottom,0px\)\+0\.75rem/);
@@ -105,23 +105,10 @@ test('section jump aligns the selected heading with the lyrics viewport, includi
   const next = () => nodes.find(node => node.props['aria-label'] === 'Next lyrics section');
   const singleSong = 'Verse 1\nOne\n[Chorus]\nRefrain line\nVerse 2\nTwo\nBridge:\nBridge line\nEnding\nDone';
   renderSong('alice', 'one', singleSong);
-  assert.equal(repeat().props['aria-pressed'], false);
-  assert.equal(next(), undefined);
-  repeat().props.onClick();
-  renderSong('alice', 'two', singleSong);
-  assert.equal(repeat().props['aria-pressed'], false);
-  repeat().props.onClick();
-  renderSong('bob', 'one', singleSong, true);
-  assert.equal(repeat().props['aria-pressed'], false);
-  renderSong('alice', 'two', singleSong, true);
-  assert.equal(repeat().props['aria-pressed'], true);
-  renderSong('alice', 'one', singleSong, true);
-  assert.equal(repeat().props['aria-pressed'], true);
-  nodes.find(node => node.props['aria-label'] === 'Jump to Verse 1').props.onClick();
-  renderSong('alice', 'one', singleSong);
+  assert.equal(repeat(), undefined);
+  assert.equal(next().props.disabled, false);
   assert.deepEqual(nodes.filter(node => node.tag === 'section').map(node => Boolean(node.props['data-lyrics-dimmed'])), [false, true, true, true, true]);
   assert.match(nodes.find(node => node.props['aria-label'] === 'Jump to Verse 1').props.className, /bg-white/);
-  assert.match(repeat().props.className, /bg-white.*border-white/);
   assert.match(next().props.className, /bg-blue-600/);
   assert.ok(nodes.every(node => !/\b(?:bg|text|border)-(?:sky|cyan|blue)-/.test(node.props.className || '') || node.props['aria-label'] === 'Next lyrics section'), 'Next is the only blue control in fullscreen lyrics');
   assert.equal(nodes.filter(node => node.props['data-lyrics-focus-outline']).length, 1);
@@ -135,23 +122,13 @@ test('section jump aligns the selected heading with the lyrics viewport, includi
   const versesOnly = 'Verse 1\nOne\nVerse 2\nTwo\nVerse 3\nThree';
   renderSong('alice', 'verses-only', versesOnly, true);
   assert.equal(repeat(), undefined);
-  const mode = () => nodes.find(node => node.props['aria-label'] === 'Next mode');
-  assert.equal(next(), undefined, 'verse-only songs do not enable Next automatically');
-  assert.equal(mode().props['aria-pressed'], false);
-  mode().props.onClick();
-  renderSong('alice', 'verses-only', versesOnly);
-  for (const position of [0, 300, 600]) {
+  assert.equal(next().props.disabled, false);
+  for (const position of [300, 600]) {
     next().props.onClick();
     assert.equal(target.top, position);
     renderSong('alice', 'verses-only', versesOnly);
   }
   assert.equal(next().props.disabled, true, 'Next follows verses without requiring a chorus');
-  renderSong('alice', 'verses-only', versesOnly, true);
-  assert.equal(mode().props['aria-pressed'], true, 'the same user and song remember the enabled mode');
-  renderSong('bob', 'verses-only', versesOnly, true);
-  assert.equal(next(), undefined, 'another user has an independent preference');
-  renderSong('alice', 'another-verse-song', versesOnly, true);
-  assert.equal(next(), undefined, 'another song starts with Next disabled');
   const repeatedChorusOne = 'Verse 1\nOne\nChorus 1\nSing\nVerse 2\nTwo\nChorus 1\nSing\nBridge\nKeep singing\nChorus 2\nSing again\nEnding\nDone';
   renderSong('alice', 'one', repeatedChorusOne, true);
   assert.equal(repeat(), undefined);
@@ -167,7 +144,7 @@ test('section jump aligns the selected heading with the lyrics viewport, includi
     if (color === 'amber') assert.match(lyricsClass, textClass);
     else assert.doesNotMatch(lyricsClass, textClass);
   }
-  for (const position of [0, 300, 600, 900, 1200, 1500, 1800]) {
+  for (const position of [300, 600, 900, 1200, 1500, 1800]) {
     next().props.onClick();
     assert.equal(target.top, position);
     renderSong('alice', 'one', repeatedChorusOne);
@@ -182,10 +159,7 @@ test('section jump aligns the selected heading with the lyrics viewport, includi
   const twoChoruses = 'Verse 1\nOne\nChorus 1\nSing\nVerse 2\nTwo\nChorus 2\nSing again\nBridge\nKeep singing\nEnding\nDone';
   renderSong('alice', 'fresh-multi', twoChoruses, true);
   assert.equal(repeat(), undefined, 'a song with two choruses follows its written sequence');
-  assert.equal(next(), undefined, 'multiple choruses do not enable Next automatically either');
-  mode().props.onClick();
-  renderSong('alice', 'fresh-multi', twoChoruses);
-  for (const position of [0, 300, 600, 900, 1200, 1500]) {
+  for (const position of [300, 600, 900, 1200, 1500]) {
     next().props.onClick();
     assert.equal(target.top, position);
     renderSong('alice', 'fresh-multi', twoChoruses);

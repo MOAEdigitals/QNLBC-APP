@@ -9,7 +9,7 @@ test('fullscreen lyrics follow the service order and retain repeated and missing
   const list: Setlist = { id: 's', date: '', updatedAt: '', welcomeSong: 'Welcome', closing_song: 'Closing',
     theme_song: 'Theme', sundaySchool: section, worshipService: section, program: { songLeader: '', songs: [{id:'p', title:'Midweek'}] } };
   const rows = setlistStageSongs(list, () => undefined);
-  assert.deepEqual(rows.map(row => row.title), ['Welcome', 'Hymn', 'Hymn', 'Theme', 'Closing']);
-  assert.deepEqual(rows.map(row => row.lyrics), ['', 'Sunday verse', 'Sunday verse', '', '']);
+  assert.deepEqual(rows.map(row => row.title), ['Hymn', 'Welcome', 'Hymn', 'Theme', 'Closing']);
+  assert.deepEqual(rows.map(row => row.lyrics), ['Sunday verse', '', 'Sunday verse', '', '']);
   assert.deepEqual(setlistStageSongs({...list, type:'prayer_meeting'}, () => undefined).map(row => row.title), ['Welcome','Midweek','Theme','Closing']);
 });
