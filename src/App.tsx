@@ -731,13 +731,16 @@ export default function App() {
     });
   }, [captureAccountScope]);
   const openAnnouncementInbox = useCallback(() => setNotificationInboxOpen(true), []);
-  const openCalendarNotification = useCallback((kind: 'birthday' | 'event' | 'anniversary' | 'recognition') => {
+  const [supperRequest, setSupperRequest] = useState(0);
+  const openSupper = useCallback(() => { setNotificationInboxOpen(false); setSupperRequest(n => n + 1); setNotepadOpen(true); }, []);
+  const openCalendarNotification = useCallback((kind: 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper') => {
+    if (kind === 'lords_supper') { openSupper(); return; }
     const tab = kind === 'event' ? 'special-numbers' : 'recognitions';
     const recognitionSubtab = kind === 'anniversary' ? 'anniversaries' : kind === 'recognition' ? 'special' : 'birthdays';
     if (tab === 'recognitions') window.dispatchEvent(new CustomEvent('qnlbc-open-recognition', {detail:recognitionSubtab}));
     setNotificationInboxOpen(false);
     window.history.pushState({ tab, recognitionSubtab }, '', `#${tab}`); setCurrentTab(tab);
-  }, []);
+  }, [openSupper]);
   const notifications = useAssignmentNotifications(offlineReadOnly ? undefined : currentUser?.id, openAssignedSetlist, openAnnouncementInbox, openCalendarNotification, isNotificationInboxOpen);
 
   // Reload data from Supabase
@@ -1646,13 +1649,13 @@ export default function App() {
           currentTab={currentTab}
           onNavigateToSettings={() => handleNavigateTab('settings')}
           onOpenNotifications={offlineReadOnly ? undefined : () => { setNotificationInboxOpen(true); void notifications.refresh(); }}
-          onOpenNotepad={() => setNotepadOpen(true)}
+          onOpenNotepad={() => { setSupperRequest(0); setNotepadOpen(true); }}
           unreadNotifications={notifications.unreadCount}
         />
       )}
 
-      {isNotificationInboxOpen && !offlineReadOnly && <NotificationInbox key={currentUser.id} {...notifications} onComplete={notifications.markDone} onEnable={notifications.enable} onRefresh={notifications.refresh} onClose={() => setNotificationInboxOpen(false)} />}
-      {isNotepadOpen && <Suspense fallback={<div role="status" className="fixed inset-0 z-[180] bg-white dark:bg-slate-950 p-6">Loading notepad…</div>}><Notepad key={currentUser.id} offlineNotes={offlineReadOnly ? offlineText?.notes ?? [] : undefined} onContentChanged={scheduleOfflineSync} userId={currentUser.id} onClose={() => setNotepadOpen(false)} /></Suspense>}
+      {isNotificationInboxOpen && !offlineReadOnly && <NotificationInbox onOpenSupper={openSupper} key={currentUser.id} {...notifications} onComplete={notifications.markDone} onEnable={notifications.enable} onRefresh={notifications.refresh} onClose={() => setNotificationInboxOpen(false)} />}
+      {isNotepadOpen && <Suspense fallback={<div role="status" className="fixed inset-0 z-[180] bg-white dark:bg-slate-950 p-6">Loading notepad…</div>}><Notepad supperRequest={supperRequest} key={currentUser.id} offlineNotes={offlineReadOnly ? offlineText?.notes ?? [] : undefined} onContentChanged={scheduleOfflineSync} userId={currentUser.id} onClose={() => setNotepadOpen(false)} /></Suspense>}
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-3.5 sm:px-6 py-5 pb-28" style={hideMainHeader ? { paddingTop: 'calc(var(--app-safe-top, 0px) + 1.25rem)' } : isPracticeDetailOpen ? { paddingTop: 0 } : undefined}>

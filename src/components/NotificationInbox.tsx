@@ -19,11 +19,13 @@ interface Props {
   onEnable: () => Promise<void>;
   onRefresh: () => Promise<void>;
   onClose: () => void;
+  onOpenSupper: () => void;
 }
 const manilaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
 const manilaTime = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' });
 const manilaShortDate = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', weekday: 'long', month: 'short', day: 'numeric' });
 const categories = {
+  lords_supper: { label: 'Lord’s Supper', Icon: CalendarDays, color: 'bg-amber-700', surface: 'bg-amber-50 dark:bg-amber-950' },
   assigned: { label: 'Setlist', Icon: CalendarDays, color: 'bg-blue-600', surface: 'bg-blue-50 dark:bg-blue-950' },
   updated: { label: 'Setlist', Icon: CalendarDays, color: 'bg-blue-600', surface: 'bg-blue-50 dark:bg-blue-950' },
   removed: { label: 'Setlist', Icon: CalendarDays, color: 'bg-blue-600', surface: 'bg-blue-50 dark:bg-blue-950' },
@@ -37,7 +39,7 @@ const categories = {
   missing_lyrics: { label: 'Song Numbers', Icon: Music, color: 'bg-orange-600', surface: 'bg-orange-50 dark:bg-orange-950' },
 };
 
-export function NotificationInbox({ items, unreadCount, loading, error, hasMore, loadingMore, moreError, loadMore, pushStatus, onComplete, onEnable, onRefresh, onClose }: Props) {
+export function NotificationInbox({ items, unreadCount, loading, error, hasMore, loadingMore, moreError, loadMore, pushStatus, onComplete, onEnable, onRefresh, onClose, onOpenSupper }: Props) {
   const clock = useLiveClock();
   const now = new Date(clock);
   const [opening, setOpening] = useState<string | null>(null);
@@ -100,7 +102,7 @@ export function NotificationInbox({ items, unreadCount, loading, error, hasMore,
     setOpening(item.id); setReadError('');
     try { if (!notificationDone(item,clock)) await onComplete([item.id]); }
     catch (e) { setReadError((e as Error).message); }
-    finally { setOpening(null); }
+    finally { setOpening(null); if (item.kind === 'lords_supper') onOpenSupper(); }
   };
   return <div role="dialog" aria-modal="true" aria-labelledby="notifications-title" className="ui-viewport-screen fixed inset-0 z-[190] bg-white dark:bg-slate-950 flex flex-col" style={{ paddingTop: 'var(--app-safe-top)', paddingBottom: 'var(--app-safe-bottom)' }}>
     <header className="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 p-4">
@@ -139,11 +141,11 @@ export function NotificationInbox({ items, unreadCount, loading, error, hasMore,
               const unread = !item.read_at && !done;
               const copy = notificationCopy(item, now);
               const preview = copy.body;
-              return <SwipeNotification key={item.id} surface={surface} disabled={!!opening || markingAll} label={copy.title} onDelete={() => void remove([item.id])} onOpen={() => void open(item)} unread={unread}>
+              return <SwipeNotification key={item.id} surface={done ? 'bg-slate-100 dark:bg-slate-800' : 'notification-tint ' + surface} disabled={!!opening || markingAll} label={copy.title} onDelete={() => void remove([item.id])} onOpen={() => void open(item)} unread={unread}>
                 <span className="flex items-center gap-2 border-b border-slate-900/5 bg-black/[0.025] px-3 py-2.5 text-xs text-slate-600 dark:border-white/5 dark:bg-white/5 dark:text-slate-300">
-                  <span className={`grid size-6 shrink-0 place-items-center rounded-lg text-white ${color}`}><Icon className="size-3.5" aria-hidden="true" /></span>
+                  <span className={`grid size-6 shrink-0 place-items-center rounded-lg text-white ${done ? 'bg-slate-500' : color}`}><Icon className="size-3.5" aria-hidden="true" /></span>
                   <span className="flex-1 font-medium">{category}</span>
-                  {done && <span className="text-xs text-slate-500 dark:text-slate-400">Done</span>}
+                  {done && <span className="text-xs text-slate-500 dark:text-slate-400"><CheckCheck className="mr-1 inline size-4" />Done</span>}
                   <time dateTime={item.created_at} className="shrink-0 tabular-nums">{manilaTime.format(new Date(item.created_at))}</time>
                 </span>
                 <span className={`relative block py-3 pl-7 pr-12 ${done ? 'text-slate-500 dark:text-slate-400' : ''}`}>

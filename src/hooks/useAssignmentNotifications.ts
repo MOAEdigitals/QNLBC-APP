@@ -6,7 +6,7 @@ import { Capacitor } from '@capacitor/core';
 import { supabase } from '../supabase';
 import { hasNewUnreadNotifications, notificationSoundEnabled, playNotificationSound, unlockNotificationSound } from '../utils/notificationSound';
 import { fetchAssignmentNotifications, fetchUnreadNotificationCount, markNotificationsRead, completeNotifications, listenForAssignmentPush, enableAssignmentPush, refreshAssignmentPushPermission, type AssignmentNotification, type NotificationCursor, type PushStatus } from '../services/assignmentNotifications';
-export function useAssignmentNotifications(userId: string | undefined, onOpen: (id: string) => void, onAnnouncement?: () => void, onCalendar?: (kind: 'birthday' | 'event' | 'anniversary' | 'recognition') => void, inboxOpen = false) {
+export function useAssignmentNotifications(userId: string | undefined, onOpen: (id: string) => void, onAnnouncement?: () => void, onCalendar?: (kind: 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper') => void, inboxOpen = false) {
   const clock = useLiveClock();
   const [items, setItems] = useState<AssignmentNotification[]>([]);
   const [error, setError] = useState('');

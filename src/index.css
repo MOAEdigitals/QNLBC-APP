@@ -486,3 +486,13 @@ body:has(.ui-form-screen, .ui-viewport-screen, .ui-picker-viewport, .ui-bottom-s
   :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea, [contenteditable=true]) { font-size: 16px; }
 }
 .app-refresh-indicator { position: fixed; top: var(--app-safe-top, 0px); left: 50%; z-index: 45; display: flex; align-items: center; gap: .5rem; padding: .625rem .875rem; border: 1px solid var(--ui-border); border-radius: 999px; background: var(--ui-surface); color: var(--ui-accent); box-shadow: 0 4px 16px #0002; pointer-events: none; font-size: .8125rem; }
+
+[data-note-editor] { --ui-field: transparent; --ui-surface: #fffcf7; }
+.dark [data-note-editor] { --ui-surface: #15110e; }
+.qnlbc-app [data-note-editor] :is(input[aria-label], textarea[aria-label]) {
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
+}
+.qnlbc-app [data-note-editor] input[aria-label="Note title"] { font-size: 1.5rem; font-weight: 500; }
+.qnlbc-app [data-note-editor] textarea[aria-label="Note text"] { font-size: 1.125rem; }
+.notification-tint { background-image: linear-gradient(#ffffff99, #ffffff99); }
+.dark .notification-tint { background-image: linear-gradient(#101723cb, #101723cb); }
