@@ -6,9 +6,12 @@ declare
   local_day date := (now() at time zone 'Asia/Manila')::date;
   schedule text;
   role_name text;
+  sent_day date := (coalesce(new.created_at,now()) at time zone 'Asia/Manila')::date;
 begin
   if new.kind='practice' then
-    if new.service_date=local_day then
+    if sent_day<new.service_date then
+      new.expires_at := (sent_day+1)::timestamp at time zone 'Asia/Manila';
+    elsif new.service_date=local_day then
       role_name := case new.slot
         when 'presider' then 'Presider'
         when 'sunday_school' then 'Sunday School Song Leader'
@@ -78,4 +81,20 @@ begin
   end loop;
   return (select count(*) from public.assignment_notifications where kind='practice')-count_before;
 end $$;
+-- Advance reminders belong to their delivery day, even though they link to Sunday's service.
+update public.assignment_notifications
+set expires_at = (((created_at at time zone 'Asia/Manila')::date+1)::timestamp at time zone 'Asia/Manila')
+where kind='practice' and (created_at at time zone 'Asia/Manila')::date<service_date;
+
+create or replace function qnlbc_private.refresh_notification_completion()
+returns void language plpgsql security definer set search_path='' as $$
+begin
+  update public.assignment_notifications set completed_at=now()
+  where completed_at is null and expires_at<=now();
+  update public.assignment_notifications set read_at=now()
+  where kind='practice' and read_at is null and completed_at is not null and expires_at<=now();
+  update qnlbc_private.push_deliveries q set state='cancelled' from public.assignment_notifications n
+  where n.id=q.notification_id and n.completed_at is not null and q.state in ('pending','leased');
+end $$;
+select qnlbc_private.refresh_notification_completion();
 commit;

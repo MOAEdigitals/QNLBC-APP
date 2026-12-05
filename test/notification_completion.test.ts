@@ -64,7 +64,18 @@ test('birthday is one continuous greeting with the name marked for emphasis', ()
 test('same-day setlist reminders give the recipient’s role under a short heading', () => {
   const today = new Date('2026-11-22T09:00:00+08:00');
   const expected = {title:'Setlist reminder',body:'You are the Worship Song Leader today.'};
-  assert.deepEqual(notificationCopy(item({kind:'practice',title:'You’re on today’s setlist!',body:'You’re assigned as Worship Song Leader.'}),today),expected);
-  assert.deepEqual(notificationCopy(item({kind:'practice',...expected}),today),expected);
-  assert.equal(notificationCopy(item({kind:'practice',...expected}),new Date('2026-11-23T09:00:00+08:00')).body,'You were assigned as Worship Song Leader on Nov 22, 2026.');
+  const created_at = '2026-11-22T00:00:00Z';
+  assert.deepEqual(notificationCopy(item({kind:'practice',created_at,title:'You’re on today’s setlist!',body:'You’re assigned as Worship Song Leader.'}),today),expected);
+  assert.deepEqual(notificationCopy(item({kind:'practice',created_at,...expected}),today),expected);
+  assert.equal(notificationCopy(item({kind:'practice',created_at,...expected}),new Date('2026-11-23T09:00:00+08:00')).body,'You were assigned as Worship Song Leader on Nov 22, 2026.');
+});
+
+test('Saturday advance reminders become Done at Manila midnight while Sunday reminders stay active', () => {
+  const saturday = item({kind:'practice',body:'You’re assigned as Worship Song Leader.',expires_at:'2026-11-22T04:00:00Z'});
+  const sunday = item({kind:'practice',created_at:'2026-11-21T22:00:00Z',expires_at:'2026-11-22T04:00:00Z'});
+  const midnight = Date.parse('2026-11-22T00:00:00+08:00');
+  assert.equal(notificationDone(saturday,midnight-1),false);
+  assert.equal(notificationDone(saturday,midnight),true);
+  assert.equal(notificationDone(sunday,midnight+7*3600_000),false);
+  assert.equal(notificationCopy(saturday,new Date(midnight)).body,'Worship Song Leader · Nov 22, 2026');
 });

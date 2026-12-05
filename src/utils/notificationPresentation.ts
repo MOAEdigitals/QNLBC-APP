@@ -5,6 +5,10 @@ const dateLabel = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', mo
 
 export function notificationDone(item: AssignmentNotification, now = Date.now()) {
   if (item.completed_at) return true;
+  if (item.kind === 'practice' && item.service_date) {
+    const sentDay = philippineDate(new Date(item.created_at));
+    if (sentDay < item.service_date && sentDay < philippineDate(now)) return true;
+  }
   if (item.expires_at) return Date.parse(item.expires_at) <= now;
   if (item.kind === 'announcement') return Date.parse(item.created_at) + 7 * 86400000 <= now;
   if (!item.service_date || item.kind === 'missing_lyrics') return false;
@@ -22,6 +26,13 @@ export function notificationCopy(item: AssignmentNotification, now: Date): { tit
   const role = /^(?:New assignment|Assignment updated|Assignment removed|Assignment reminder):\s*(.+)$/i.exec(item.title)?.[1]
     ?? /(?:assigned as|setlist as)\s+(.+?)(?:\s+(?:on|for)\s+|[.!]?$)/i.exec(body)?.[1]?.trim();
   if (item.kind === 'announcement') return { title: item.title, body };
+  if (item.kind === 'practice' && item.service_date) {
+    const sentDay = philippineDate(new Date(item.created_at));
+    if (sentDay < item.service_date && sentDay < philippineDate(now)) return {
+      title: 'Setlist reminder',
+      body: [role, date].filter(Boolean).join(' · ') || body,
+    };
+  }
   if (item.kind === 'practice' && (today || item.title === 'Setlist reminder')) {
     const assignedRole = role ?? /^You are the (.+?) today\.$/i.exec(body)?.[1];
     return {

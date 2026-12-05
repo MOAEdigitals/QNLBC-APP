@@ -22,5 +22,11 @@ begin
     values(recipient,'practice',test_setlist_id,'worship',event_day,'Placeholder','','test-setlist:'||test_setlist_id);
   assert exists(select from public.assignment_notifications where event_key='test-setlist:'||test_setlist_id
     and title='Setlist reminder' and body='You are the Worship Song Leader today.');
+  insert into public.assignment_notifications(user_id,kind,setlist_id,slot,service_date,title,body,event_key,created_at)
+    values(recipient,'practice',test_setlist_id,'worship',event_day,'Placeholder','','test-advance:'||test_setlist_id,
+      ((event_day-1)+time '09:00') at time zone 'Asia/Manila');
+  perform qnlbc_private.refresh_notification_completion();
+  assert exists(select from public.assignment_notifications where event_key='test-advance:'||test_setlist_id
+    and expires_at=(event_day::timestamp at time zone 'Asia/Manila') and completed_at is not null and read_at is not null);
 end $$;
 rollback;
