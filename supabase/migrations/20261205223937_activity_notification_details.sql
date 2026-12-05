@@ -38,7 +38,7 @@ begin
     schedule := schedule||' at '||to_char(activity.activity_time,'FMHH12:MI AM');
   end if;
   new.title := activity.title;
-  new.body := activity.title||' is scheduled '||schedule||'.';
+  new.body := upper(left(schedule,1))||substr(schedule,2)||'.';
   return new;
 end $$;
 

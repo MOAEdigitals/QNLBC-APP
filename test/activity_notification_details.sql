@@ -14,9 +14,9 @@ begin
   values (recipient,'event',service_id,event_day,'Placeholder','','test-activity:'||service_id),
          (recipient,'event',meeting_id,event_day+1,'Placeholder','','test-activity:'||meeting_id);
   assert exists(select from public.assignment_notifications where activity_id=service_id
-    and title='Sunday Service' and body='Sunday Service is scheduled today at 9:00 AM.' and expires_at is not null);
+    and title='Sunday Service' and body='Today at 9:00 AM.' and expires_at is not null);
   assert exists(select from public.assignment_notifications where activity_id=meeting_id
-    and title='Prayer Meeting' and body='Prayer Meeting is scheduled tomorrow.');
+    and title='Prayer Meeting' and body='Tomorrow.');
   insert into public.setlists(id,service_date,presider) values(test_setlist_id,event_day,'Test');
   insert into public.assignment_notifications(user_id,kind,setlist_id,slot,service_date,title,body,event_key)
     values(recipient,'practice',test_setlist_id,'worship',event_day,'Placeholder','','test-setlist:'||test_setlist_id);

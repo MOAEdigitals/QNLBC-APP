@@ -44,10 +44,10 @@ export function notificationCopy(item: AssignmentNotification, now: Date): { tit
   }
   if (item.kind === 'assigned' || item.kind === 'practice') return {
     title: today ? 'You’re on today’s setlist!' : tomorrow ? 'You’re on tomorrow’s setlist!' : 'You’re on the setlist!',
-    body: [role, today || tomorrow ? '' : date, item.kind === 'assigned' && /song leader/i.test(role || '') ? 'Listen and rehearse.' : ''].filter(Boolean).join(' · '),
+    body: [role, today || tomorrow ? '' : date, item.kind === 'assigned' && /song leader/i.test(role || '') ? 'Listen and rehearse.' : ''].filter(Boolean).join(' · ') || 'See the setlist for your assignment.',
   };
-  if (item.kind === 'updated') return { title: 'Your service date changed', body: [role, when].filter(Boolean).join(' · ') };
-  if (item.kind === 'removed') return { title: 'Your assignment was removed', body: when ? 'Setlist ' + when : '' };
+  if (item.kind === 'updated') return { title: 'Your service date changed', body: [role, when].filter(Boolean).join(' · ') || 'Check the setlist for the latest schedule.' };
+  if (item.kind === 'removed') return { title: 'Your assignment was removed', body: when ? 'Setlist ' + when : 'Your role is no longer on the setlist.' };
   if (item.kind === 'backup_setlist') return { title: 'Setlist ready for practice', body: [when, 'Listen and rehearse'].filter(Boolean).join(' · ') };
   if (item.kind === 'missing_lyrics') return { title: 'Lyrics needed', body: `${item.source_title || 'The singer/group'}’s song number lyrics needed.${date ? ' ' + date + '.' : ''}` };
 
@@ -57,22 +57,22 @@ export function notificationCopy(item: AssignmentNotification, now: Date): { tit
   if (item.kind === 'event') {
     const time = /\bat (\d{1,2}(?::\d{2})?\s*[AP]M)[.!]?$/i.exec(body)?.[1];
     const schedule = [when, time && 'at ' + time].filter(Boolean).join(' ');
-    return { title: name, body: schedule ? `${name} is scheduled ${schedule}.` : body || 'See Activities for the schedule.' };
+    return { title: name, body: schedule ? schedule[0].toUpperCase() + schedule.slice(1) + '.' : body || 'See Activities for the schedule.' };
   }
   if (item.kind === 'birthday') {
     const birthdayName = name.replace(/[’']s birthday!?$/i, '');
     const birthdayWhen = today ? ' today' : tomorrow ? ' tomorrow' : date ? ' on ' + date : '';
-    return { title: 'It’s ' + birthdayName + '’s birthday' + birthdayWhen + '! Let’s greet them a blessed birthday!', body: '', emphasis: birthdayName };
+    return { title: 'It’s ' + birthdayName + '’s birthday' + birthdayWhen + '!', body: 'Let’s greet them a blessed birthday!', emphasis: birthdayName };
   }
   if (item.kind === 'anniversary') {
     const wedding = /Wedding anniversary/i.test(body);
     const title = wedding && !/wedding anniversary/i.test(name) ? name + '’s wedding anniversary' : name;
     const anniversaryWhen = today ? ' today' : tomorrow ? ' tomorrow' : date ? ' on ' + date : '';
-    return { title: (wedding ? 'It’s ' : '') + title + (wedding ? anniversaryWhen : ' is' + anniversaryWhen) + '! ' + (wedding ? 'Let’s greet them a blessed wedding anniversary!' : 'Let’s give thanks together!'), body: '', emphasis: name };
+    return { title: (wedding ? 'It’s ' : '') + title + (wedding ? anniversaryWhen : ' is' + anniversaryWhen) + '!', body: wedding ? 'Let’s greet them a blessed wedding anniversary!' : 'Let’s give thanks together!', emphasis: name };
   }
   if (item.kind === 'recognition') {
     const achievement = /\s—\s(.+) on .+\.$/.exec(body)?.[1] || /Let[’']s celebrate (.+)!$/i.exec(body)?.[1];
-    return { title: /^Congratulations/i.test(name) ? name : 'Congratulations, ' + name + '!', body: achievement || '' };
+    return { title: /^Congratulations/i.test(name) ? name : 'Congratulations, ' + name + '!', body: achievement || body || 'See Special Recognitions for details.' };
   }
   return { title: item.title, body };
 }
