@@ -1726,9 +1726,9 @@ export default function App() {
 
         {currentTab === 'special-numbers' && (!offlineReadOnly && (isLoadingCoreData || !loadedSectionsRef.current.has('special-numbers')) ? <TabLoadingSkeleton /> : (
           <SpecialNumberTab
+            readOnly={offlineReadOnly}
             songNumberRequest={songNumberRequest}
             onSongNumberRequestHandled={clearSongNumberRequest}
-            readOnly={offlineReadOnly}
             offlineActivities={offlineReadOnly ? offlineLibrary?.activities ?? [] : undefined}
             onActivitiesChanged={scheduleOfflineSync}
             birthdays={offlineReadOnly ? offlineText?.birthdays : birthdays}
