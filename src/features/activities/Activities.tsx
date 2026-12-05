@@ -58,7 +58,7 @@ function readActivityFilters<T extends Record<string, boolean>>(key: string, def
   }
 }
 
-export default function Activities({ currentUser, collapseSignal, birthdays = [], onLoadBirthdays, onActivitiesChanged, offlineItems }: { currentUser: UserAccount | null; collapseSignal?: number; birthdays?: BirthdayCelebrant[]; onLoadBirthdays?: () => Promise<void>; onActivitiesChanged?: () => void; offlineItems?: ChurchActivity[] }) {
+export default function Activities({ currentUser, collapseSignal, birthdays = [], onLoadBirthdays, onActivitiesChanged, offlineItems, notificationRequest, onNotificationHandled }: { notificationRequest?: {id: string | null} | null; onNotificationHandled?: () => void; currentUser: UserAccount | null; collapseSignal?: number; birthdays?: BirthdayCelebrant[]; onLoadBirthdays?: () => Promise<void>; onActivitiesChanged?: () => void; offlineItems?: ChurchActivity[] }) {
   const readOnly = offlineItems !== undefined;
   const now = new Date();
   const [month, setMonth] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1));
@@ -168,13 +168,37 @@ export default function Activities({ currentUser, collapseSignal, birthdays = []
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [collapseSignal, editor, showFilters, openMenu, expandedActivity, dateDetails]);
 
+  const [notificationActivityId, setNotificationActivityId] = useState<string | null>(null);
+  const notifiedActivity = items.find(item => item.id === notificationActivityId);
+  useEffect(() => {
+    if (!notificationRequest || loading || loadError) return;
+    const activity = items.find(item => item.id === notificationRequest.id);
+    if (activity) {
+      setSearch('');
+      setNotificationActivityId(activity.id);
+      setExpandedActivity(activity.id);
+      setSelectedDate(activity.activityDate);
+      setMonth(localDate(activity.activityDate));
+    }
+    onNotificationHandled?.();
+  }, [notificationRequest, loading, loadError, items, onNotificationHandled]);
+  useEffect(() => {
+    if (!notifiedActivity || expandedActivity !== notifiedActivity.id) return;
+    const frame = requestAnimationFrame(() => {
+      const card = document.getElementById(`activity-card-${notifiedActivity.id}`);
+      if (card) scrollActivityBelowHeader(card, document.querySelector<HTMLElement>('[data-app-header]'), false);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [notifiedActivity, expandedActivity]);
+
   const filteredItems = useMemo(() => {
     const query = search.trim().toLowerCase();
     return orderActivityList(items.filter(item => {
+      if (item.id === notifiedActivity?.id) return true;
       if (!gatheringFilters[activityKind(item.title)]) return false;
       return !query || `${item.title} ${item.description || ''}`.toLowerCase().includes(query);
     }), today, clock);
-  }, [items, search, gatheringFilters, today, clock]);
+  }, [items, search, gatheringFilters, today, clock, notifiedActivity]);
   const activitiesByDate = useMemo(() => {
     const result = new Map<string, ChurchActivity[]>();
     for (const item of filteredItems) {
@@ -321,7 +345,7 @@ export default function Activities({ currentUser, collapseSignal, birthdays = []
   const renderCompletedGroups = (groups: typeof activityGroups) => completedMonthList(groups.flatMap(group=>group.items),item=>item.activityDate,(items,key)=>{
     const group=groups.find(group=>group.key===key+'-past')!;
     return renderActivityGroup({...group,items},false);
-  },{kind:'activities',reveal:!!search.trim(),currentYear});
+  },{kind:'activities',reveal:!!search.trim(),revealDate:notifiedActivity?.activityDate,currentYear});
 
   return <div className="relative mx-auto w-full max-w-[640px] pb-16" onClick={() => setOpenMenu(null)}>
     <section ref={calendarRef} data-no-swipe aria-label="Activity calendar" className="touch-pan-y">

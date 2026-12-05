@@ -107,6 +107,8 @@ const Activities = React.lazy(() => import('../features/activities/Activities'))
 type ScheduledSongDraft = Pick<Partial<PracticeGroupEntry>, 'songId' | 'songTitle' | 'lyrics' | 'lyricsMode' | 'lyrics_mode'> & { minusOneLink?: string };
 
 interface SpecialNumberTabProps {
+  activityRequest?: { id: string | null } | null;
+  onActivityRequestHandled?: () => void;
   songNumberRequest?: { id: string } | null;
   onSongNumberRequestHandled?: () => void;
   readOnly?: boolean;
@@ -190,12 +192,16 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
   practiceCloseSignal,
   readOnly = false,
   offlineActivities,
+  activityRequest,
+  onActivityRequestHandled,
   songNumberRequest,
   onSongNumberRequestHandled,
 }) => {
   // Schedules subtabs: Song Numbers (default), Practice, Choir, Outlines, Activities.
   // Keep the existing schedules key so saved selections and song data stay compatible.
   const [activeSubTab, setActiveSubTab] = useSwipeSubtabs<SpecialNumbersSubTab>('special-numbers', 'activities');
+
+  useEffect(() => { if (activityRequest) setActiveSubTab('activities'); }, [activityRequest, setActiveSubTab]);
 
   // Choir state
   const [selectedChoirId, setSelectedChoirId] = useState<string | null>(null);
@@ -1849,7 +1855,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
       </div>
 
       {activeSubTab === 'activities' && (
-        <div className="app-subtab-content"><React.Suspense fallback={<p role="status">Loading activities…</p>}><Activities offlineItems={offlineActivities} key={currentUser?.id || 'guest'} birthdays={birthdays} onLoadBirthdays={onLoadBirthdays} onActivitiesChanged={onActivitiesChanged} currentUser={currentUser} collapseSignal={collapseSignal} /></React.Suspense></div>
+        <div className="app-subtab-content"><React.Suspense fallback={<p role="status">Loading activities…</p>}><Activities notificationRequest={activityRequest} onNotificationHandled={onActivityRequestHandled} offlineItems={offlineActivities} key={currentUser?.id || 'guest'} birthdays={birthdays} onLoadBirthdays={onLoadBirthdays} onActivitiesChanged={onActivitiesChanged} currentUser={currentUser} collapseSignal={collapseSignal} /></React.Suspense></div>
       )}
 
       {/* ========================================================================= */}

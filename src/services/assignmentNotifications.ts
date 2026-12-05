@@ -3,6 +3,7 @@ import { PushNotifications, type PermissionStatus } from '@capacitor/push-notifi
 import { supabase } from '../supabase';
 export interface AssignmentNotification {
   id: string; user_id: string; setlist_id: string | null; kind: 'assigned' | 'updated' | 'removed' | 'practice' | 'announcement' | 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper' | 'backup_setlist' | 'missing_lyrics';
+  activity_id?: string | null;
   completed_at?: string | null; expires_at?: string | null; source_title?: string | null; special_number_id?: string | null;
   title: string; body: string; service_date: string | null; read_at: string | null; created_at: string;
 }
@@ -176,7 +177,7 @@ export async function disableAssignmentPush(accessToken?: string): Promise<void>
     throw new Error('Could not fully disconnect Android notifications.');
   }
 }
-export async function listenForAssignmentPush(userId: string, onOpen: (id: string) => void, onRefresh: () => void, onStatus: (status: PushStatus) => void, onAnnouncement?: () => void, onCalendar?: (kind: 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper') => void): Promise<() => void> {
+export async function listenForAssignmentPush(userId: string, onOpen: (id: string) => void, onRefresh: () => void, onStatus: (status: PushStatus) => void, onAnnouncement?: () => void, onCalendar?: (kind: 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper') => void, onOpenItem?: (item: AssignmentNotification) => void): Promise<() => void> {
   const ownGeneration = ++generation;
   let stopped = false;
   const handles: PluginListenerHandle[] = [];
@@ -206,8 +207,25 @@ export async function listenForAssignmentPush(userId: string, onOpen: (id: strin
     handles.push(await PushNotifications.addListener('pushNotificationReceived', notification => {
       if (live() && (notificationSetlist(notification.data, userId) || isAnnouncementPush(notification.data, userId) || calendarPushKind(notification.data, userId))) onRefresh();
     }));
-    handles.push(await PushNotifications.addListener('pushNotificationActionPerformed', action => {
+    handles.push(await PushNotifications.addListener('pushNotificationActionPerformed', async action => {
       if (!live()) return;
+      const payload = action.notification.data;
+      if (onOpenItem && payload?.userId === userId && typeof payload.notificationId === 'string' && uuidPattern.test(payload.notificationId)) {
+        try {
+          const { data } = await supabase.from('assignment_notifications').select('*')
+            .eq('user_id', userId).eq('id', payload.notificationId).is('dismissed_at', null)
+            .abortSignal(AbortSignal.timeout(10000)).maybeSingle();
+          if (!live()) return;
+          if (data) {
+            onOpenItem(data);
+            onRefresh();
+            return;
+          }
+        } catch { if (!live()) return; }
+        // The inbox can retry loading the notification if connectivity failed.
+        if (live()) { onRefresh(); onAnnouncement?.(); }
+        return;
+      }
       const id = notificationSetlist(action.notification.data, userId);
       if (id) { onRefresh(); onOpen(id); } else if (isAnnouncementPush(action.notification.data, userId)) { onRefresh(); onAnnouncement?.(); }
       else { const kind = calendarPushKind(action.notification.data, userId); if (kind) { onRefresh(); onCalendar?.(kind); } }

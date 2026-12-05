@@ -6,7 +6,7 @@ import { Capacitor } from '@capacitor/core';
 import { supabase } from '../supabase';
 import { hasNewUnreadNotifications, notificationSoundEnabled, playNotificationSound, unlockNotificationSound } from '../utils/notificationSound';
 import { fetchAssignmentNotifications, fetchUnreadNotificationCount, markNotificationsRead, completeNotifications, listenForAssignmentPush, enableAssignmentPush, refreshAssignmentPushPermission, type AssignmentNotification, type NotificationCursor, type PushStatus } from '../services/assignmentNotifications';
-export function useAssignmentNotifications(userId: string | undefined, onOpen: (id: string) => void, onAnnouncement?: () => void, onCalendar?: (kind: 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper') => void, inboxOpen = false) {
+export function useAssignmentNotifications(userId: string | undefined, onOpen: (id: string) => void, onAnnouncement?: () => void, onCalendar?: (kind: 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper') => void, inboxOpen = false, onOpenItem?: (item: AssignmentNotification) => void) {
   const clock = useLiveClock();
   const [items, setItems] = useState<AssignmentNotification[]>([]);
   const [error, setError] = useState('');
@@ -106,13 +106,13 @@ export function useAssignmentNotifications(userId: string | undefined, onOpen: (
     const unlock = () => { if (notificationSoundEnabled(userId)) void unlockNotificationSound(); };
     document.addEventListener('pointerdown', unlock);
     document.addEventListener('keydown', unlock);
-    void listenForAssignmentPush(userId, onOpen, () => void refresh(), status => { if (!disposed) setPushStatus(status); }, onAnnouncement, onCalendar).then(stop => { if (disposed) stop(); else stopPush = stop; });
+    void listenForAssignmentPush(userId, onOpen, () => void refresh(), status => { if (!disposed) setPushStatus(status); }, onAnnouncement, onCalendar, onOpenItem).then(stop => { if (disposed) stop(); else stopPush = stop; });
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, 60000);
     const visible = () => { if (document.visibilityState === 'visible') void refresh(); };
     document.addEventListener('visibilitychange', visible);
     const native = Capacitor.isNativePlatform() ? NativeApp.addListener('appStateChange', state => { if (state.isActive) { void refresh(); void refreshAssignmentPushPermission().then(status => { if (!disposed && status) setPushStatus(status); }).catch(() => { if (!disposed) setPushStatus('error'); }); } }) : null;
     return () => { disposed = true; epoch.current++; stopPush?.(); void supabase.removeChannel(channel); window.clearInterval(timer); document.removeEventListener('visibilitychange', visible); document.removeEventListener('pointerdown', unlock); document.removeEventListener('keydown', unlock); if (native) void native.then(handle => handle.remove()); };
-  }, [userId, onOpen, onAnnouncement, onCalendar, refresh]);
+  }, [userId, onOpen, onAnnouncement, onCalendar, onOpenItem, refresh]);
   const enable = async () => { try { const status = await enableAssignmentPush(); if (status !== 'prompt') setPushStatus(status); } catch { setPushStatus('error'); } };
   const markRead = useCallback(async (ids?: string[]) => {
     const own = epoch.current;

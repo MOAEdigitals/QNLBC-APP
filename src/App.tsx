@@ -8,7 +8,7 @@ import { ExitConfirmation } from './components/ExitConfirmation';
 import { useAssignmentNotifications } from './hooks/useAssignmentNotifications';
 import { useDirectoryAvatars } from './hooks/useDirectoryAvatars';
 import { NotificationInbox } from './components/NotificationInbox';
-import { disableAssignmentPush, flushPendingPushRevocations, requestInitialPushPermission } from './services/assignmentNotifications';
+import { completeNotifications, type AssignmentNotification, disableAssignmentPush, flushPendingPushRevocations, requestInitialPushPermission } from './services/assignmentNotifications';
 import { SwipeNavigationProvider } from './components/SwipeNavigation';
 import { readSetlistShareId } from './utils/setlistSharing';
 import { songResolver, linkSetlist, linkSongEntry, linkPracticeEntry } from './utils/linkedSongs';
@@ -716,6 +716,8 @@ export default function App() {
 
   const [isNotificationInboxOpen, setNotificationInboxOpen] = useState(false);
   const [songNumberRequest, setSongNumberRequest] = useState<{id: string} | null>(null);
+  const [activityRequest, setActivityRequest] = useState<{id: string | null} | null>(null);
+  const clearActivityRequest = useCallback(() => setActivityRequest(null), []);
   const openSongNumberNotification = useCallback((id: string) => {
     setSongNumberRequest({ id });
     setNotificationInboxOpen(false);
@@ -725,7 +727,7 @@ export default function App() {
     }
   }, []);
   const clearSongNumberRequest = useCallback(() => setSongNumberRequest(null), []);
-  useEffect(clearSongNumberRequest, [currentUser?.id, clearSongNumberRequest]);
+  useEffect(() => { clearSongNumberRequest(); clearActivityRequest(); }, [currentUser?.id, clearSongNumberRequest, clearActivityRequest]);
   const [isNotepadOpen, setNotepadOpen] = useState(false);
   useEffect(() => { setNotepadOpen(false); }, [currentUser?.id]);
   const openAssignedSetlist = useCallback((id: string) => {
@@ -735,6 +737,7 @@ export default function App() {
     void fetchSetlists().then(rows => {
       if (!current()) return;
       setSetlists(rows);
+      setNotificationInboxOpen(false);
       pendingSharedSetlist.current = id;
       setSharedLinkRequest(value => value + 1);
     }).catch(() => {
@@ -744,15 +747,38 @@ export default function App() {
   const openAnnouncementInbox = useCallback(() => setNotificationInboxOpen(true), []);
   const [supperRequest, setSupperRequest] = useState(0);
   const openSupper = useCallback(() => { setNotificationInboxOpen(false); setSupperRequest(n => n + 1); setNotepadOpen(true); }, []);
-  const openCalendarNotification = useCallback((kind: 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper') => {
+  const openCalendarNotification = useCallback((kind: 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper', activityId?: string | null) => {
     if (kind === 'lords_supper') { openSupper(); return; }
+    if (kind === 'event') setActivityRequest({ id: activityId ?? null });
     const tab = kind === 'event' ? 'special-numbers' : 'recognitions';
     const recognitionSubtab = kind === 'anniversary' ? 'anniversaries' : kind === 'recognition' ? 'special' : 'birthdays';
     if (tab === 'recognitions') window.dispatchEvent(new CustomEvent('qnlbc-open-recognition', {detail:recognitionSubtab}));
     setNotificationInboxOpen(false);
     window.history.pushState({ tab, recognitionSubtab }, '', `#${tab}`); setCurrentTab(tab);
   }, [openSupper]);
-  const notifications = useAssignmentNotifications(offlineReadOnly ? undefined : currentUser?.id, openAssignedSetlist, openAnnouncementInbox, openCalendarNotification, isNotificationInboxOpen);
+  const openNotificationItem = useCallback((item: AssignmentNotification) => {
+    if (item.user_id !== signedInUserIdRef.current || !captureAccountScope()()) return;
+    if (item.kind === 'missing_lyrics' && item.special_number_id) {
+      openSongNumberNotification(item.special_number_id);
+    } else if (item.setlist_id && item.kind !== 'removed') {
+      openAssignedSetlist(item.setlist_id);
+    } else {
+      switch (item.kind) {
+        case 'event': case 'birthday': case 'anniversary': case 'recognition': case 'lords_supper':
+          openCalendarNotification(item.kind, item.activity_id);
+          break;
+        default:
+          setNotificationInboxOpen(true);
+      }
+    }
+  }, [captureAccountScope, openAssignedSetlist, openCalendarNotification, openSongNumberNotification]);
+  const openPushItem = useCallback((item: AssignmentNotification) => {
+    openNotificationItem(item);
+    if (!item.completed_at && item.user_id === signedInUserIdRef.current && captureAccountScope()()) {
+      void completeNotifications([item.id]).catch(() => {});
+    }
+  }, [captureAccountScope, openNotificationItem]);
+  const notifications = useAssignmentNotifications(offlineReadOnly ? undefined : currentUser?.id, openAssignedSetlist, openAnnouncementInbox, openCalendarNotification, isNotificationInboxOpen, openPushItem);
 
   // Reload data from Supabase
   const reloadAllData = async () => {
@@ -1665,7 +1691,7 @@ export default function App() {
         />
       )}
 
-      {isNotificationInboxOpen && !offlineReadOnly && <NotificationInbox onOpenSongNumber={openSongNumberNotification} onOpenSupper={openSupper} key={currentUser.id} {...notifications} onComplete={notifications.markDone} onEnable={notifications.enable} onRefresh={notifications.refresh} onClose={() => setNotificationInboxOpen(false)} />}
+      {isNotificationInboxOpen && !offlineReadOnly && <NotificationInbox onOpenItem={openNotificationItem} key={currentUser.id} {...notifications} onComplete={notifications.markDone} onEnable={notifications.enable} onRefresh={notifications.refresh} onClose={() => setNotificationInboxOpen(false)} />}
       {isNotepadOpen && <Suspense fallback={<div role="status" className="fixed inset-0 z-[180] bg-white dark:bg-slate-950 p-6">Loading notepad…</div>}><Notepad supperRequest={supperRequest} key={currentUser.id} offlineNotes={offlineReadOnly ? offlineText?.notes ?? [] : undefined} onContentChanged={scheduleOfflineSync} userId={currentUser.id} onClose={() => setNotepadOpen(false)} /></Suspense>}
 
       {/* Main Content Area */}
@@ -1730,6 +1756,8 @@ export default function App() {
         {currentTab === 'special-numbers' && (!offlineReadOnly && (isLoadingCoreData || !loadedSectionsRef.current.has('special-numbers')) ? <TabLoadingSkeleton /> : (
           <SpecialNumberTab
             readOnly={offlineReadOnly}
+            activityRequest={activityRequest}
+            onActivityRequestHandled={clearActivityRequest}
             songNumberRequest={songNumberRequest}
             onSongNumberRequestHandled={clearSongNumberRequest}
             offlineActivities={offlineReadOnly ? offlineLibrary?.activities ?? [] : undefined}

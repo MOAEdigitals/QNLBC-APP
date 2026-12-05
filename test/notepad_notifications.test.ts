@@ -328,7 +328,7 @@ test('opening a Lyrics needed notification opens its exact Song Number even from
     const render = (completed_at: string | null) => act(() => root.render(React.createElement(exports.NotificationInbox, {
       items: [{ ...item, completed_at }], unreadCount: 0, pushStatus: 'web',
       onComplete: async (ids: string[]) => { marked.push(...ids); },
-      onOpenSongNumber: (id: string) => opened.push(id),
+      onOpenItem: (notification: typeof item) => opened.push(notification.special_number_id),
     })));
     const click = () => Array.from(document.querySelectorAll('button')).find(button => button.textContent?.includes('Lyrics needed'))!.click();
     await render(null);
