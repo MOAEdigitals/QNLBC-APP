@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { downloadYoutubeMp3, youtubeMp3VideoId } from '../services/youtubeMp3';
 import { SuccessIcon, CopyIcon as Copy, LoadingIcon as Loader2 } from './AnimatedIcons';
 import { copyWithFeedback } from '../services/clipboard';
 import { formatFreeShowLyrics } from '../utils/freeShowLyrics';
@@ -978,19 +980,48 @@ if (isEditing && !savingSongRef.current) {
     }
   };
 
-  const renderAttachmentActions = (attachment: SongAttachment) => (
+  const [convertingTrack, setConvertingTrack] = useState<string | null>(null);
+  const [downloadErrors, setDownloadErrors] = useState<Record<string, string>>({});
+  const conversionLock = useRef(false);
+
+  async function convertTrack(attachment: SongAttachment, videoId: string) {
+    if (conversionLock.current) return;
+    conversionLock.current = true;
+    setOpenAttachmentMenuId(null);
+    setConvertingTrack(attachment.id);
+    setDownloadErrors({});
+    try {
+      await downloadYoutubeMp3(videoId, attachment.name);
+    } catch (error) {
+      setDownloadErrors({ [attachment.id]: (error as Error).message });
+    } finally {
+      conversionLock.current = false;
+      setConvertingTrack(null);
+    }
+  }
+
+  const renderAttachmentActions = (attachment: SongAttachment) => {
+    const videoId = !Capacitor.isNativePlatform() && youtubeMp3VideoId(attachment.urlOrData || attachment.url || '');
+    return (
     <div data-attachment-actions={attachment.id} className="relative shrink-0" onClick={(event) => event.stopPropagation()}>
       <button type="button" aria-expanded={openAttachmentMenuId === attachment.id} aria-label={`Actions for ${attachment.name}`} title="Track actions" onClick={(event) => { event.stopPropagation(); setOpenAttachmentMenuId(current => current === attachment.id ? null : attachment.id); }} className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-white">
         <MoreHorizontal className="h-4 w-4" />
       </button>
+      {convertingTrack === attachment.id && <span role="status" className="absolute right-0 z-30 whitespace-nowrap rounded-md bg-white px-2 py-1 text-xs shadow dark:bg-slate-900">Preparing MP3…</span>}
+      {downloadErrors[attachment.id] && <div role="alert" className="absolute right-0 z-30 w-52 rounded-lg bg-white p-2 text-xs text-rose-700 shadow-lg dark:bg-slate-900 dark:text-rose-300">
+        {downloadErrors[attachment.id]}
+        <button type="button" className="ml-2 underline" onClick={() => setDownloadErrors({})}>Dismiss</button>
+      </div>}
       {openAttachmentMenuId === attachment.id && (
         <div className="absolute right-0 top-9 z-30 w-32 rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+          {videoId && <button type="button" disabled={!!convertingTrack} onClick={() => void convertTrack(attachment, videoId)} className="flex min-h-10 w-full items-center rounded-lg px-3 text-left text-xs font-semibold hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800">Download MP3</button>}
           <button type="button" onClick={(event) => handleOpenEditAttachment(attachment, event)} className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"><Edit3 className="h-3.5 w-3.5" />Edit</button>
           <button type="button" onClick={(event) => handleDeleteAttachment(attachment.id, event)} className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"><Trash2 className="h-3.5 w-3.5" />Delete</button>
         </div>
       )}
     </div>
-  );
+    );
+  };
 
   const handleExecuteAddToSetlist = () => {
     if (!selectedSong) return;
