@@ -18,9 +18,11 @@ const item = (override: Partial<AssignmentNotification> = {}): AssignmentNotific
   body:'Sunday Service is on November 22 at 10 AM.',service_date:'2026-11-22',read_at:null,
   created_at:'2026-11-21T00:00:00Z',source_title:'Sunday Service',...override,
 });
-test('relative notification copy removes duplicate event text and keeps the time', () => {
-  assert.deepEqual(notificationCopy(item(),new Date('2026-11-22T09:00:00+08:00')), {title:'Sunday Service is today!',body:'10 AM'});
-  assert.deepEqual(notificationCopy(item(),new Date('2026-11-21T09:00:00+08:00')), {title:'Sunday Service is tomorrow!',body:'10 AM'});
+test('Activity copy shows an event heading and a short schedule message', () => {
+  assert.deepEqual(notificationCopy(item(),new Date('2026-11-22T09:00:00+08:00')), {title:'Sunday Service',body:'Sunday Service is scheduled today at 10 AM.'});
+  assert.deepEqual(notificationCopy(item(),new Date('2026-11-21T09:00:00+08:00')), {title:'Sunday Service',body:'Sunday Service is scheduled tomorrow at 10 AM.'});
+  assert.deepEqual(notificationCopy(item({body:''}),new Date('2026-11-22T09:00:00+08:00')), {title:'Sunday Service',body:'Sunday Service is scheduled today.'});
+  assert.deepEqual(notificationCopy(item({body:'Sunday Service is scheduled today at 10:00 AM.'}),new Date('2026-11-23T09:00:00+08:00')), {title:'Sunday Service',body:'Sunday Service is scheduled on Nov 22, 2026 at 10:00 AM.'});
   assert.deepEqual(notificationCopy(item({kind:'assigned',title:'You’re on today’s setlist!',body:'You’re assigned as Presider.'}),new Date('2026-11-22T09:00:00+08:00')), {title:'You’re on today’s setlist!',body:'Presider'});
 });
 test('Done is distinct from read and keeps the card available after the event ends', () => {

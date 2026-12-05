@@ -36,10 +36,8 @@ export function notificationCopy(item: AssignmentNotification, now: Date): { tit
   const name = item.source_title || legacy || cleanTitle;
   if (item.kind === 'event') {
     const time = /\bat (\d{1,2}(?::\d{2})?\s*[AP]M)[.!]?$/i.exec(body)?.[1];
-    return {
-      title: today || tomorrow ? name + ' is ' + (today ? 'today!' : 'tomorrow!') : name,
-      body: [today || tomorrow ? '' : date, time].filter(Boolean).join(' · '),
-    };
+    const schedule = [when, time && 'at ' + time].filter(Boolean).join(' ');
+    return { title: name, body: schedule ? `${name} is scheduled ${schedule}.` : body || 'See Activities for the schedule.' };
   }
   if (item.kind === 'birthday') {
     const birthdayName = name.replace(/[’']s birthday!?$/i, '');
