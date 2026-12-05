@@ -5,7 +5,7 @@ declare
   event_day date := (now() at time zone 'Asia/Manila')::date;
   service_id uuid := gen_random_uuid();
   meeting_id uuid := gen_random_uuid();
-  setlist_id uuid := gen_random_uuid();
+  test_setlist_id uuid := gen_random_uuid();
 begin
   insert into public.church_activities(id,title,activity_date,activity_time) values
     (service_id,'Sunday Service',event_day,'09:00'),
@@ -17,10 +17,10 @@ begin
     and title='Sunday Service' and body='Sunday Service is scheduled today at 9:00 AM.' and expires_at is not null);
   assert exists(select from public.assignment_notifications where activity_id=meeting_id
     and title='Prayer Meeting' and body='Prayer Meeting is scheduled tomorrow.');
-  insert into public.setlists(id,service_date,presider) values(setlist_id,event_day,'Test');
+  insert into public.setlists(id,service_date,presider) values(test_setlist_id,event_day,'Test');
   insert into public.assignment_notifications(user_id,kind,setlist_id,slot,service_date,title,body,event_key)
-    values(recipient,'practice',setlist_id,'worship',event_day,'Placeholder','','test-setlist:'||setlist_id);
-  assert exists(select from public.assignment_notifications where event_key='test-setlist:'||setlist_id
+    values(recipient,'practice',test_setlist_id,'worship',event_day,'Placeholder','','test-setlist:'||test_setlist_id);
+  assert exists(select from public.assignment_notifications where event_key='test-setlist:'||test_setlist_id
     and title='Setlist reminder' and body='You are the Worship Song Leader today.');
 end $$;
 rollback;
