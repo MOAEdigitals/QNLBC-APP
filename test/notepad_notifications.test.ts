@@ -307,3 +307,25 @@ test('clearing a Manila day affects only its cards and Undo restores them', asyn
     assert.doesNotMatch(document.querySelector('#root')!.textContent!, /Undo/);
   });
 });
+
+test('opening a Lyrics needed notification opens its exact Song Number even from Done history', async () => {
+  const opened: string[] = [];
+  const marked: string[] = [];
+  const item = { id: 'reminder', kind: 'missing_lyrics', special_number_id: 'song-number', title: 'Lyrics needed',
+    body: 'Add lyrics.', service_date: '2026-12-06', created_at: '2026-12-06T00:00:00Z', completed_at: '2026-12-06T01:00:00Z' };
+  await fixture('src/components/NotificationInbox.tsx', {}, async (exports, root) => {
+    const render = (completed_at: string | null) => act(() => root.render(React.createElement(exports.NotificationInbox, {
+      items: [{ ...item, completed_at }], unreadCount: 0, pushStatus: 'web',
+      onComplete: async (ids: string[]) => { marked.push(...ids); },
+      onOpenSongNumber: (id: string) => opened.push(id),
+    })));
+    const click = () => Array.from(document.querySelectorAll('button')).find(button => button.textContent?.includes('Lyrics needed'))!.click();
+    await render(null);
+    await act(click);
+    await render(item.completed_at);
+    await act(click);
+    assert.deepEqual(marked, ['reminder']);
+    assert.deepEqual(opened, ['song-number', 'song-number']);
+  });
+});
+

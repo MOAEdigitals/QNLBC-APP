@@ -19,6 +19,7 @@ interface Props {
   onEnable: () => Promise<void>;
   onRefresh: () => Promise<void>;
   onClose: () => void;
+  onOpenSongNumber?: (id: string) => void;
 }
 const manilaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
 const manilaTime = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' });
@@ -37,7 +38,7 @@ const categories = {
   missing_lyrics: { label: 'Song Numbers', Icon: Music, color: 'bg-orange-600', surface: 'bg-orange-50 dark:bg-orange-950' },
 };
 
-export function NotificationInbox({ items, unreadCount, loading, error, hasMore, loadingMore, moreError, loadMore, pushStatus, onComplete, onEnable, onRefresh, onClose }: Props) {
+export function NotificationInbox({ items, unreadCount, loading, error, hasMore, loadingMore, moreError, loadMore, pushStatus, onComplete, onEnable, onRefresh, onClose, onOpenSongNumber }: Props) {
   const clock = useLiveClock();
   const now = new Date(clock);
   const [opening, setOpening] = useState<string | null>(null);
@@ -100,7 +101,10 @@ export function NotificationInbox({ items, unreadCount, loading, error, hasMore,
     setOpening(item.id); setReadError('');
     try { if (!notificationDone(item,clock)) await onComplete([item.id]); }
     catch (e) { setReadError((e as Error).message); }
-    finally { setOpening(null); }
+    finally {
+      setOpening(null);
+      if (item.kind === 'missing_lyrics' && item.special_number_id) onOpenSongNumber?.(item.special_number_id);
+    }
   };
   return <div role="dialog" aria-modal="true" aria-labelledby="notifications-title" className="ui-viewport-screen fixed inset-0 z-[190] bg-white dark:bg-slate-950 flex flex-col" style={{ paddingTop: 'var(--app-safe-top)', paddingBottom: 'var(--app-safe-bottom)' }}>
     <header className="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 p-4">

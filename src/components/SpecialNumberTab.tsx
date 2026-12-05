@@ -107,6 +107,8 @@ const Activities = React.lazy(() => import('../features/activities/Activities'))
 type ScheduledSongDraft = Pick<Partial<PracticeGroupEntry>, 'songId' | 'songTitle' | 'lyrics' | 'lyricsMode' | 'lyrics_mode'> & { minusOneLink?: string };
 
 interface SpecialNumberTabProps {
+  songNumberRequest?: { id: string } | null;
+  onSongNumberRequestHandled?: () => void;
   readOnly?: boolean;
   offlineActivities?: ChurchActivity[];
   birthdays?: BirthdayCelebrant[];
@@ -188,6 +190,8 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
   practiceCloseSignal,
   readOnly = false,
   offlineActivities,
+  songNumberRequest,
+  onSongNumberRequestHandled,
 }) => {
   // Schedules subtabs: Song Numbers (default), Practice, Choir, Outlines, Activities.
   // Keep the existing schedules key so saved selections and song data stay compatible.
@@ -209,6 +213,23 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
   const [isEditingSchedule, setIsEditingSchedule] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState<Partial<SpecialNumberEntry> | null>(null);
   const [scheduleSearchQuery, setScheduleSearchQuery] = useState('');
+  const [notificationTargetId, setNotificationTargetId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!songNumberRequest) return;
+    setScheduleSearchQuery('');
+    setActiveSubTab('schedules');
+    setSelectedEntryId(songNumberRequest.id);
+    setNotificationTargetId(songNumberRequest.id);
+    onSongNumberRequestHandled?.();
+  }, [songNumberRequest, setActiveSubTab, onSongNumberRequestHandled]);
+  useEffect(() => {
+    if (activeSubTab !== 'schedules' || !notificationTargetId) return;
+    const card = document.getElementById(`schedule-card-${notificationTargetId}`);
+    if (!card) return;
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: 'center' });
+    setNotificationTargetId(null);
+  }, [activeSubTab, notificationTargetId, specialNumbers]);
   const [syncedNotice, setSyncedNotice] = useState(false);
 
   // Practice state
@@ -1709,6 +1730,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                     <div
                       key={item.id}
                       id={`schedule-card-${item.id}`}
+                      tabIndex={-1}
                       data-past={isPast || undefined}
                       data-upcoming-card={today ? 'today' : isSoonest ? 'next-up' : !isPast && !today && item.id === followingEntry?.id ? 'upcoming' : undefined}
                       onClick={(e) => {
@@ -1724,7 +1746,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                           setSelectedEntryId(item.id);
                         }
                       }}
-                      className={`app-date-card p-4 rounded-2xl border transition-all ${canExpand ? 'cursor-pointer' : ''} ${
+                      className={`app-date-card p-4 rounded-2xl border transition-all ${canExpand ? 'cursor-pointer' : ''} ${selectedEntryId === item.id && !canExpand ? 'ring-2 ring-blue-500' : ''} ${
                         isPast
                           ? `bg-slate-100/60 dark:bg-slate-900/40 border-slate-200/60 dark:border-slate-800/60 text-slate-500 ${
                               isSelected ? 'ring-2 ring-slate-400 dark:ring-slate-600' : ''
@@ -1836,6 +1858,9 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
       {/* ========================================================================= */}
       {activeSubTab === 'schedules' && (
         <div className="app-subtab-content space-y-4">
+          {notificationTargetId && !specialNumbers.some(item => item.id === notificationTargetId) && (
+            <p role="status" className="rounded-lg bg-slate-100 p-3 text-sm dark:bg-slate-800">This Song Number is no longer available.</p>
+          )}
 
           {/* Vacant Fellowship / Event Alerts */}
           {!readOnly && vacantEvents.length > 0 && (

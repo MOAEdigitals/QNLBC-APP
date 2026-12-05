@@ -715,6 +715,17 @@ export default function App() {
   }, []);
 
   const [isNotificationInboxOpen, setNotificationInboxOpen] = useState(false);
+  const [songNumberRequest, setSongNumberRequest] = useState<{id: string} | null>(null);
+  const openSongNumberNotification = useCallback((id: string) => {
+    setSongNumberRequest({ id });
+    setNotificationInboxOpen(false);
+    setCurrentTab('special-numbers');
+    if (window.location.hash !== '#special-numbers') {
+      window.history.pushState({ tab: 'special-numbers' }, '', '#special-numbers');
+    }
+  }, []);
+  const clearSongNumberRequest = useCallback(() => setSongNumberRequest(null), []);
+  useEffect(clearSongNumberRequest, [currentUser?.id, clearSongNumberRequest]);
   const [isNotepadOpen, setNotepadOpen] = useState(false);
   useEffect(() => { setNotepadOpen(false); }, [currentUser?.id]);
   const openAssignedSetlist = useCallback((id: string) => {
@@ -1651,7 +1662,7 @@ export default function App() {
         />
       )}
 
-      {isNotificationInboxOpen && !offlineReadOnly && <NotificationInbox key={currentUser.id} {...notifications} onComplete={notifications.markDone} onEnable={notifications.enable} onRefresh={notifications.refresh} onClose={() => setNotificationInboxOpen(false)} />}
+      {isNotificationInboxOpen && !offlineReadOnly && <NotificationInbox onOpenSongNumber={openSongNumberNotification} key={currentUser.id} {...notifications} onComplete={notifications.markDone} onEnable={notifications.enable} onRefresh={notifications.refresh} onClose={() => setNotificationInboxOpen(false)} />}
       {isNotepadOpen && <Suspense fallback={<div role="status" className="fixed inset-0 z-[180] bg-white dark:bg-slate-950 p-6">Loading notepad…</div>}><Notepad key={currentUser.id} offlineNotes={offlineReadOnly ? offlineText?.notes ?? [] : undefined} onContentChanged={scheduleOfflineSync} userId={currentUser.id} onClose={() => setNotepadOpen(false)} /></Suspense>}
 
       {/* Main Content Area */}
@@ -1715,6 +1726,8 @@ export default function App() {
 
         {currentTab === 'special-numbers' && (!offlineReadOnly && (isLoadingCoreData || !loadedSectionsRef.current.has('special-numbers')) ? <TabLoadingSkeleton /> : (
           <SpecialNumberTab
+            songNumberRequest={songNumberRequest}
+            onSongNumberRequestHandled={clearSongNumberRequest}
             readOnly={offlineReadOnly}
             offlineActivities={offlineReadOnly ? offlineLibrary?.activities ?? [] : undefined}
             onActivitiesChanged={scheduleOfflineSync}
