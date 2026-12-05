@@ -308,6 +308,17 @@ test('clearing a Manila day affects only its cards and Undo restores them', asyn
   });
 });
 
+test('opening a supper reminder shows the saved note with delete inside its menu', async () => {
+  const saved = { id: 'one', user_id: 'owner', title: 'Lord Supper', body: 'My service notes', revision: 1 };
+  await fixture('src/features/notepad/Notepad.tsx', {loadNotes: async () => [saved], openSupperNote: async () => saved}, async (exports, root) => {
+    await act(() => root.render(React.createElement(exports.default, {userId: 'owner', supperRequest: 1, onClose() {}})));
+    assert.equal(document.querySelector<HTMLTextAreaElement>('textarea')?.value, saved.body);
+    assert.ok(!document.body.textContent?.includes('Delete note'));
+    await act(() => label('Note options').click());
+    assert.ok(document.body.textContent?.includes('Delete note'));
+  });
+});
+
 test('opening a Lyrics needed notification opens its exact Song Number even from Done history', async () => {
   const opened: string[] = [];
   const marked: string[] = [];
@@ -328,4 +339,3 @@ test('opening a Lyrics needed notification opens its exact Song Number even from
     assert.deepEqual(opened, ['song-number', 'song-number']);
   });
 });
-

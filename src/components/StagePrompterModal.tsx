@@ -2,6 +2,7 @@ import { useBackLayer } from '../hooks/useBackLayer';
 import { useLyricsScreenAwake } from './LyricsScreenAwake';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import type { StageSong } from '../utils/setlistStageSongs';
+import { observeLyricsScroll } from '../utils/lyricsScrollSnap';
 import {
   X,
   Maximize2,
@@ -88,6 +89,7 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
   const sectionButtonsRef = useRef<HTMLDivElement>(null);
   const jumpScrollTopRef = useRef<number | null>(null);
   const scrollFrame = useRef(0);
+  const snapGesture = useRef<ReturnType<typeof observeLyricsScroll> | null>(null);
   const sectionElementsRef = useRef(new Map<string, HTMLElement>());
   const [selectedId, setActiveSectionId] = useState<string | null>(null);
   const [sequenceStep, setSequenceStep] = useState<{ id: string; index: number } | null>(null);
@@ -331,23 +333,26 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
     ? sequenceStep.index
     : sequence.findIndex(section => section.id === activeSectionId);
   const nextSection = sequence[currentStep + 1];
+  const animateScroll = (container: HTMLElement, to: number, duration: number) => {
+    window.cancelAnimationFrame(scrollFrame.current);
+    const from = container.scrollTop;
+    const started = performance.now();
+    const animate = (now: number) => {
+      const progress = Math.min(1, Math.max(0, (now - started) / duration));
+      container.scrollTo({ top: from + (to - from) * (1 - (1 - progress) ** 3), behavior: 'instant' });
+      if (progress < 1) scrollFrame.current = window.requestAnimationFrame(animate);
+    };
+    if (scrollBehavior() === 'instant') container.scrollTo({ top: to, behavior: 'instant' });
+    else scrollFrame.current = window.requestAnimationFrame(animate);
+  };
   const jumpToSection = (sectionId: string, step?: number) => {
+    snapGesture.current?.cancel();
     const el = sectionElementsRef.current.get(sectionId);
     const container = scrollContainerRef.current;
     if (el && container) {
       const top = container.scrollTop + el.getBoundingClientRect().top - container.getBoundingClientRect().top;
       jumpScrollTopRef.current = Math.max(0, top);
-      window.cancelAnimationFrame(scrollFrame.current);
-      const from = container.scrollTop;
-      const to = jumpScrollTopRef.current;
-      const started = performance.now();
-      const animate = (now: number) => {
-        const progress = Math.min(1, Math.max(0, (now - started) / 140));
-        container.scrollTo({ top: from + (to - from) * (1 - (1 - progress) ** 3), behavior: 'instant' });
-        if (progress < 1) scrollFrame.current = window.requestAnimationFrame(animate);
-      };
-      if (scrollBehavior() === 'instant') container.scrollTo({ top: to, behavior: 'instant' });
-      else scrollFrame.current = window.requestAnimationFrame(animate);
+      animateScroll(container, jumpScrollTopRef.current, 140);
       setActiveSectionId(sectionId);
       const index = step ?? (sequence[currentStep + 1]?.id === sectionId ? currentStep + 1
         : sequence[currentStep]?.id === sectionId ? currentStep : sequence.findIndex(section => section.id === sectionId));
@@ -391,7 +396,12 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
     const manualEvents = ['pointerdown', 'wheel', 'keydown'];
     manualEvents.forEach(event => container.addEventListener(event, resumeManualScroll, { passive: true }));
     container.addEventListener('scroll', handleScroll, { passive: true });
+    const gesture = observeLyricsScroll(container, () => sectionElementsRef.current.values(),
+      top => animateScroll(container, top, 85));
+    snapGesture.current = gesture;
     return () => {
+      gesture.dispose();
+      snapGesture.current = null;
       window.cancelAnimationFrame(scrollFrame.current);
       manualEvents.forEach(event => container.removeEventListener(event, resumeManualScroll));
       resize.disconnect();
@@ -598,7 +608,7 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
                 <div data-selectable-text
                   className={`font-sans whitespace-pre-wrap break-words font-medium tracking-normal ${currentFont.cssClass} ${section.kind === 'chorus' ? text : ''}`}
                 >
-                  {section.lines.join('\n')}
+                  {section.lines.join('\n').replace(/^(?:[^\S\n]*\n)+/, '').trimEnd()}
                 </div>
                 </div>
               </section>

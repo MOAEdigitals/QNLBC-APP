@@ -14,6 +14,7 @@ const migrationCheckpoints = {
   '20261030161919_directory_profile_avatars.sql': ['profile_avatars.sql'],
   '20261031024932_service_reminders_and_notification_read.sql': ['notification_schedules.sql'],
   '20261102145656_recognition_reminders.sql': ['recognition_reminders.sql'],
+  '20261204004016_lords_supper_reminder.sql': ['lords_supper.sql'],
   '20261201111437_account_recovery_and_device_revocation.sql': ['account_recovery.sql'],
 };
 

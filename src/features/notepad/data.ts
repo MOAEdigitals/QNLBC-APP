@@ -1,7 +1,16 @@
 import { supabase } from '../../supabase';
 import { latestRead, beginReadMutation } from '../../services/latestRead';
 import { readAllPages } from '../../services/readAllPages';
+export async function openSupperNote(userId: string): Promise<PersonalNote> {
+  const finish = beginReadMutation(`notes:${userId}`);
+  try {
+    const { data, error } = await supabase.rpc('open_lords_supper_note').single<PersonalNote>();
+    if (error || !data || data.user_id !== userId) throw new Error('Could not open your Lord’s Supper note. Please retry.');
+    return data;
+  } finally { finish(); }
+}
 export interface PersonalNote {
+  supper_note?: boolean;
   id: string; user_id: string; title: string; body: string; revision: number;
   created_at: string; updated_at: string; deleted_at: string | null;
 }
