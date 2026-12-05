@@ -22,6 +22,15 @@ export function notificationCopy(item: AssignmentNotification, now: Date): { tit
   const role = /^(?:New assignment|Assignment updated|Assignment removed|Assignment reminder):\s*(.+)$/i.exec(item.title)?.[1]
     ?? /(?:assigned as|setlist as)\s+(.+?)(?:\s+(?:on|for)\s+|[.!]?$)/i.exec(body)?.[1]?.trim();
   if (item.kind === 'announcement') return { title: item.title, body };
+  if (item.kind === 'practice' && (today || item.title === 'Setlist reminder')) {
+    const assignedRole = role ?? /^You are the (.+?) today\.$/i.exec(body)?.[1];
+    return {
+      title: 'Setlist reminder',
+      body: assignedRole
+        ? today ? `You are the ${assignedRole} today.` : `You were assigned as ${assignedRole}${when ? ' ' + when : ''}.`
+        : today ? 'You are on today’s setlist.' : body,
+    };
+  }
   if (item.kind === 'assigned' || item.kind === 'practice') return {
     title: today ? 'You’re on today’s setlist!' : tomorrow ? 'You’re on tomorrow’s setlist!' : 'You’re on the setlist!',
     body: [role, today || tomorrow ? '' : date, item.kind === 'assigned' && /song leader/i.test(role || '') ? 'Listen and rehearse.' : ''].filter(Boolean).join(' · '),

@@ -60,3 +60,11 @@ test('birthday is one continuous greeting with the name marked for emphasis', ()
   const old=notificationCopy(item({kind:'birthday',source_title:'Sis Joy'}),new Date('2026-11-23T09:00:00+08:00'));
   assert.doesNotMatch(old.title,/today/,'an older birthday card never calls its past event today');
 });
+
+test('same-day setlist reminders give the recipient’s role under a short heading', () => {
+  const today = new Date('2026-11-22T09:00:00+08:00');
+  const expected = {title:'Setlist reminder',body:'You are the Worship Song Leader today.'};
+  assert.deepEqual(notificationCopy(item({kind:'practice',title:'You’re on today’s setlist!',body:'You’re assigned as Worship Song Leader.'}),today),expected);
+  assert.deepEqual(notificationCopy(item({kind:'practice',...expected}),today),expected);
+  assert.equal(notificationCopy(item({kind:'practice',...expected}),new Date('2026-11-23T09:00:00+08:00')).body,'You were assigned as Worship Song Leader on Nov 22, 2026.');
+});
