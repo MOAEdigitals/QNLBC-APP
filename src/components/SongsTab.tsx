@@ -46,6 +46,7 @@ import {
   ChevronDown,
   ChevronUp,
   MoreHorizontal,
+  Download,
   Repeat,
   Sparkles,
   BookmarkCheck,
@@ -982,21 +983,37 @@ if (isEditing && !savingSongRef.current) {
 
   const [convertingTrack, setConvertingTrack] = useState<string | null>(null);
   const [downloadErrors, setDownloadErrors] = useState<Record<string, string>>({});
-  const conversionLock = useRef(false);
+  const [readyDownload, setReadyDownload] = useState<{ id: string; href: string; filename: string } | null>(null);
+  const conversion = useRef<AbortController | null>(null);
+  useEffect(() => () => conversion.current?.abort(), []);
+  useEffect(() => () => { if (readyDownload) URL.revokeObjectURL(readyDownload.href); }, [readyDownload]);
 
   async function convertTrack(attachment: SongAttachment, videoId: string) {
-    if (conversionLock.current) return;
-    conversionLock.current = true;
+    if (conversion.current) return;
+    const controller = new AbortController();
+    conversion.current = controller;
     setOpenAttachmentMenuId(null);
+    setReadyDownload(null);
     setConvertingTrack(attachment.id);
     setDownloadErrors({});
     try {
-      await downloadYoutubeMp3(videoId, attachment.name);
+      const file = await downloadYoutubeMp3(videoId, attachment.name, controller.signal);
+      if (controller.signal.aborted) {
+        URL.revokeObjectURL(file.href);
+        return;
+      }
+      setReadyDownload({ id: attachment.id, ...file });
+      const link = document.createElement('a');
+      link.href = file.href;
+      link.download = file.filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
     } catch (error) {
-      setDownloadErrors({ [attachment.id]: (error as Error).message });
+      if (!controller.signal.aborted) setDownloadErrors({ [attachment.id]: (error as Error).message });
     } finally {
-      conversionLock.current = false;
-      setConvertingTrack(null);
+      conversion.current = null;
+      if (!controller.signal.aborted) setConvertingTrack(null);
     }
   }
 
@@ -1004,19 +1021,22 @@ if (isEditing && !savingSongRef.current) {
     const videoId = !Capacitor.isNativePlatform() && youtubeMp3VideoId(attachment.urlOrData || attachment.url || '');
     return (
     <div data-attachment-actions={attachment.id} className="relative shrink-0" onClick={(event) => event.stopPropagation()}>
-      <button type="button" aria-expanded={openAttachmentMenuId === attachment.id} aria-label={`Actions for ${attachment.name}`} title="Track actions" onClick={(event) => { event.stopPropagation(); setOpenAttachmentMenuId(current => current === attachment.id ? null : attachment.id); }} className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-white">
+      <button type="button" aria-expanded={openAttachmentMenuId === attachment.id} aria-label={`Actions for ${attachment.name}`} title="Track actions" onClick={(event) => { event.stopPropagation(); setOpenAttachmentMenuId(current => current === attachment.id ? null : attachment.id); }} className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-white">
         <MoreHorizontal className="h-4 w-4" />
       </button>
       {convertingTrack === attachment.id && <span role="status" className="absolute right-0 z-30 whitespace-nowrap rounded-md bg-white px-2 py-1 text-xs shadow dark:bg-slate-900">Preparing MP3…</span>}
+      {readyDownload?.id === attachment.id && <a href={readyDownload.href} download={readyDownload.filename} className="absolute right-0 top-full z-20 flex min-h-11 items-center gap-2 whitespace-nowrap rounded-lg bg-white px-3 text-sm font-semibold text-blue-700 shadow-lg dark:bg-slate-900 dark:text-blue-300">
+        <Download className="size-4" aria-hidden="true" /> Save MP3
+      </a>}
       {downloadErrors[attachment.id] && <div role="alert" className="absolute right-0 z-30 w-52 rounded-lg bg-white p-2 text-xs text-rose-700 shadow-lg dark:bg-slate-900 dark:text-rose-300">
         {downloadErrors[attachment.id]}
         <button type="button" className="ml-2 underline" onClick={() => setDownloadErrors({})}>Dismiss</button>
       </div>}
       {openAttachmentMenuId === attachment.id && (
-        <div className="absolute right-0 top-9 z-30 w-32 rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-          {videoId && <button type="button" disabled={!!convertingTrack} onClick={() => void convertTrack(attachment, videoId)} className="flex min-h-10 w-full items-center rounded-lg px-3 text-left text-xs font-semibold hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800">Download MP3</button>}
-          <button type="button" onClick={(event) => handleOpenEditAttachment(attachment, event)} className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"><Edit3 className="h-3.5 w-3.5" />Edit</button>
-          <button type="button" onClick={(event) => handleDeleteAttachment(attachment.id, event)} className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"><Trash2 className="h-3.5 w-3.5" />Delete</button>
+        <div className="absolute right-0 top-full z-30 w-44 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+          {videoId && <button type="button" disabled={!!convertingTrack} onClick={() => void convertTrack(attachment, videoId)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"><Download className="size-4 shrink-0" aria-hidden="true" />Download MP3</button>}
+          <button type="button" onClick={(event) => handleOpenEditAttachment(attachment, event)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"><Edit3 className="size-4 shrink-0" />Edit</button>
+          <button type="button" onClick={(event) => handleDeleteAttachment(attachment.id, event)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"><Trash2 className="size-4 shrink-0" />Delete</button>
         </div>
       )}
     </div>
