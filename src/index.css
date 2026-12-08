@@ -184,6 +184,7 @@ input[type="search"]::-ms-clear { display: none; width: 0; height: 0; }
   font-weight: 600;
   transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
 }
+.outlines-subtabs .app-subtab { min-height: 38px; }
 .app-subtab-label { white-space: nowrap; }
 @container (width < 340px) {
   .app-subtab > svg { display: none; }
