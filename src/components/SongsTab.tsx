@@ -4,7 +4,7 @@ import { SuccessIcon, CopyIcon as Copy, LoadingIcon as Loader2 } from './Animate
 import { copyWithFeedback } from '../services/clipboard';
 import { formatFreeShowLyrics } from '../utils/freeShowLyrics';
 import { SongCategorySheet } from './SongCategorySheet';
-import { confirmAction } from '../services/appDialogs';
+import { confirmAction, showAppMessage } from '../services/appDialogs';
 import { SheetSelect } from './SheetSelect';
 import { BottomSheet } from './BottomSheet';
 import { getUpcomingSongSchedule } from '../utils/songSchedule';
@@ -1015,7 +1015,6 @@ if (isEditing && !savingSongRef.current) {
   };
 
   const [convertingTrack, setConvertingTrack] = useState<string | null>(null);
-  const [downloadErrors, setDownloadErrors] = useState<Record<string, string>>({});
   const [readyDownload, setReadyDownload] = useState<{ id: string; href: string; filename: string } | null>(null);
   const conversion = useRef<AbortController | null>(null);
   useEffect(() => () => conversion.current?.abort(), []);
@@ -1028,7 +1027,6 @@ if (isEditing && !savingSongRef.current) {
     setOpenAttachmentMenuId(null);
     setReadyDownload(null);
     setConvertingTrack(attachment.id);
-    setDownloadErrors({});
     try {
       const file = await downloadYoutubeMp3(videoId, attachment.name, controller.signal);
       if (controller.signal.aborted) {
@@ -1043,7 +1041,10 @@ if (isEditing && !savingSongRef.current) {
       link.click();
       link.remove();
     } catch (error) {
-      if (!controller.signal.aborted) setDownloadErrors({ [attachment.id]: (error as Error).message });
+      if (!controller.signal.aborted) {
+        const detail = error instanceof Error ? error.message : 'The conversion failed. Please try again.';
+        void showAppMessage(`Could not download the MP3.\n\n${detail}`);
+      }
     } finally {
       conversion.current = null;
       if (!controller.signal.aborted) setConvertingTrack(null);
@@ -1072,10 +1073,6 @@ if (isEditing && !savingSongRef.current) {
       {file && <a href={file.href} download={file.filename} aria-label="Save MP3" title="Save MP3" className="absolute right-full top-0 grid size-11 place-items-center rounded-lg text-blue-700 dark:text-blue-300">
         <Download className="size-4" aria-hidden="true" />
       </a>}
-      {downloadErrors[attachment.id] && <div role="alert" className="absolute right-0 z-30 w-52 rounded-lg bg-white p-2 text-xs text-rose-700 shadow-lg dark:bg-slate-900 dark:text-rose-300">
-        {downloadErrors[attachment.id]}
-        <button type="button" className="ml-2 underline" onClick={() => setDownloadErrors({})}>Dismiss</button>
-      </div>}
       {openAttachmentMenuId === attachment.id && createPortal(
         <div data-attachment-actions={attachment.id} style={attachmentMenuPosition} className="fixed z-[120] rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900">
           {file ? <a href={file.href} download={file.filename} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"><Download className="size-4 shrink-0" aria-hidden="true" />Save MP3</a>
