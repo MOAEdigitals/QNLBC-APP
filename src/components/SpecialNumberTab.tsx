@@ -1840,7 +1840,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
 
   return (
     <div data-practice-open={activeSubTab === 'practice' && selectedPracticeId ? 'true' : undefined} className={`ui-revamp ui-screen special-screen space-y-5 ${activeSubTab === 'practice' ? 'practice-screen' : ''}`}>
-      <div role="group" aria-label="Schedules sections" className="app-subtabs mx-auto flex w-full max-w-[640px] gap-1.5 rounded-2xl border border-slate-200 bg-slate-100 p-1.5 dark:border-slate-700/80 dark:bg-slate-800/90">
+      <div role="group" aria-label="Schedules sections" className="app-subtabs app-subtabs-joined mx-auto flex w-full max-w-[640px] shrink-0">
         {([
           ['activities', 'Activities', Calendar],
           ['schedules', 'Song Numbers', Mic2],

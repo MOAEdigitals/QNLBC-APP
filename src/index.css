@@ -60,7 +60,6 @@ body { -webkit-user-select: none; user-select: none; }
   from { opacity: .35; transform: translateX(var(--calendar-entry-offset)); }
   to { opacity: 1; transform: translateX(0); }
 }
-.special-screen [aria-label="Schedules sections"] { height: 58px; flex-shrink: 0; }
 /* Leave enough room to align even one result below the header while searching. */
 .qnlbc-app:has(input[aria-label="Search activities"]) [data-activity-results] { min-height: 100dvh; }
 
@@ -184,7 +183,9 @@ input[type="search"]::-ms-clear { display: none; width: 0; height: 0; }
   font-weight: 600;
   transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
 }
-.outlines-subtabs .app-subtab { min-height: 38px; }
+.app-subtabs-joined .app-subtab { min-height: 38px; border-radius: 0; }
+.app-subtabs-joined .app-subtab:first-child { border-start-start-radius: .75rem; border-end-start-radius: .75rem; }
+.app-subtabs-joined .app-subtab:last-child { border-start-end-radius: .75rem; border-end-end-radius: .75rem; }
 .app-subtab-label { white-space: nowrap; }
 @container (width < 340px) {
   .app-subtab > svg { display: none; }

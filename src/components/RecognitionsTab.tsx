@@ -322,7 +322,7 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
 
   return (
     <div className="ui-revamp ui-screen recognitions-screen space-y-5">
-      <div role="group" aria-label="Recognitions sections" className="app-subtabs mx-auto flex w-full max-w-[640px] gap-1.5 rounded-2xl border border-slate-200 bg-slate-100 p-1.5 dark:border-slate-700/80 dark:bg-slate-800/90">
+      <div role="group" aria-label="Recognitions sections" className="app-subtabs app-subtabs-joined mx-auto flex w-full max-w-[640px]">
         {([
           ['birthdays', 'Birthdays', Cake],
           ['anniversaries', 'Anniversaries', Heart],
