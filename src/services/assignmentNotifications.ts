@@ -2,8 +2,10 @@ import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { PushNotifications, type PermissionStatus } from '@capacitor/push-notifications';
 import { supabase } from '../supabase';
 export interface AssignmentNotification {
-  id: string; user_id: string; setlist_id: string | null; kind: 'assigned' | 'updated' | 'removed' | 'practice' | 'announcement' | 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper' | 'backup_setlist' | 'missing_lyrics';
+  id: string; user_id: string; setlist_id: string | null; kind: 'assigned' | 'updated' | 'removed' | 'practice' | 'announcement' | 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper' | 'backup_setlist' | 'missing_lyrics' | 'bible_verse';
   activity_id?: string | null;
+  bible_reference?: string | null;
+  bible_language?: 'tl' | 'en' | 'both' | null;
   slot?: string | null;
   completed_at?: string | null; expires_at?: string | null; source_title?: string | null; special_number_id?: string | null;
   title: string; body: string; service_date: string | null; read_at: string | null; created_at: string;
@@ -81,7 +83,7 @@ export function notificationSetlist(data: unknown, userId: string): string | nul
 export function isAnnouncementPush(data: unknown, userId: string): boolean {
   if (!data || typeof data !== 'object') return false;
   const value = data as Record<string, unknown>;
-  return value.userId === userId && (value.kind === 'announcement' || value.kind === 'missing_lyrics') && typeof value.notificationId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.notificationId);
+  return value.userId === userId && (value.kind === 'announcement' || value.kind === 'missing_lyrics' || value.kind === 'bible_verse') && typeof value.notificationId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.notificationId);
 }
 export function calendarPushKind(data: unknown, userId: string): 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper' | null {
   if (!data || typeof data !== 'object') return null;

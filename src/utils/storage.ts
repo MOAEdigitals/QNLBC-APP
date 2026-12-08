@@ -11,6 +11,8 @@ import {
   ChoirEntry,
 } from '../types';
 
+export const BIBLE_TEXT_CACHE = 'qnlbc-bible-text-v1';
+
 export const LEGACY_SHARED_DATA_KEYS = [
   'nlbc_users_v1',
   'nlbc_auth_session_v1',
@@ -63,7 +65,7 @@ export function cleanupLegacyStorage(): void {
         .keys()
         .then((keys) => {
           for (const key of keys) {
-            caches.delete(key);
+            if (key !== BIBLE_TEXT_CACHE) caches.delete(key);
           }
         })
         .catch(() => {});

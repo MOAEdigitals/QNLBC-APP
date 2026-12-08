@@ -1,7 +1,7 @@
 import type { BibleText, BibleVersion } from './model';
+import { BIBLE_TEXT_CACHE } from '../../utils/storage';
 
 const texts = new Map<string, Promise<BibleText>>();
-const cacheName = 'qnlbc-bible-text-v1';
 
 /** Android ships with these files. The web keeps a copy after the first successful load. */
 export function loadBible(version: BibleVersion): Promise<BibleText> {
@@ -9,7 +9,7 @@ export function loadBible(version: BibleVersion): Promise<BibleText> {
   if (found) return found;
   const url = new URL(`${import.meta.env.BASE_URL}bible/${version.file}`, location.href).href;
   const request = (async () => {
-    const cache = typeof caches === 'undefined' ? undefined : await caches.open(cacheName).catch(() => undefined);
+    const cache = typeof caches === 'undefined' ? undefined : await caches.open(BIBLE_TEXT_CACHE).catch(() => undefined);
     let response = await cache?.match(url).catch(() => undefined);
     if (!response) {
       response = await fetch(url);

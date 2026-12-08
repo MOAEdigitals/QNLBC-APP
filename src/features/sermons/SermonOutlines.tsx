@@ -29,7 +29,10 @@ const primary = 'min-h-11 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm 
 interface OutlineEditor { input: SermonInput; original?: SermonOutline; newId: string }
 interface PendingFile { id: string; file: File }
 
-export default function SermonOutlines({ currentUser, collapseSignal, initialRows, onRowsChange, readOnly = false, onContentChanged }: { currentUser: UserAccount | null; collapseSignal?: number; initialRows?: SermonOutline[]; onRowsChange?: (rows: SermonOutline[]) => void; readOnly?: boolean; onContentChanged?: () => void }) {
+export default function SermonOutlines({ currentUser, collapseSignal, initialRows, onRowsChange, readOnly = false, onContentChanged, pendingVerse, onVerseHandled }: {
+  currentUser: UserAccount | null; collapseSignal?: number; initialRows?: SermonOutline[]; onRowsChange?: (rows: SermonOutline[]) => void;
+  readOnly?: boolean; onContentChanged?: () => void; pendingVerse?: string; onVerseHandled?: () => void;
+}) {
   const [rows, setRows] = useState<SermonOutline[]>(() => initialRows || []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -121,11 +124,15 @@ export default function SermonOutlines({ currentUser, collapseSignal, initialRow
   }
   function startNew() {
     setSaveError(''); setPendingFiles([]);
-    setEditor({ newId: generateUUID(), input: { service_date: getNextSundayStr(), title: '', preacher: '', outline: '', outline_html: '', attachments: [], is_done: false, status: 'draft' } });
+    setEditor({ newId: generateUUID(), input: { service_date: getNextSundayStr(), title: '', preacher: '', outline: pendingVerse || '', outline_html: '', attachments: [], is_done: false, status: 'draft' } });
+    if (pendingVerse) onVerseHandled?.();
   }
   function startEdit(row: SermonOutline) {
     setSaveError(''); setPendingFiles([]);
-    setEditor({ newId: row.id, original: row, input: { service_date: row.service_date, title: row.title, preacher: row.preacher, outline: row.outline, outline_html: row.outline_html, attachments: row.attachments || [], is_done: !!row.is_done, status: row.status } });
+    const outline = pendingVerse ? [row.outline, pendingVerse].filter(Boolean).join('\n\n') : row.outline;
+    const outlineHtml = pendingVerse ? [renderOutline(row.outline_html, row.outline), renderOutline('', pendingVerse)].join('') : row.outline_html;
+    setEditor({ newId: row.id, original: row, input: { service_date: row.service_date, title: row.title, preacher: row.preacher, outline, outline_html: outlineHtml, attachments: row.attachments || [], is_done: !!row.is_done, status: row.status } });
+    if (pendingVerse) onVerseHandled?.();
   }
   async function addFiles(files: File[]) {
     if (!editor || saveLock.current || checkingFiles) return;
@@ -206,7 +213,7 @@ export default function SermonOutlines({ currentUser, collapseSignal, initialRow
       const past = row.service_date < today;
       const snippet = sermonSearchSnippet(row, search);
       return <div key={row.id} data-upcoming-card={row.service_date === today ? 'today' : upcoming.get(row.id)} className={`app-date-card relative w-full text-left p-3 min-w-0 rounded-2xl border transition-colors cursor-pointer flex gap-3 items-center ${past ? 'bg-slate-100/70 dark:bg-slate-900/40 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-800/70' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-400'}`}>
-        <button type="button" onClick={() => openSermon(row)} className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer">
+        <button type="button" onClick={() => pendingVerse && canEdit(row) ? startEdit(row) : openSermon(row)} className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer">
         <CardDate date={row.service_date} />
         <div className="flex-1 min-w-0"><div className="flex min-w-0 items-center gap-1.5"><h3 className={`app-card-title min-w-0 truncate text-sm sm:text-base ${past ? 'font-bold text-slate-500 dark:text-slate-400' : 'font-black text-slate-900 dark:text-white'}`}>{row.title}</h3><UpcomingBadge status={row.service_date === today ? 'today' : upcoming.get(row.id)} />{row.status === 'draft' && <span className="text-[10px] font-semibold shrink-0 text-amber-600">Draft</span>}</div><div className="app-card-secondary mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400"><span className="min-w-0 truncate">{row.preacher}</span></div>{snippet && <p className="outline-search-snippet mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400 line-clamp-2">{snippet.before}<mark className="rounded bg-amber-100 text-slate-950 dark:bg-amber-200">{snippet.match}</mark>{snippet.after}</p>}</div>
         {!!row.attachments?.length && <span className="flex items-center gap-1 text-xs text-slate-400 shrink-0" aria-label={`${row.attachments.length} attachments`}><Paperclip className="w-3 h-3" />{row.attachments.length}</span>}
@@ -216,6 +223,10 @@ export default function SermonOutlines({ currentUser, collapseSignal, initialRow
     })}</div>;
   }
   return <div className="outlines-screen space-y-4 text-slate-900 dark:text-white">
+    {pendingVerse && !fullScreen && <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+      <span>Choose an outline you can edit{canAdd ? ', or add a new outline' : ''}, to insert the verse.</span>
+      <button type="button" className={action} onClick={onVerseHandled}>Cancel</button>
+    </div>}
     {error && !fullScreen && <p role="alert" className="rounded-xl bg-amber-50 dark:bg-amber-950/30 p-3 text-sm text-amber-900 dark:text-amber-200">{error}</p>}
     {canAdd && !fullScreen && <button type="button" disabled={!ready} aria-label="Add outline" title="Add outline" className="app-fab fixed bottom-20 sm:bottom-22 right-4 sm:right-6 md:right-8 z-30 w-14 h-14 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-95 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 shadow-xl shadow-slate-900/30 dark:shadow-black/50 border border-slate-700/20 dark:border-slate-200/30 flex items-center justify-center transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-white focus:ring-offset-2 disabled:opacity-40" onClick={startNew}><Plus className="w-6 h-6 stroke-[2.5]" /></button>}
     {loading && !ready && <p role="status" className="text-sm text-slate-500">Loading outlines…</p>}

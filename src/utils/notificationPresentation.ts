@@ -30,7 +30,7 @@ export function notificationCopy(item: AssignmentNotification, now: Date): { tit
   const role = (item.slot ? assignmentRoles[item.slot] : undefined)
     ?? /^(?:New assignment|Assignment updated|Assignment removed|Assignment reminder):\s*(.+)$/i.exec(item.title)?.[1]
     ?? /(?:assigned as|setlist as)\s+(.+?)(?:\s+(?:on|for)\s+|[.!]?$)/i.exec(body)?.[1]?.trim();
-  if (item.kind === 'announcement') return { title: item.title, body };
+  if (item.kind === 'announcement' || item.kind === 'bible_verse') return { title: item.title, body };
   if (item.kind === 'practice' && item.service_date) {
     const sentDay = philippineDate(new Date(item.created_at));
     if (sentDay < item.service_date && sentDay < philippineDate(now)) return {
