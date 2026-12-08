@@ -85,11 +85,11 @@ export function isAnnouncementPush(data: unknown, userId: string): boolean {
   const value = data as Record<string, unknown>;
   return value.userId === userId && (value.kind === 'announcement' || value.kind === 'missing_lyrics' || value.kind === 'bible_verse') && typeof value.notificationId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.notificationId);
 }
-export function calendarPushKind(data: unknown, userId: string): 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper' | null {
+export function calendarPushKind(data: unknown, userId: string): 'birthday' | 'event' | 'anniversary' | 'lords_supper' | null {
   if (!data || typeof data !== 'object') return null;
   const value = data as Record<string, unknown>;
   return value.userId === userId && typeof value.notificationId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.notificationId)
-    && (value.kind === 'birthday' || value.kind === 'event' || value.kind === 'anniversary' || value.kind === 'recognition' || value.kind === 'lords_supper') ? value.kind : null;
+    && (value.kind === 'birthday' || value.kind === 'event' || value.kind === 'anniversary' || value.kind === 'lords_supper') ? value.kind : null;
 }
 export async function dismissNotification(id: string, dismissed = true): Promise<void> {
   const { error } = await supabase.rpc('set_notification_dismissed', { notification_id: id, dismissed });
@@ -103,7 +103,7 @@ export async function fetchAssignmentNotifications(userId: string, cursor?: Noti
   next: NotificationCursor | undefined;
 }> {
   let query = supabase.from('assignment_notifications').select('*')
-    .eq('user_id', userId).is('dismissed_at', null)
+    .eq('user_id', userId).neq('kind', 'recognition').is('dismissed_at', null)
     .order('created_at', { ascending: false }).order('id', { ascending: false });
   if (cursor) {
     const { created_at: stamp, id } = cursor;
@@ -126,7 +126,7 @@ export async function markAssignmentNotificationRead(id: string): Promise<void> 
 }
 export async function fetchUnreadNotificationCount(userId: string): Promise<number> {
   const { count, error } = await supabase.from('assignment_notifications').select('id', { count: 'exact', head: true })
-    .eq('user_id', userId).is('dismissed_at', null).is('read_at', null).is('completed_at', null)
+    .eq('user_id', userId).neq('kind', 'recognition').is('dismissed_at', null).is('read_at', null).is('completed_at', null)
     .abortSignal(AbortSignal.timeout(15000));
   if (error) throw new Error('Unread notification count could not be loaded.');
   return count || 0;
@@ -180,7 +180,7 @@ export async function disableAssignmentPush(accessToken?: string): Promise<void>
     throw new Error('Could not fully disconnect Android notifications.');
   }
 }
-export async function listenForAssignmentPush(userId: string, onOpen: (id: string) => void, onRefresh: () => void, onStatus: (status: PushStatus) => void, onAnnouncement?: () => void, onCalendar?: (kind: 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper') => void, onOpenItem?: (item: AssignmentNotification) => void): Promise<() => void> {
+export async function listenForAssignmentPush(userId: string, onOpen: (id: string) => void, onRefresh: () => void, onStatus: (status: PushStatus) => void, onAnnouncement?: () => void, onCalendar?: (kind: 'birthday' | 'event' | 'anniversary' | 'lords_supper') => void, onOpenItem?: (item: AssignmentNotification) => void): Promise<() => void> {
   const ownGeneration = ++generation;
   let stopped = false;
   const handles: PluginListenerHandle[] = [];
@@ -213,6 +213,7 @@ export async function listenForAssignmentPush(userId: string, onOpen: (id: strin
     handles.push(await PushNotifications.addListener('pushNotificationActionPerformed', async action => {
       if (!live()) return;
       const payload = action.notification.data;
+      if (payload?.kind === 'recognition') return;
       if (onOpenItem && payload?.userId === userId && typeof payload.notificationId === 'string' && uuidPattern.test(payload.notificationId)) {
         try {
           const { data } = await supabase.from('assignment_notifications').select('*')

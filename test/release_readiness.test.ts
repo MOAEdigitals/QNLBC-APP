@@ -37,7 +37,7 @@ test('failed first section load stays retryable and a successful empty response 
     loadedSectionsRef, sectionLoadPromisesRef: { current: {} },
     lastLoadedData: { current: { birthdays: [] } },
     fetchBirthdays: async () => { if (fails) throw Error('connection'); return []; },
-    fetchAnniversaries: empty, fetchVisitors: empty, fetchSpecialRecognitions: empty,
+    fetchAnniversaries: empty, fetchVisitors: empty,
     setBirthdays() {}, setAnniversaries() {}, setVisitors() {}, setSpecialRecognitions() {},
     updateSectionResult: ([[tab, ok]]: [[string, boolean]]) => { updates.push(ok); if (ok) loadedSectionsRef.current.add(tab); },
   });

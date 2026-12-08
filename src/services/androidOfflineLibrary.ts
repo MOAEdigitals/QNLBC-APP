@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { audioVersion } from '../utils/audioVersion';
-import { fetchBirthdays, fetchAnniversaries, fetchVisitors, fetchSpecialRecognitions, fetchSpecialNumbers, fetchChoirEntries, fetchPracticeEntries } from './supabaseData';
+import { fetchBirthdays, fetchAnniversaries, fetchVisitors, fetchSpecialNumbers, fetchChoirEntries, fetchPracticeEntries } from './supabaseData';
 import { loadSermons } from '../features/sermons/data';
 import { loadNotes } from '../features/notepad/data';
 import type { ChurchActivity, Setlist, Song, UserAccount } from '../types';
@@ -39,11 +39,10 @@ async function fetchTextSections(userId: string, previous?: TextSections) {
       return cached;
     }
   }
-  const [birthdays, anniversaries, visitors, recognitions, songNumbers, choir, practice, outlines, notes] = await Promise.all([
+  const [birthdays, anniversaries, visitors, songNumbers, choir, practice, outlines, notes] = await Promise.all([
     refresh('birthdays', fetchBirthdays, previous?.birthdays),
     refresh('anniversaries', fetchAnniversaries, previous?.anniversaries),
     refresh('visitors', fetchVisitors, previous?.visitors),
-    refresh('recognitions', fetchSpecialRecognitions, previous?.recognitions),
     refresh('song numbers', async () => (await fetchSpecialNumbers()).map(({ minusOneLink, minus_one_link, ...row }) => row), previous?.songNumbers),
     refresh('choir', async () => (await fetchChoirEntries()).map(({ mediaAttachments, ...row }) => row), previous?.choir),
     refresh<Awaited<ReturnType<typeof fetchPracticeEntries>>>('practice', async () => (await fetchPracticeEntries()).map(({ attachments, customAttachments, parts, vocalParts, ...row }) => ({
@@ -57,14 +56,13 @@ async function fetchTextSections(userId: string, previous?: TextSections) {
     refresh('outlines', async () => (await loadSermons()).map(({ attachments, ...row }) => row), previous?.outlines),
     refresh('notes', () => loadNotes(userId), previous?.notes),
   ]);
-  return { birthdays, anniversaries, visitors, recognitions, songNumbers, choir, practice, outlines, notes };
+  return { birthdays, anniversaries, visitors, songNumbers, choir, practice, outlines, notes };
 }
 
 interface TextSections {
   birthdays?: Awaited<ReturnType<typeof fetchBirthdays>>;
   anniversaries?: Awaited<ReturnType<typeof fetchAnniversaries>>;
   visitors?: Awaited<ReturnType<typeof fetchVisitors>>;
-  recognitions?: Awaited<ReturnType<typeof fetchSpecialRecognitions>>;
   songNumbers?: Awaited<ReturnType<typeof fetchSpecialNumbers>>;
   choir?: Awaited<ReturnType<typeof fetchChoirEntries>>;
   practice?: Awaited<ReturnType<typeof fetchPracticeEntries>>;

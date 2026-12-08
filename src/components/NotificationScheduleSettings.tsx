@@ -2,7 +2,7 @@ import { SheetDateField } from './SheetDateField';
 import { SheetSelect } from './SheetSelect';
 import React, { useEffect, useState } from 'react';
 import { loadNotificationSchedules, saveNotificationSchedule, type NotificationSchedule } from '../services/notificationSchedules';
-const labels = { anniversary: 'Anniversaries', recognition: 'Special recognitions', birthday: 'Birthdays', event: 'Special events', prayer: 'Midweek prayer meeting', sunday: 'Sunday service', practice: 'Setlist assignment reminder', choir_practice: 'Choir & song leader practice', lyrics_saturday: 'Missing lyrics · Saturday before', lyrics_day: 'Missing lyrics · Performance day' };
+const labels = { anniversary: 'Anniversaries', birthday: 'Birthdays', event: 'Special events', prayer: 'Midweek prayer meeting', sunday: 'Sunday service', practice: 'Setlist assignment reminder', choir_practice: 'Choir & song leader practice', lyrics_saturday: 'Missing lyrics · Saturday before', lyrics_day: 'Missing lyrics · Performance day' };
 export function NotificationScheduleSettings() {
   const [rows, setRows] = useState<NotificationSchedule[]>([]);
   const [busy, setBusy] = useState('');

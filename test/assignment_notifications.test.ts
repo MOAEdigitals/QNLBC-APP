@@ -163,7 +163,7 @@ test('declining the launch prompt is respected on subsequent launches', async ()
   assert.equal(h.calls.some(call => call.name === 'native-register'), false); stop();
 });
 
-test('calendar and recognition push taps route only the matching signed-in account', async () => {
+test('calendar push taps route only for the matching account and ignore retired recognition pushes', async () => {
   const h = clientHarness(), opened: string[] = [];
   const stop = await h.exports.listenForAssignmentPush(user1, () => {}, () => {}, () => {}, undefined, (kind: string) => opened.push(kind));
   for (const kind of ['birthday','event','anniversary','recognition']) {
@@ -171,7 +171,7 @@ test('calendar and recognition push taps route only the matching signed-in accou
     h.listeners.get('pushNotificationActionPerformed')!({ notification: { data: { userId: user1, kind, notificationId: 'bad-id' } } });
     h.listeners.get('pushNotificationActionPerformed')!({ notification: { data: { userId: user1, kind, notificationId: setlistId } } });
   }
-  assert.deepEqual(opened, ['birthday','event','anniversary','recognition']); stop();
+  assert.deepEqual(opened, ['birthday','event','anniversary']); stop();
 });
 test('announcement pushes refresh and open the inbox only for their own account', async () => {
   const h = clientHarness(); let refreshed = 0, opened = 0;
