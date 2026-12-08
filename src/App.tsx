@@ -1789,7 +1789,7 @@ export default function App() {
         ))}
 
         {currentTab === 'outlines' && <div key={currentUser.id} className="space-y-4">
-          <nav aria-label="Outlines sections" className="app-subtabs mx-auto flex w-full max-w-[640px] gap-1.5 rounded-2xl bg-slate-100 p-1.5 dark:bg-slate-800">
+          <nav aria-label="Outlines sections" className="ui-revamp app-subtabs mx-auto flex w-full max-w-[640px] gap-1.5 rounded-2xl bg-slate-100 p-1.5 dark:bg-slate-800">
             <button type="button" className="ui-category-pill app-subtab" aria-pressed={outlinesSection === 'sermons'} onClick={() => setOutlinesSection('sermons')}>Sermons</button>
             <button type="button" className="ui-category-pill app-subtab" aria-pressed={outlinesSection === 'bible'} onClick={() => { setPendingOutlineVerse(''); setOutlinesSection('bible'); }}>Bible</button>
           </nav>
