@@ -1,0 +1,121 @@
+type Reading = [title: string, book: string, chapter: number, first?: number, last?: number];
+type Plan = { id: string; name: string; readings: Reading[] };
+
+export const readingPlans: Plan[] = [
+  {
+    id: 'john', name: '21 Days in John', readings: [
+      ['The Word Became Flesh', 'JHN', 1], ['The Wedding at Cana', 'JHN', 2],
+      ['Jesus and Nicodemus', 'JHN', 3], ['The Woman at the Well', 'JHN', 4],
+      ['Healing at Bethesda', 'JHN', 5], ['Jesus, the Bread of Life', 'JHN', 6],
+      ['Rivers of Living Water', 'JHN', 7], ['The Light of the World', 'JHN', 8],
+      ['The Man Born Blind', 'JHN', 9], ['The Good Shepherd', 'JHN', 10],
+      ['Jesus Raises Lazarus', 'JHN', 11], ['The Anointing at Bethany', 'JHN', 12],
+      ['Jesus Washes the Disciples’ Feet', 'JHN', 13], ['The Way, the Truth, and the Life', 'JHN', 14],
+      ['The True Vine', 'JHN', 15], ['The Promise of the Comforter', 'JHN', 16],
+      ['Jesus Prays for His Disciples', 'JHN', 17], ['Jesus Is Arrested and Tried', 'JHN', 18],
+      ['The Crucifixion and Burial', 'JHN', 19], ['The Empty Tomb', 'JHN', 20],
+      ['Jesus Restores Peter', 'JHN', 21],
+    ],
+  },
+  {
+    id: 'psalms', name: '7 Psalms for Prayer', readings: [
+      ['The Lord Is My Shepherd', 'PSA', 23], ['The Lord Is My Light', 'PSA', 27],
+      ['God Is Our Refuge', 'PSA', 46], ['Create in Me a Clean Heart', 'PSA', 51],
+      ['Under the Shadow of the Almighty', 'PSA', 91], ['Bless the Lord, O My Soul', 'PSA', 103],
+      ['My Help Comes From the Lord', 'PSA', 121],
+    ],
+  },
+  {
+    id: 'parables', name: 'Parables of Jesus', readings: [
+      ['Parable of the Sower', 'MAT', 13, 1, 23], ['Parable of the Mustard Seed', 'MAT', 13, 31, 32],
+      ['Parable of the Unforgiving Servant', 'MAT', 18, 21, 35], ['Parable of the Good Samaritan', 'LUK', 10, 25, 37],
+      ['Parable of the Lost Sheep', 'LUK', 15, 1, 7], ['Parable of the Lost Coin', 'LUK', 15, 8, 10],
+      ['Parable of the Prodigal Son', 'LUK', 15, 11, 32], ['Parable of the Persistent Widow', 'LUK', 18, 1, 8],
+      ['Parable of the Pharisee and the Publican', 'LUK', 18, 9, 14], ['Parable of the Talents', 'MAT', 25, 14, 30],
+    ],
+  },
+  {
+    id: 'seven-words', name: 'The Seven Last Words of Jesus Christ', readings: [
+      ['Father, Forgive Them', 'LUK', 23, 34], ['Today You Will Be With Me in Paradise', 'LUK', 23, 43],
+      ['Behold Your Son, Behold Your Mother', 'JHN', 19, 26, 27], ['My God, Why Have You Forsaken Me?', 'MAT', 27, 46],
+      ['I Thirst', 'JHN', 19, 28], ['It Is Finished', 'JHN', 19, 30],
+      ['Into Your Hands I Commit My Spirit', 'LUK', 23, 46],
+    ],
+  },
+  {
+    id: 'joseph', name: 'The Story of Joseph', readings: [
+      ['Joseph’s Dreams and His Brothers', 'GEN', 37], ['Joseph in Potiphar’s House', 'GEN', 39],
+      ['Dreams in Prison', 'GEN', 40], ['Joseph Interprets Pharaoh’s Dreams', 'GEN', 41],
+      ['Joseph’s Brothers Go to Egypt', 'GEN', 42], ['Benjamin Goes to Egypt', 'GEN', 43],
+      ['Judah Pleads for Benjamin', 'GEN', 44], ['Joseph Reveals His Identity', 'GEN', 45],
+      ['Jacob Goes to Egypt', 'GEN', 46], ['God Meant It for Good', 'GEN', 50, 15, 26],
+    ],
+  },
+  {
+    id: 'moses', name: 'The Story of Moses and the Exodus', readings: [
+      ['Moses Is Rescued From the Nile', 'EXO', 2, 1, 10], ['God Speaks From the Burning Bush', 'EXO', 3],
+      ['Moses and Aaron Before Pharaoh', 'EXO', 5], ['The First Passover', 'EXO', 12, 1, 30],
+      ['Israel Crosses the Red Sea', 'EXO', 14], ['Bread From Heaven', 'EXO', 16],
+      ['The Ten Commandments', 'EXO', 20, 1, 21],
+    ],
+  },
+  {
+    id: 'ruth', name: 'The Story of Ruth', readings: [
+      ['Ruth Stays With Naomi', 'RUT', 1], ['Ruth Meets Boaz', 'RUT', 2],
+      ['Ruth Asks Boaz to Redeem', 'RUT', 3], ['Boaz Marries Ruth', 'RUT', 4],
+    ],
+  },
+  {
+    id: 'daniel', name: 'The Story of Daniel', readings: [
+      ['Daniel Chooses Faithfulness', 'DAN', 1], ['Daniel Explains the King’s Dream', 'DAN', 2],
+      ['Three Friends in the Fiery Furnace', 'DAN', 3], ['The King Is Humbled', 'DAN', 4],
+      ['The Writing on the Wall', 'DAN', 5], ['Daniel in the Lions’ Den', 'DAN', 6],
+    ],
+  },
+  {
+    id: 'jonah', name: 'The Story of Jonah', readings: [
+      ['Jonah Runs From God', 'JON', 1], ['Jonah Prays Inside the Fish', 'JON', 2],
+      ['Nineveh Repents', 'JON', 3], ['God Shows Compassion', 'JON', 4],
+    ],
+  },
+  {
+    id: 'david', name: 'The Story of David', readings: [
+      ['Samuel Anoints David', '1SA', 16], ['David and Goliath', '1SA', 17],
+      ['David and Jonathan’s Friendship', '1SA', 20], ['David Spares Saul', '1SA', 24],
+      ['David Becomes King Over Israel', '2SA', 5, 1, 12], ['God’s Promise to David', '2SA', 7, 1, 17],
+      ['Nathan Confronts David', '2SA', 12, 1, 15],
+    ],
+  },
+  {
+    id: 'miracles', name: 'Miracles of Jesus', readings: [
+      ['Water Into Wine', 'JHN', 2, 1, 11], ['Jesus Calms the Storm', 'MRK', 4, 35, 41],
+      ['Jesus Raises Jairus’s Daughter', 'MRK', 5, 35, 43], ['Jesus Feeds the Five Thousand', 'JHN', 6, 1, 14],
+      ['Jesus Walks on Water', 'MAT', 14, 22, 33], ['Jesus Heals Blind Bartimaeus', 'MRK', 10, 46, 52],
+      ['Jesus Raises Lazarus', 'JHN', 11, 17, 44],
+    ],
+  },
+  {
+    id: 'passion', name: 'The Cross and Resurrection', readings: [
+      ['Jesus Enters Jerusalem', 'MAT', 21, 1, 11], ['The Last Supper', 'LUK', 22, 7, 23],
+      ['Jesus Prays in Gethsemane', 'MAT', 26, 36, 46], ['Jesus Before Pilate', 'JHN', 19, 1, 16],
+      ['The Crucifixion', 'JHN', 19, 17, 37], ['Jesus Is Buried', 'JHN', 19, 38, 42],
+      ['Jesus Is Risen', 'JHN', 20, 1, 18], ['The Road to Emmaus', 'LUK', 24, 13, 35],
+    ],
+  },
+  {
+    id: 'acts', name: 'The Early Church in Acts', readings: [
+      ['Jesus Ascends and Sends His Witnesses', 'ACT', 1, 1, 11], ['The Day of Pentecost', 'ACT', 2],
+      ['The Church Prays for Boldness', 'ACT', 4, 23, 37], ['Philip and the Ethiopian', 'ACT', 8, 26, 40],
+      ['Saul Meets Jesus', 'ACT', 9, 1, 22], ['Peter Visits Cornelius', 'ACT', 10, 24, 48],
+      ['Paul and Silas in Prison', 'ACT', 16, 16, 40],
+    ],
+  },
+  {
+    id: 'prayer', name: 'Learning to Pray', readings: [
+      ['Jesus Teaches His Disciples to Pray', 'MAT', 6, 5, 15], ['Ask, Seek, and Knock', 'LUK', 11, 5, 13],
+      ['Hannah Pours Out Her Heart', '1SA', 1, 9, 20], ['Daniel Prays for His People', 'DAN', 9, 3, 19],
+      ['Prayer and the Peace of God', 'PHP', 4, 4, 9], ['Pray Without Ceasing', '1TH', 5, 16, 24],
+      ['Praying for One Another', 'JAS', 5, 13, 18],
+    ],
+  },
+];

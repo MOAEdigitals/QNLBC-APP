@@ -1,14 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BookOpen, Bookmark, ChevronLeft, ChevronRight, Copy } from 'lucide-react';
+import { BookOpen, Bookmark, ChevronLeft, ChevronRight, Copy, LibraryBig, Search } from 'lucide-react';
+import { BottomSheet } from '../../components/BottomSheet';
 import { copyWithFeedback } from '../../services/clipboard';
 import { loadBible } from './data';
 import { makeVerseCard, shareVerseImage, shareVerseText } from './share';
 import BibleReminders from './BibleReminders';
 import ReadingPlans from './ReadingPlans';
+import BibleBookPicker from './BibleBookPicker';
 import { BibleTopics, VerseStudy } from './VerseStudy';
 import { bilingualVerse, syncSavedBibleVerse, type BibleOpenRequest } from './notifications';
 import {
-  adjacentChapter, bibleBooks, bibleVersions, chapterVerses, firstVerse, parseReference, referenceKey,
+  adjacentChapter, bibleVersions, chapterVerses, firstVerse, parseReference, referenceKey,
   referenceLabel, searchBible, type BibleText, type VerseRef,
 } from './model';
 
@@ -24,7 +26,7 @@ type Mark = { ref: VerseRef; bookmark?: boolean; color?: keyof typeof colors; no
 type QueuedVerse = { ref: VerseRef; active: boolean; id: string };
 type Study = {
   version: string; position: VerseRef; size: number; spacing: number; theme: 'app' | 'light' | 'dark';
-  parallel: boolean; marks: Record<string, Mark>; pending: Record<string, QueuedVerse>;
+  parallel: boolean; parallelVersion?: string; marks: Record<string, Mark>; pending: Record<string, QueuedVerse>;
 };
 const defaults: Study = { version: 'kjv', position: firstVerse, size: 18, spacing: 1.6, theme: 'app', parallel: false, marks: {}, pending: {} };
 const modes = ['Reader', 'My Study', 'Topics', 'Reading Plans', 'Reminders'] as const;
@@ -40,6 +42,9 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
   const key = `qnlbc-bible-study:${userId}`;
   const [reading, setReading] = useState(() => readStudy(key));
   const [mode, setMode] = useState<typeof modes[number]>('Reader');
+  const [panel, setPanel] = useState<'tools' | 'books' | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [passageTitle, setPassageTitle] = useState('');
   const [query, setQuery] = useState('');
   const [submitted, setSubmitted] = useState('');
   const [filter, setFilter] = useState('all');
@@ -62,23 +67,25 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
   const alternate = bibleVersions.find(item => item.language !== version.language);
   const english = version.language === 'en' ? version : bibleVersions.find(item => item.id === 'kjv') ?? alternate;
   const tagalog = bibleVersions.find(item => item.language === 'tl');
+  const languageAlternate = version.language === 'tl' ? english : tagalog;
+  const otherVersion = bibleVersions.find(item => item.id === reading.parallelVersion && item.id !== version.id) ?? languageAlternate;
   const bible = books[version.id];
   const canonical = books[tagalog?.id ?? ''] ?? bible;
   const primaryVerses = chapterVerses(bible, ref);
   const secondaryVerses = reading.parallel
-    ? chapterVerses(books[(version.language === 'tl' ? english : tagalog)?.id ?? ''], ref) : [];
+    ? chapterVerses(books[otherVersion?.id ?? ''], ref) : [];
   const verses = reading.parallel
     ? [...new Set([...primaryVerses, ...secondaryVerses].map(([number]) => number))].sort((a, b) => a - b)
     : primaryVerses.map(([number]) => number);
   const primaryText = new Map(primaryVerses);
   const secondaryText = new Map(secondaryVerses);
-  const chapterOptions = Object.keys(canonical?.books[ref.book] ?? {}).map(Number).sort((a, b) => a - b);
-  const verseOptions = [...new Set([...chapterVerses(canonical, ref).map(([number]) => number), ref.verse])].sort((a, b) => a - b);
   const previous = canonical ? adjacentChapter(canonical, ref, -1) : null;
   const next = canonical ? adjacentChapter(canonical, ref, 1) : null;
-  function showVerse(position: VerseRef) {
+  function showVerse(position: VerseRef, title = '') {
     setReading(current => ({ ...current, position }));
     setSubmitted('');
+    setSearchOpen(false);
+    setPassageTitle(title);
     setOpenVerse(null);
     setMode('Reader');
     setJump(position);
@@ -96,9 +103,11 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
   }, [retry, version.id]);
   useEffect(() => {
     if (!openRequest) return;
-    setReading(current => ({ ...current, position: openRequest.ref, version: openRequest.language === 'tl' ? 'adb1905' : 'kjv', parallel: openRequest.language === 'both' }));
+    setReading(current => ({ ...current, position: openRequest.ref, version: openRequest.language === 'tl' ? 'adb1905' : 'kjv', parallel: openRequest.language === 'both', parallelVersion: openRequest.language === 'both' ? 'adb1905' : current.parallelVersion }));
     setOpenVerse(null);
     setSubmitted('');
+    setSearchOpen(false);
+    setPassageTitle('');
     setMode('Reader');
     setJump(openRequest.ref);
     onRequestHandled?.();
@@ -139,7 +148,8 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
     if (!jump || !bible || mode !== 'Reader') return;
     const frame = requestAnimationFrame(() => {
       const id = referenceKey(jump);
-      (document.getElementById(`bible-verse-${id}`) ?? document.getElementById('bible-chapter'))?.scrollIntoView?.({ block: 'start' });
+      const chapter = document.getElementById('bible-chapter');
+      (jump.verse === 1 ? chapter : document.getElementById(`bible-verse-${id}`) ?? chapter)?.scrollIntoView?.({ block: 'start' });
       setJump(null);
     });
     return () => cancelAnimationFrame(frame);
@@ -177,17 +187,45 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
   });
   const results = React.useMemo(() => bible && submitted ? searchBible(bible, submitted) : [], [bible, submitted]);
   const activeRef = referenceKey(ref);
-  const otherVersion = version.language === 'tl' ? english : tagalog;
+  const chapterLabel = referenceLabel(ref, version.language).replace(/:\d+$/, '');
+  const versionChip = `${field} font-semibold`;
   const theme = reading.theme === 'light' ? 'bg-white text-slate-950' : reading.theme === 'dark' ? 'bg-slate-950 text-slate-100' : '';
 
   return <div className="space-y-4" aria-label="Bible">
-    <nav aria-label="Bible sections" className="flex flex-wrap gap-2">
-      {modes.map(item => <button key={item} type="button" className={action} aria-pressed={mode === item} onClick={() => { setSubmitted(''); setMode(item); }}><span className={mode === item ? 'font-bold' : ''}>{item}</span></button>)}
-    </nav>
+    <header className="flex min-w-0 items-center justify-between gap-2" aria-label="Bible controls">
+      {mode !== 'Reader' && <button type="button" className={action} onClick={() => setMode('Reader')}><ChevronLeft aria-hidden="true" className="size-4" />Reader</button>}
+      <div className="ml-auto flex min-w-0 items-center gap-1.5">
+        {mode === 'Reader' && <button type="button" className={action} aria-label="Search Bible" aria-expanded={searchOpen} onClick={() => setSearchOpen(open => !open)}><Search aria-hidden="true" className="size-4" /></button>}
+        <button type="button" className={action} aria-label="Bible tools" aria-haspopup="dialog" onClick={() => setPanel('tools')}><LibraryBig aria-hidden="true" className="size-4" /></button>
+        {mode === 'Reader' && <select className={versionChip} aria-label="Translation" title={version.label} value={version.id} onChange={event => setReading(current => ({ ...current, version: event.target.value }))}>
+          {bibleVersions.map(item => <option key={item.id} value={item.id} aria-label={item.label}>{item.shortLabel}</option>)}
+        </select>}
+      </div>
+    </header>
+    <BottomSheet open={panel === 'tools'} title="Bible tools" onClose={() => setPanel(null)}>
+      <div className="grid grid-cols-2 gap-2">
+        {modes.slice(1).map(item => <button key={item} type="button" className={action} aria-pressed={mode === item} onClick={() => { setSubmitted(''); setMode(item); setPanel(null); }}>{item}</button>)}
+      </div>
+      <section className="mt-4 space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
+        <h3 className="font-semibold">Reading settings</h3>
+        <div className="flex flex-wrap gap-2">
+          {languageAlternate && <button type="button" className={action} onClick={() => setReading(current => ({ ...current, version: languageAlternate.id }))}>Read in {languageAlternate.language === 'tl' ? 'Tagalog' : 'English'}</button>}
+          {otherVersion && <button type="button" className={action} aria-pressed={reading.parallel} onClick={() => setReading(current => ({ ...current, parallel: !current.parallel }))}>Parallel</button>}
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="grid min-h-11 text-sm">Font size <input type="range" min="14" max="34" value={reading.size} onChange={event => setReading(current => ({ ...current, size: Number(event.target.value) }))} /></label>
+          <label className="grid text-sm">Line spacing <select className={field} value={reading.spacing} onChange={event => setReading(current => ({ ...current, spacing: Number(event.target.value) }))}><option value={1.35}>Compact</option><option value={1.6}>Normal</option><option value={1.95}>Relaxed</option></select></label>
+          <label className="grid text-sm">Theme <select className={field} value={reading.theme} onChange={event => setReading(current => ({ ...current, theme: event.target.value as Study['theme'] }))}><option value="app">Follow app</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        </div>
+      </section>
+    </BottomSheet>
+    <BottomSheet open={panel === 'books'} title="Books" onClose={() => setPanel(null)}>
+      {panel === 'books' && canonical && <BibleBookPicker bible={canonical} position={ref} language={version.language} onOpen={position => { setPanel(null); showVerse(position); }} />}
+    </BottomSheet>
     {localError && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{localError}</p>}
     {syncError && <p role="status" className="text-sm">{syncError} <button type="button" className={action} onClick={() => setSyncAttempt(count => count + 1)}>Retry sync</button></p>}
     {mode === 'Reminders' ? <BibleReminders userId={userId} isAdmin={isAdmin} books={books} />
-      : mode === 'Reading Plans' ? <ReadingPlans userId={userId} onOpen={showVerse} />
+      : mode === 'Reading Plans' ? <section><h2 className="mb-3 text-lg font-bold">Reading Plans</h2><ReadingPlans userId={userId} language={version.language} onOpen={showVerse} /></section>
       : mode === 'Topics' ? <BibleTopics open={showVerse} />
       : mode === 'My Study' ? <section className="space-y-3">
       <h2 className="text-lg font-bold">My Study</h2>
@@ -204,31 +242,13 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
         {[item.tags, ...(item.collections ?? [])].some(Boolean) && <span className="block text-xs text-slate-500 dark:text-slate-400">{[item.tags, ...(item.collections ?? [])].filter(Boolean).join(' · ')}</span>}
       </button>)}
     </section> : <>
-      <form className="flex gap-2" onSubmit={event => { event.preventDefault(); search(query); }}>
-        <input className={`${field} flex-1`} aria-label="Verse reference or keyword" value={query} onChange={event => setQuery(event.target.value)} placeholder="Juan 3:16 or keyword" />
+      {searchOpen && <form className="flex gap-2" onSubmit={event => { event.preventDefault(); search(query); }}>
+        <input autoFocus className={`${field} flex-1`} aria-label="Verse reference or keyword" value={query} onChange={event => setQuery(event.target.value)} placeholder="Juan 3:16 or keyword" />
         <button className={action} disabled={!canonical || !query.trim()}>Find</button>
-      </form>
+      </form>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
       {loadError && <div role="alert"><p>{loadError}</p><button className={action} type="button" onClick={() => setRetry(count => count + 1)}>Retry</button></div>}
       {!bible && !loadError && <p role="status">Loading Bible text…</p>}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <select className={field} aria-label="Translation" value={version.id} onChange={event => setReading(current => ({ ...current, version: event.target.value }))}>{bibleVersions.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
-        <select className={field} aria-label="Book" value={ref.book} onChange={event => showVerse({ book: event.target.value, chapter: 1, verse: 1 })}>{bibleBooks.map(book => <option key={book.id} value={book.id}>{version.language === 'tl' ? book.tl : book.en}</option>)}</select>
-        <select className={field} aria-label="Chapter" value={ref.chapter} onChange={event => showVerse({ ...ref, chapter: Number(event.target.value), verse: 1 })}>{chapterOptions.map(chapter => <option key={chapter} value={chapter}>Chapter {chapter}</option>)}</select>
-        <select className={field} aria-label="Verse" value={ref.verse} onChange={event => showVerse({ ...ref, verse: Number(event.target.value) })}>{verseOptions.map(verse => <option key={verse} value={verse}>Verse {verse}</option>)}</select>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {otherVersion && <button type="button" className={action} onClick={() => setReading(current => ({ ...current, version: otherVersion.id }))}>Read in {otherVersion.language === 'tl' ? 'Tagalog' : 'English'}</button>}
-        {otherVersion && <button type="button" className={action} aria-pressed={reading.parallel} onClick={() => setReading(current => ({ ...current, parallel: !current.parallel }))}>Parallel</button>}
-        <details className="rounded-xl border border-slate-200 px-3 dark:border-slate-700">
-          <summary className="cursor-pointer py-2.5 text-sm">Reading settings</summary>
-          <div className="flex flex-wrap gap-2 pb-3">
-            <label className="text-sm">Font size <input type="range" min="14" max="34" value={reading.size} onChange={event => setReading(current => ({ ...current, size: Number(event.target.value) }))} /></label>
-            <label className="text-sm">Line spacing <select className={field} value={reading.spacing} onChange={event => setReading(current => ({ ...current, spacing: Number(event.target.value) }))}><option value={1.35}>Compact</option><option value={1.6}>Normal</option><option value={1.95}>Relaxed</option></select></label>
-            <label className="text-sm">Theme <select className={field} value={reading.theme} onChange={event => setReading(current => ({ ...current, theme: event.target.value as Study['theme'] }))}><option value="app">Follow app</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-          </div>
-        </details>
-      </div>
       {submitted ? <section className="space-y-2">
         <h2 className="font-bold">Search results for “{submitted}”</h2>
         <button type="button" className={action} onClick={() => setSubmitted('')}>Back to chapter</button>
@@ -237,14 +257,16 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
           <strong>{referenceLabel(result.ref, version.language)}</strong><span className="block text-sm">{result.text}</span>
         </button>)}
         {results.length === 60 && <p className="text-sm">Showing the first 60 results. Refine your search for more specific matches.</p>}
-      </section> : bible && <section id="bible-chapter" className={`scroll-mt-16 rounded-2xl border border-slate-300/60 p-3 sm:p-5 ${theme}`}>
-        <div className="flex items-center justify-between gap-2">
-          <button type="button" className={action} aria-label="Previous chapter" disabled={!previous} onClick={() => previous && showVerse(previous)}><ChevronLeft className="size-5" /></button>
-          <h2 className="flex items-center gap-2 text-center text-base font-semibold"><BookOpen className="size-4 shrink-0" />{referenceLabel({ ...ref, verse: 1 }, version.language).replace(/:1$/, '')}</h2>
-          <button type="button" className={action} aria-label="Next chapter" disabled={!next} onClick={() => next && showVerse(next)}><ChevronRight className="size-5" /></button>
-        </div>
+      </section> : bible && <section id="bible-chapter" className={`mx-auto max-w-3xl scroll-mt-16 rounded-xl px-2 pb-3 sm:px-6 ${theme}`}>
+        <h2 className="px-2 pt-4 pb-3 font-serif text-2xl font-semibold">{passageTitle || chapterLabel}</h2>
         {!primaryText.has(ref.verse) && <p className="py-2 text-sm" role="status">{referenceLabel(ref, version.language)} is not in the main text of {version.shortLabel}.</p>}
         {reading.parallel && otherVersion && !books[otherVersion.id] && <p role="status">Parallel text is unavailable until {otherVersion.shortLabel} has loaded.</p>}
+        {reading.parallel && otherVersion && <div aria-label="Parallel translations" className="grid grid-cols-[auto_1fr] items-center gap-2 px-2 pb-2 text-sm font-semibold sm:grid-cols-2">
+          <span>{version.shortLabel}</span>
+          <label className="flex flex-wrap items-center gap-x-2"><span>Compare with</span><select aria-label="Compare with" value={otherVersion.id} className={field} onChange={event => setReading(current => ({ ...current, parallelVersion: event.target.value }))}>
+            {bibleVersions.filter(item => item.id !== version.id).map(item => <option key={item.id} value={item.id} aria-label={item.label}>{item.shortLabel}</option>)}
+          </select></label>
+        </div>}
         {verses.map(number => {
           const position = { ...ref, verse: number };
           const id = referenceKey(position);
@@ -253,14 +275,14 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
           const caption = `${referenceLabel(position, version.language)} (${version.shortLabel})`;
           const quote = text ? `${text}\n— ${caption}` : '';
           const imageKey = `${version.id}:${id}`;
-          return <article id={`bible-verse-${id}`} key={id} className={`scroll-mt-20 border-b border-slate-400/25 ${item?.color ? colors[item.color] : ''}`}>
-            <button type="button" className={`block w-full rounded-lg px-2 py-2.5 text-left ${activeRef === id ? 'ring-1 ring-inset ring-indigo-500' : ''}`} aria-expanded={openVerse === id} onClick={() => {
+          return <article id={`bible-verse-${id}`} key={id} data-current-verse={activeRef === id || undefined} className={`scroll-mt-20 rounded-lg ${item?.color ? colors[item.color] : ''}`}>
+            <button type="button" className={`block w-full rounded-lg px-2 py-1 text-left ${(activeRef === id && number !== 1) || openVerse === id ? 'ring-1 ring-inset ring-blue-500/60' : ''}`} aria-expanded={openVerse === id} onClick={() => {
               setReading(current => ({ ...current, position }));
               setOpenVerse(current => current === id ? null : id);
             }}>
-              <span className={`grid gap-2 ${reading.parallel ? 'sm:grid-cols-2' : ''}`} style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
-                <span><sup className="mr-2 font-sans text-xs font-bold">{number}</sup>{reading.parallel && <span className="mr-2 font-sans text-xs font-semibold">{version.shortLabel}</span>}{text ?? '—'}</span>
-                {reading.parallel && otherVersion && <span><span className="mr-2 font-sans text-xs font-semibold">{otherVersion.shortLabel}</span>{secondaryText.get(number) ?? '—'}</span>}
+              <span className={`grid gap-2 font-serif ${reading.parallel ? 'sm:grid-cols-2' : ''}`} style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
+                <span>{number === 1 && !reading.parallel && <span aria-hidden="true" className="float-left mr-2 text-4xl leading-none opacity-65">{ref.chapter}</span>}<sup className={`mr-1.5 font-sans text-xs opacity-75 ${number === 1 && !reading.parallel ? 'sr-only' : ''}`}>{number}</sup>{text ?? '—'}</span>
+                {reading.parallel && otherVersion && <span className="border-s border-slate-400/35 ps-3">{secondaryText.get(number) ?? '—'}</span>}
               </span>
             </button>
             {openVerse === id && <div className="space-y-3 p-3">
@@ -308,6 +330,11 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
           </article>;
         })}
       </section>}
+      {!submitted && canonical && <nav aria-label="Chapter navigation" className="bible-chapter-nav" data-no-swipe>
+        <button type="button" className={action} aria-label="Previous chapter" disabled={!previous} onClick={() => previous && showVerse(previous)}><ChevronLeft aria-hidden="true" className="size-5" /></button>
+        <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 px-1 text-sm font-semibold" aria-haspopup="dialog" aria-label={`Choose book and chapter, ${chapterLabel}`} onClick={() => setPanel('books')}><BookOpen aria-hidden="true" className="size-4 shrink-0" />{chapterLabel}</button>
+        <button type="button" className={action} aria-label="Next chapter" disabled={!next} onClick={() => next && showVerse(next)}><ChevronRight aria-hidden="true" className="size-5" /></button>
+      </nav>}
     </>}
   </div>;
 }

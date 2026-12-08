@@ -187,6 +187,22 @@ input[type="search"]::-ms-clear { display: none; width: 0; height: 0; }
 .app-subtabs-joined .app-subtab:first-child { border-start-start-radius: .75rem; border-end-start-radius: .75rem; }
 .app-subtabs-joined .app-subtab:last-child { border-start-end-radius: .75rem; border-end-end-radius: .75rem; }
 .app-subtab-label { white-space: nowrap; }
+.bible-chapter-nav {
+  position: fixed;
+  z-index: 30;
+  inset-inline: max(1rem, var(--app-safe-left), var(--app-safe-right));
+  bottom: calc(var(--app-bottom-nav-height, calc(4.25rem + var(--app-safe-bottom))) + .5rem);
+  display: flex;
+  align-items: center;
+  max-width: 28rem;
+  margin-inline: auto;
+  padding: .25rem;
+  border: 1px solid var(--ui-border, #cbd5e1);
+  border-radius: .875rem;
+  background: var(--ui-surface, #fff);
+  box-shadow: 0 4px 16px #02061720;
+}
+.keyboard-open .bible-chapter-nav { visibility: hidden; }
 @container (width < 340px) {
   .app-subtab > svg { display: none; }
 }
