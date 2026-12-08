@@ -98,6 +98,7 @@ create table qnlbc_private.bible_daily_verses (
   tl_label text not null,
   unique(book, chapter, verse)
 );
+alter table qnlbc_private.bible_daily_verses enable row level security;
 
 alter table public.assignment_notifications
   add column bible_reference text check (bible_reference ~ '^[1-3]?[A-Z]{2,3}\.[1-9][0-9]{0,2}\.[1-9][0-9]{0,2}$'),
