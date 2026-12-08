@@ -1,7 +1,10 @@
-type Reading = [title: string, book: string, chapter: number, first?: number, last?: number];
-type Plan = { id: string; name: string; readings: Reading[] };
+import extraReadingPlans from './extraReadingPlans.json' with { type: 'json' };
 
-export const readingPlans: Plan[] = [
+type Reading = [title: string, book: string, chapter: number, first?: number, last?: number];
+export type PlanPassage = { book: string; startChapter: number; endChapter: number; startVerse?: number; endVerse?: number };
+type Plan = { id: string; name: string; description?: string; days: { title: string; passages: PlanPassage[] }[] };
+
+const originalPlans: { id: string; name: string; readings: Reading[] }[] = [
   {
     id: 'john', name: '21 Days in John', readings: [
       ['The Word Became Flesh', 'JHN', 1], ['The Wedding at Cana', 'JHN', 2],
@@ -87,22 +90,6 @@ export const readingPlans: Plan[] = [
     ],
   },
   {
-    id: 'miracles', name: 'Miracles of Jesus', readings: [
-      ['Water Into Wine', 'JHN', 2, 1, 11], ['Jesus Calms the Storm', 'MRK', 4, 35, 41],
-      ['Jesus Raises Jairus’s Daughter', 'MRK', 5, 35, 43], ['Jesus Feeds the Five Thousand', 'JHN', 6, 1, 14],
-      ['Jesus Walks on Water', 'MAT', 14, 22, 33], ['Jesus Heals Blind Bartimaeus', 'MRK', 10, 46, 52],
-      ['Jesus Raises Lazarus', 'JHN', 11, 17, 44],
-    ],
-  },
-  {
-    id: 'passion', name: 'The Cross and Resurrection', readings: [
-      ['Jesus Enters Jerusalem', 'MAT', 21, 1, 11], ['The Last Supper', 'LUK', 22, 7, 23],
-      ['Jesus Prays in Gethsemane', 'MAT', 26, 36, 46], ['Jesus Before Pilate', 'JHN', 19, 1, 16],
-      ['The Crucifixion', 'JHN', 19, 17, 37], ['Jesus Is Buried', 'JHN', 19, 38, 42],
-      ['Jesus Is Risen', 'JHN', 20, 1, 18], ['The Road to Emmaus', 'LUK', 24, 13, 35],
-    ],
-  },
-  {
     id: 'acts', name: 'The Early Church in Acts', readings: [
       ['Jesus Ascends and Sends His Witnesses', 'ACT', 1, 1, 11], ['The Day of Pentecost', 'ACT', 2],
       ['The Church Prays for Boldness', 'ACT', 4, 23, 37], ['Philip and the Ethiopian', 'ACT', 8, 26, 40],
@@ -119,3 +106,17 @@ export const readingPlans: Plan[] = [
     ],
   },
 ];
+
+export const readingPlans: Plan[] = [
+  ...originalPlans.map(({ id, name, readings }) => ({ id, name, days: readings.map(([title, book, chapter, first, last]) => ({
+    title, passages: [{ book, startChapter: chapter, endChapter: chapter, startVerse: first, endVerse: last }],
+  })) })),
+  ...extraReadingPlans,
+];
+
+export function upgradePlanProgress(progress: Record<string, number[]>) {
+  if (progress['miracles-of-jesus'] || !Array.isArray(progress.miracles)) return progress;
+  // Only transfer days whose full passage matches the old reading.
+  const matchingDays = [[0, 0], [1, 11], [4, 15], [5, 24]];
+  return { ...progress, 'miracles-of-jesus': matchingDays.filter(([oldDay]) => progress.miracles.includes(oldDay)).map(([, newDay]) => newDay) };
+}

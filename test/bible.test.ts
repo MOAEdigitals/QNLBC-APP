@@ -8,7 +8,7 @@ import ts from 'typescript';
 import { parseBibleXml } from '../scripts/import-bible.mjs';
 import * as model from '../src/features/bible/model.ts';
 import { dailyBibleVerses, selectDailyVerse } from '../src/features/bible/daily.ts';
-import { readingPlans } from '../src/features/bible/readingPlanCatalog.ts';
+import { readingPlans, upgradePlanProgress } from '../src/features/bible/readingPlanCatalog.ts';
 const { adjacentChapter, bibleVersions, parseReference, referenceKey, searchBible } = model;
 
 const readBible = (id: string): model.BibleText => JSON.parse(readFileSync(new URL(`../public/bible/${id}.json`, import.meta.url), 'utf8'));
@@ -66,20 +66,28 @@ test('the daily calendar contains 365 distinct verses in both required translati
 
 test('every reading plan has titles and valid passage boundaries in the bundled translations', () => {
   assert.equal(new Set(readingPlans.map(plan => plan.id)).size, readingPlans.length);
+  assert.equal(readingPlans.length, 23);
   const texts = bibleVersions.map(version => readBible(version.id));
   for (const plan of readingPlans) {
-    for (const [title, book, chapter, first = 1, last = first] of plan.readings) {
+    for (const { title, passages } of plan.days) {
       assert.ok(title.trim());
-      assert.ok(last >= first);
-      for (const text of texts) {
-        const verses = model.chapterVerses(text, { book, chapter, verse: first });
-        for (const endpoint of [first, last]) assert.ok(verses.some(([number]) => number === endpoint), `${text.version} ${title}: ${book} ${chapter}:${endpoint}`);
+      assert.ok(passages.length);
+      for (const { book, startChapter, endChapter, startVerse = 1, endVerse = 1 } of passages) {
+        assert.ok(endChapter >= startChapter);
+        for (const text of texts) {
+          for (const [chapter, verse] of [[startChapter, startVerse], [endChapter, endVerse]]) {
+            const verses = model.chapterVerses(text, { book, chapter, verse });
+            assert.ok(verses.some(([number]) => number === verse), `${text.version} ${title}: ${book} ${chapter}:${verse}`);
+          }
+        }
       }
     }
   }
   const sayings = readingPlans.find(plan => plan.id === 'seven-words')!;
-  assert.deepEqual(sayings.readings.map(([, book, chapter, first]) => `${book}.${chapter}.${first}`),
+  assert.deepEqual(sayings.days.map(({ passages: [{ book, startChapter, startVerse }] }) => `${book}.${startChapter}.${startVerse}`),
     ['LUK.23.34', 'LUK.23.43', 'JHN.19.26', 'MAT.27.46', 'JHN.19.28', 'JHN.19.30', 'LUK.23.46']);
+  assert.deepEqual(upgradePlanProgress({ john: [2], miracles: [0, 2, 5] })['miracles-of-jesus'], [0, 24]);
+  assert.deepEqual(upgradePlanProgress({ miracles: [0], 'miracles-of-jesus': [] })['miracles-of-jesus'], []);
 });
 
 test('saved verses take priority and rotate deterministically by local calendar date', () => {
@@ -110,7 +118,6 @@ test('the reader opens the exact notification verse, retains it on language swit
     './BibleBookPicker': () => null,
     '../../components/BottomSheet': { BottomSheet: ({ open, title, children, onClose }: any) => open ? React.createElement('section', {}, React.createElement('button', { onClick: onClose }, `Close ${title}`), children) : null },
     './VerseStudy': {},
-    './studyAssets': { bibleGatewayPassage: () => 'https://www.biblegateway.com/' },
     '../../services/clipboard': {},
   };
   const exports: any = {};
@@ -118,7 +125,7 @@ test('the reader opens the exact notification verse, retains it on language swit
   const planSource = readFileSync('src/features/bible/ReadingPlans.tsx', 'utf8');
   const compilerOptions = { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true };
   runInNewContext(ts.transpileModule(planSource, { compilerOptions }).outputText, {
-    exports: planExports, require: (name: string) => name === './readingPlanCatalog' ? { readingPlans } : mocks[name], localStorage: dom.window.localStorage,
+    exports: planExports, require: (name: string) => name === './readingPlanCatalog' ? { readingPlans, upgradePlanProgress } : mocks[name], localStorage: dom.window.localStorage,
   });
   mocks['./ReadingPlans'] = planExports;
   const buffer = readFileSync('src/features/bible/BibleReader.tsx', 'utf8');
@@ -165,6 +172,8 @@ test('the reader opens the exact notification verse, retains it on language swit
     const firstDay = () => document.querySelector<HTMLInputElement>('input[aria-label="Complete day 1: The Word Became Flesh"]')!;
     await act(async () => firstDay().click());
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('qnlbc-bible-plans:fixture')!).john, [0]);
+    await click('Genesis 22:15–18');
+    assert.equal(activeVerse(), 'bible-verse-GEN.22.15');
     dom.window.localStorage.setItem('qnlbc-bible-study:another-account', JSON.stringify({ version: 'web', parallel: true, parallelVersion: 'web', position: parseReference('John 3:16') }));
     await act(async () => root.render(React.createElement(exports.default, { key: 'another-account', userId: 'another-account' })));
     assert.equal(document.querySelector<HTMLSelectElement>('select[aria-label="Translation"]')!.value, 'kjv');

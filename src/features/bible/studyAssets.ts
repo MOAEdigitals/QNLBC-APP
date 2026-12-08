@@ -1,5 +1,5 @@
 import { BIBLE_TEXT_CACHE } from '../../utils/storage';
-import { bibleBooks, referenceLabel, type VerseRef } from './model';
+import { bibleBooks } from './model';
 
 export type StudyWord = string | [text: string, ...numbers: string[]];
 type BookStudy = { notes: string[]; verses: Record<string, [references: string[], note: number | null, words: StudyWord[]]> };
@@ -45,9 +45,4 @@ export async function loadStrongEntries(numbers: string[]) {
     const lexicon = await loadOnce(lexiconRequests, number.startsWith('H') ? 'hebrew' : 'greek');
     return { number, details: lexicon[number] };
   }))).filter(entry => entry.details);
-}
-
-export function bibleGatewayPassage(ref: VerseRef, version: 'NKJV' | 'NIV') {
-  const query = new URLSearchParams({ search: referenceLabel(ref), version });
-  return `https://www.biblegateway.com/passage/?${query}`;
 }

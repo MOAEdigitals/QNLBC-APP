@@ -7,7 +7,6 @@ import { makeVerseCard, shareVerseImage, shareVerseText } from './share';
 import BibleReminders from './BibleReminders';
 import ReadingPlans from './ReadingPlans';
 import BibleBookPicker from './BibleBookPicker';
-import { bibleGatewayPassage } from './studyAssets';
 import { BibleTopics, VerseStudy } from './VerseStudy';
 import { bilingualVerse, syncSavedBibleVerse, type BibleOpenRequest } from './notifications';
 import {
@@ -227,9 +226,8 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
         </div>
       </section>
       <section className="mt-4 space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700">
-        <h3 className="font-semibold">Open current passage online</h3>
+        <h3 className="font-semibold">Bible PDF</h3>
         <div className="flex flex-wrap gap-2">
-          {(['NKJV', 'NIV'] as const).map(translation => <a key={translation} className={action} href={bibleGatewayPassage(ref, translation)} target="_blank" rel="noreferrer">{translation} on Bible Gateway</a>)}
           <a className={action} href={`https://ebible.org/pdf/eng-kjv2006/eng-kjv2006_${ref.book}.pdf`} target="_blank" rel="noreferrer">KJV book PDF</a>
         </div>
       </section>
