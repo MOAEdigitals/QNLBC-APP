@@ -18,6 +18,8 @@ import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { App as NativeApp } from '@capacitor/app';
 import { SplashScreen } from '@capacitor/splash-screen';
 import type { SermonOutline } from './features/sermons/model';
+import { parseReference } from './features/bible/model';
+import type { BibleOpenRequest } from './features/bible/notifications';
 import type { SongNavigationRequest } from './utils/songMediaNavigation';
 import { isBackLayerMounted, useBackLayer } from './hooks/useBackLayer';
 import React, { lazy, Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
@@ -106,6 +108,7 @@ const RecognitionsTab = lazy(() => import('./components/RecognitionsTab').then((
 const SpecialNumberTab = lazy(() => import('./components/SpecialNumberTab').then((module) => ({ default: module.SpecialNumberTab })));
 const SongsTab = lazy(() => import('./components/SongsTab').then((module) => ({ default: module.SongsTab })));
 const SermonOutlines = React.lazy(() => import('./features/sermons/SermonOutlines'));
+const BibleReader = React.lazy(() => import('./features/bible/BibleReader'));
 const Notepad = React.lazy(() => import('./features/notepad/Notepad'));
 const SettingsTab = lazy(() => import('./components/SettingsTab').then((module) => ({ default: module.SettingsTab })));
 
@@ -183,6 +186,9 @@ export default function App() {
 
   const exitGuard = useAppExitGuard(currentTab, () => setCurrentTab('special-numbers'));
   const [isSettingsSectionOpen, setIsSettingsSectionOpen] = useState(false);
+  const [outlinesSection, setOutlinesSection] = useState<'sermons' | 'bible'>('sermons');
+  const [pendingOutlineVerse, setPendingOutlineVerse] = useState('');
+  const [bibleRequest, setBibleRequest] = useState<BibleOpenRequest | null>(null);
   const hideMainHeader = currentTab === 'settings' && isSettingsSectionOpen;
 
   const tabHistoryRef = useRef<AppTab[]>([currentTab]);
@@ -310,6 +316,9 @@ export default function App() {
     setSharedSetlistError('');
     setSetlistJourney(null);
     setNotepadOpen(false);
+    setOutlinesSection('sermons');
+    setPendingOutlineVerse('');
+    setBibleRequest(null);
     setNotificationInboxOpen(false);
     setIsStatusModalOpen(false);
     setCurrentUser(null);
@@ -742,7 +751,16 @@ export default function App() {
   }, [openSupper]);
   const openNotificationItem = useCallback((item: AssignmentNotification) => {
     if (item.user_id !== signedInUserIdRef.current || !captureAccountScope()()) return;
-    if (item.kind === 'missing_lyrics' && item.special_number_id) {
+    if (item.kind === 'bible_verse' && item.bible_reference) {
+      const ref = parseReference(item.bible_reference);
+      if (!ref) return;
+      setNotificationInboxOpen(false);
+      setBibleRequest({ notificationId: item.id, ref, language: item.bible_language ?? 'both' });
+      setOutlinesSection('bible');
+      setIsPracticeDetailOpen(false);
+      if (window.location.hash !== '#outlines') window.history.pushState({ tab: 'outlines' }, '', '#outlines');
+      setCurrentTab('outlines');
+    } else if (item.kind === 'missing_lyrics' && item.special_number_id) {
       openSongNumberNotification(item.special_number_id);
     } else if (item.setlist_id && item.kind !== 'removed') {
       openAssignedSetlist(item.setlist_id);
@@ -1770,10 +1788,20 @@ export default function App() {
           />
         ))}
 
-        {currentTab === 'outlines' && <SermonOutlines key={offlineReadOnly ? (offlineLibrary ? 'offline' : 'restoring') : 'online'} readOnly={offlineReadOnly} currentUser={currentUser} collapseSignal={collapseSignals.outlines}
-          initialRows={offlineReadOnly ? offlineText?.outlines ?? [] : outlineCache.current?.userId === currentUser.id ? outlineCache.current.rows : undefined}
-          onRowsChange={offlineReadOnly ? undefined : rows => { outlineCache.current = { userId: currentUser.id, rows }; }}
-          onContentChanged={scheduleOfflineSync} />}
+        {currentTab === 'outlines' && <div key={currentUser.id} className="space-y-4">
+          <nav aria-label="Outlines sections" className="app-subtabs mx-auto flex w-full max-w-[640px] gap-1.5 rounded-2xl bg-slate-100 p-1.5 dark:bg-slate-800">
+            <button type="button" className="ui-category-pill app-subtab" aria-pressed={outlinesSection === 'sermons'} onClick={() => setOutlinesSection('sermons')}>Sermons</button>
+            <button type="button" className="ui-category-pill app-subtab" aria-pressed={outlinesSection === 'bible'} onClick={() => { setPendingOutlineVerse(''); setOutlinesSection('bible'); }}>Bible</button>
+          </nav>
+          {outlinesSection === 'sermons' ? <SermonOutlines key={offlineReadOnly ? (offlineLibrary ? 'offline' : 'restoring') : 'online'} readOnly={offlineReadOnly} currentUser={currentUser} collapseSignal={collapseSignals.outlines}
+            initialRows={offlineReadOnly ? offlineText?.outlines ?? [] : outlineCache.current?.userId === currentUser.id ? outlineCache.current.rows : undefined}
+            onRowsChange={offlineReadOnly ? undefined : rows => { outlineCache.current = { userId: currentUser.id, rows }; }}
+            pendingVerse={pendingOutlineVerse} onVerseHandled={() => setPendingOutlineVerse('')} onContentChanged={scheduleOfflineSync} />
+            : <BibleReader userId={currentUser.id} isAdmin={currentUser.role === 'admin'} readOnly={offlineReadOnly} openRequest={bibleRequest} onRequestHandled={() => setBibleRequest(null)} onInsertVerse={!offlineReadOnly && currentUser.active && (currentUser.role === 'admin' || currentUser.permissions?.canAdd || currentUser.permissions?.canEdit) ? text => {
+              setPendingOutlineVerse(text);
+              setOutlinesSection('sermons');
+            } : undefined} />}
+        </div>}
         {currentTab === 'settings' && offlineReadOnly && <button type="button" className="ui-secondary" onClick={() => void handleSignOut()}>Sign out</button>}
         {currentTab === 'settings' && !offlineReadOnly && (!loadedSectionsRef.current.has('settings') ? <TabLoadingSkeleton /> : (
           <SettingsTab

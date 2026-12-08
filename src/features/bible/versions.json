@@ -1,0 +1,29 @@
+[
+  {
+    "id": "adb1905",
+    "label": "Ang Dating Biblia (1905)",
+    "shortLabel": "ADB",
+    "language": "tl",
+    "format": "zefania",
+    "file": "adb1905.json",
+    "source": "https://luna.dbs.org/bibles/TGLTAB/html_chapterized/about.html"
+  },
+  {
+    "id": "kjv",
+    "label": "King James Version",
+    "shortLabel": "KJV",
+    "language": "en",
+    "format": "zefania",
+    "file": "kjv.json",
+    "source": "https://ebible.org/Scriptures/details.php?id=eng-kjv2006"
+  },
+  {
+    "id": "web",
+    "label": "World English Bible",
+    "shortLabel": "WEB",
+    "language": "en",
+    "format": "usfx",
+    "file": "web.json",
+    "source": "https://ebible.org/find/show.php?id=engwebp"
+  }
+]
