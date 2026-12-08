@@ -441,6 +441,8 @@ export const SongsTab: React.FC<SongsTabProps> = ({
     };
   }, [openMenuSongId, openAttachmentMenuId, categoryPickerSongId]);
 
+  const lastProcessedSignalRef = useRef<number>(0);
+
   useEffect(() => {
     if (!openAttachmentMenuId) return;
     const close = () => setOpenAttachmentMenuId(null);
@@ -451,8 +453,6 @@ export const SongsTab: React.FC<SongsTabProps> = ({
       document.removeEventListener('scroll', close, true);
     };
   }, [openAttachmentMenuId]);
-
-  const lastProcessedSignalRef = useRef<number>(0);
 
   // Songs Tab Click Action: Pressing tab again collapses open song; pressing once more scrolls to top
   useEffect(() => {
