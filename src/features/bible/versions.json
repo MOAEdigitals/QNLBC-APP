@@ -25,5 +25,14 @@
     "format": "usfx",
     "file": "web.json",
     "source": "https://ebible.org/find/show.php?id=engwebp"
+  },
+  {
+    "id": "asv",
+    "label": "American Standard Version (1901)",
+    "shortLabel": "ASV",
+    "language": "en",
+    "format": "usfx",
+    "file": "asv.json",
+    "source": "https://ebible.org/bible/details.php?all=1&id=eng-asv"
   }
 ]
