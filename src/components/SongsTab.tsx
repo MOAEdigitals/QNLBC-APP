@@ -18,6 +18,7 @@ import { useHeaderSearch } from './HeaderSearch';
 import { useSearchResultsScroll } from '../hooks/useSearchResultsScroll';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useDeferredValue, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Song, Setlist, SongAttachment, AttachmentCategory } from '../types';
 import { isPastDate, formatDateStr } from '../utils/dateUtils';
 import { formatDuplicateTitle } from '../utils/storage';
@@ -303,6 +304,7 @@ export const SongsTab: React.FC<SongsTabProps> = ({
   const [isAddingAttachment, setIsAddingAttachment] = useState(false);
   const [editingAttachmentId, setEditingAttachmentId] = useState<string | null>(null);
   const [openAttachmentMenuId, setOpenAttachmentMenuId] = useState<string | null>(null);
+  const [attachmentMenuPosition, setAttachmentMenuPosition] = useState<React.CSSProperties>();
   const [attachmentCategory, setAttachmentCategory] = useState<AttachmentCategory>('minus_one');
   const [attachmentName, setAttachmentName] = useState('');
   const [attachmentLinkOrData, setAttachmentLinkOrData] = useState('');
@@ -438,6 +440,17 @@ export const SongsTab: React.FC<SongsTabProps> = ({
       document.removeEventListener('keydown', escape, true);
     };
   }, [openMenuSongId, openAttachmentMenuId, categoryPickerSongId]);
+
+  useEffect(() => {
+    if (!openAttachmentMenuId) return;
+    const close = () => setOpenAttachmentMenuId(null);
+    window.addEventListener('resize', close);
+    document.addEventListener('scroll', close, true);
+    return () => {
+      window.removeEventListener('resize', close);
+      document.removeEventListener('scroll', close, true);
+    };
+  }, [openAttachmentMenuId]);
 
   const lastProcessedSignalRef = useRef<number>(0);
 
@@ -1019,26 +1032,37 @@ if (isEditing && !savingSongRef.current) {
 
   const renderAttachmentActions = (attachment: SongAttachment) => {
     const videoId = !Capacitor.isNativePlatform() && youtubeMp3VideoId(attachment.urlOrData || attachment.url || '');
+    const file = readyDownload?.id === attachment.id ? readyDownload : null;
     return (
     <div data-attachment-actions={attachment.id} className="relative shrink-0" onClick={(event) => event.stopPropagation()}>
-      <button type="button" aria-expanded={openAttachmentMenuId === attachment.id} aria-label={`Actions for ${attachment.name}`} title="Track actions" onClick={(event) => { event.stopPropagation(); setOpenAttachmentMenuId(current => current === attachment.id ? null : attachment.id); }} className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-white">
+      <button type="button" aria-expanded={openAttachmentMenuId === attachment.id} aria-label={`Actions for ${attachment.name}`} title="Track actions" onClick={(event) => {
+        event.stopPropagation();
+        const anchor = event.currentTarget.getBoundingClientRect();
+        const width = Math.min(176, window.innerWidth - 24);
+        setAttachmentMenuPosition({
+          width,
+          left: Math.max(12, Math.min(anchor.right - width, window.innerWidth - width - 12)),
+          ...(window.innerHeight - anchor.bottom >= 154 ? { top: anchor.bottom + 4 } : { bottom: window.innerHeight - anchor.top + 4 }),
+        });
+        setOpenAttachmentMenuId(current => current === attachment.id ? null : attachment.id);
+      }} className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-white">
         <MoreHorizontal className="h-4 w-4" />
       </button>
       {convertingTrack === attachment.id && <span role="status" className="absolute right-0 z-30 whitespace-nowrap rounded-md bg-white px-2 py-1 text-xs shadow dark:bg-slate-900">Preparing MP3…</span>}
-      {readyDownload?.id === attachment.id && <a href={readyDownload.href} download={readyDownload.filename} className="absolute right-0 top-full z-20 flex min-h-11 items-center gap-2 whitespace-nowrap rounded-lg bg-white px-3 text-sm font-semibold text-blue-700 shadow-lg dark:bg-slate-900 dark:text-blue-300">
-        <Download className="size-4" aria-hidden="true" /> Save MP3
+      {file && <a href={file.href} download={file.filename} aria-label="Save MP3" title="Save MP3" className="absolute right-full top-0 grid size-11 place-items-center rounded-lg text-blue-700 dark:text-blue-300">
+        <Download className="size-4" aria-hidden="true" />
       </a>}
       {downloadErrors[attachment.id] && <div role="alert" className="absolute right-0 z-30 w-52 rounded-lg bg-white p-2 text-xs text-rose-700 shadow-lg dark:bg-slate-900 dark:text-rose-300">
         {downloadErrors[attachment.id]}
         <button type="button" className="ml-2 underline" onClick={() => setDownloadErrors({})}>Dismiss</button>
       </div>}
-      {openAttachmentMenuId === attachment.id && (
-        <div className="absolute right-0 top-full z-30 w-44 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-          {videoId && <button type="button" disabled={!!convertingTrack} onClick={() => void convertTrack(attachment, videoId)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"><Download className="size-4 shrink-0" aria-hidden="true" />Download MP3</button>}
+      {openAttachmentMenuId === attachment.id && createPortal(
+        <div data-attachment-actions={attachment.id} style={attachmentMenuPosition} className="fixed z-[120] rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+          {file ? <a href={file.href} download={file.filename} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"><Download className="size-4 shrink-0" aria-hidden="true" />Save MP3</a>
+            : videoId && <button type="button" disabled={!!convertingTrack} onClick={() => void convertTrack(attachment, videoId)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"><Download className="size-4 shrink-0" aria-hidden="true" />Download MP3</button>}
           <button type="button" onClick={(event) => handleOpenEditAttachment(attachment, event)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"><Edit3 className="size-4 shrink-0" />Edit</button>
           <button type="button" onClick={(event) => handleDeleteAttachment(attachment.id, event)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"><Trash2 className="size-4 shrink-0" />Delete</button>
-        </div>
-      )}
+        </div>, document.body)}
     </div>
     );
   };
