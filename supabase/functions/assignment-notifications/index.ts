@@ -22,6 +22,15 @@ async function authorized(request: Request, expected: string) {
   const [a, b] = await Promise.all([crypto.subtle.digest('SHA-256', bytes.encode(given)), crypto.subtle.digest('SHA-256', bytes.encode(expected))]);
   return new Uint8Array(a).reduce((difference, byte, index) => difference | (byte ^ new Uint8Array(b)[index]), 0) === 0;
 }
+function pushBody(body: string, breakAtWord: boolean) {
+  const characters = Array.from(body);
+  if (characters.length <= 600) return body;
+  if (!breakAtWord) return characters.slice(0, 600).join('');
+  const excerpt = characters.slice(0, 599).join('');
+  const lastSpace = excerpt.search(/\s+\S*$/);
+  return (lastSpace > 0 ? excerpt.slice(0, lastSpace) : excerpt) + '…';
+}
+
 Deno.serve(async request => {
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
   const secret = Deno.env.get('NOTIFICATIONS_CRON_SECRET');
@@ -40,12 +49,13 @@ Deno.serve(async request => {
     for (let offset = 0; offset < deliveries.length; offset += 5) {
       await Promise.all(deliveries.slice(offset, offset + 5).map(async delivery => {
         let result = 'retry';
-        // A signed-out device may reconnect before its queued revocation reaches
-        // Supabase. Keep names and message content inside the authenticated inbox.
+        const preview = delivery.kind === 'lords_supper'
+          ? 'Read 1 Corinthians 11:23–29. Tap to open your notes.'
+          : pushBody(delivery.body || '', delivery.kind === 'announcement');
         try {
           const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`, {
             method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
-            body: JSON.stringify({ message: { token: delivery.token, notification: { title: Array.from(delivery.title || 'QNLBC').slice(0, 100).join(''), body: Array.from(delivery.body || '').slice(0, 600).join('') }, data: { userId: delivery.user_id, ...(delivery.setlist_id ? { setlistId: delivery.setlist_id } : { kind: delivery.kind || 'announcement' }), notificationId: delivery.notification_id }, android: { priority: 'high', ttl: '3600s', notification: { channel_id: 'assignments', sound: 'default', default_sound: true, tag: delivery.notification_id, icon: 'ic_notification' } } } }),
+            body: JSON.stringify({ message: { token: delivery.token, notification: { title: Array.from(delivery.title || 'QNLBC').slice(0, 100).join(''), body: preview }, data: { userId: delivery.user_id, ...(delivery.setlist_id ? { setlistId: delivery.setlist_id } : { kind: delivery.kind || 'announcement' }), notificationId: delivery.notification_id }, android: { priority: 'high', ttl: '3600s', notification: { channel_id: 'assignments', sound: 'default', default_sound: true, tag: delivery.notification_id, icon: 'ic_notification' } } } }),
           });
           if (response.ok) result = 'sent';
           else {

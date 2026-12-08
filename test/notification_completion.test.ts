@@ -51,23 +51,31 @@ test('first song leader assignment invites rehearsal; presiders and reminders do
 
 test('missing lyrics identifies the performer instead of requiring a song title', () => {
   const copy = notificationCopy(item({kind:'missing_lyrics',source_title:'Youth Choir'}),new Date('2026-11-22T09:00:00+08:00'));
-  assert.deepEqual(copy,{title:'Lyrics needed',body:'Youth Choir’s song number lyrics needed. Nov 22, 2026.'});
+  assert.deepEqual(copy,{title:'Lyrics needed',body:'Please add lyrics for Youth Choir’s song number. Performance is today.'});
 });
 
 test('birthday uses a short heading and a separate greeting', () => {
   const copy=notificationCopy(item({kind:'birthday',source_title:'Sis Joy'}),new Date('2026-11-22T09:00:00+08:00'));
-  assert.deepEqual(copy,{title:'It’s Sis Joy’s birthday today!',body:'Let’s greet them a blessed birthday!',emphasis:'Sis Joy'});
+  assert.deepEqual(copy,{title:'It’s Sis Joy’s birthday today!',body:'Let’s wish them a blessed birthday!',emphasis:'Sis Joy'});
   const old=notificationCopy(item({kind:'birthday',source_title:'Sis Joy'}),new Date('2026-11-23T09:00:00+08:00'));
   assert.doesNotMatch(old.title,/today/,'an older birthday card never calls its past event today');
 });
 
 test('same-day setlist reminders give the recipient’s role under a short heading', () => {
   const today = new Date('2026-11-22T09:00:00+08:00');
-  const expected = {title:'Setlist reminder',body:'You are the Worship Song Leader today.'};
+  const expected = {title:'Setlist reminder',body:'You’re the Worship Song Leader today.'};
   const created_at = '2026-11-22T00:00:00Z';
   assert.deepEqual(notificationCopy(item({kind:'practice',created_at,title:'You’re on today’s setlist!',body:'You’re assigned as Worship Song Leader.'}),today),expected);
   assert.deepEqual(notificationCopy(item({kind:'practice',created_at,...expected}),today),expected);
   assert.equal(notificationCopy(item({kind:'practice',created_at,...expected}),new Date('2026-11-23T09:00:00+08:00')).body,'You were assigned as Worship Song Leader on Nov 22, 2026.');
+});
+
+test('removed assignments use the stored role and lyrics reminders use the actual performance date', () => {
+  const now = new Date('2026-11-21T09:00:00+08:00');
+  assert.equal(notificationCopy(item({kind:'removed',slot:'worship'}),now).body,'You’re no longer assigned as Worship Song Leader tomorrow');
+  assert.equal(notificationCopy(item({kind:'removed'}),now).body,'You’re no longer on the setlist tomorrow');
+  assert.equal(notificationCopy(item({kind:'missing_lyrics',source_title:'Youth Choir',service_date:'2026-11-24'}),now).body,
+    'Please add lyrics for Youth Choir’s song number. Performance is on Nov 24, 2026.');
 });
 
 test('Saturday advance reminders become Done at Manila midnight while Sunday reminders stay active', () => {

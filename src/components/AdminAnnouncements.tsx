@@ -72,6 +72,7 @@ export function AdminAnnouncements({ onBackHandlerChange }: { onBackHandlerChang
         {!loading && !people.some(person => `${person.name} ${person.username}`.toLowerCase().includes(search.trim().toLowerCase())) && <p className="py-4 text-sm text-slate-500">No matching accounts.</p>}
       </div>
     </fieldset>
+    <p className="text-xs text-slate-600 dark:text-slate-300">For the Android preview, aim for a title of about 40 characters and put the key point in the first sentence.</p>
     <button type="submit" className="ui-primary w-full" disabled={loading || !recipients.length || !title.trim() || !body.trim()}>Preview notification</button>
   </>;
   if (showHistory) return <section className="settings-content-card space-y-4">

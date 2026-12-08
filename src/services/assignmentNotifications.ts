@@ -4,6 +4,7 @@ import { supabase } from '../supabase';
 export interface AssignmentNotification {
   id: string; user_id: string; setlist_id: string | null; kind: 'assigned' | 'updated' | 'removed' | 'practice' | 'announcement' | 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper' | 'backup_setlist' | 'missing_lyrics';
   activity_id?: string | null;
+  slot?: string | null;
   completed_at?: string | null; expires_at?: string | null; source_title?: string | null; special_number_id?: string | null;
   title: string; body: string; service_date: string | null; read_at: string | null; created_at: string;
 }
