@@ -428,7 +428,7 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
     bg: 'bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-100',
     headerBg: 'bg-white/95 border-slate-200 dark:bg-slate-950/90 dark:border-slate-800',
     sectionBadge: 'bg-slate-100 text-slate-900 border-slate-300 dark:bg-white/10 dark:text-white dark:border-white/50',
-    jumpPill: 'bg-slate-100 text-slate-700 hover:bg-white hover:text-slate-950 border-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-800',
+    jumpPill: 'bg-slate-100 hover:bg-white border-slate-200 dark:bg-slate-900 dark:border-slate-800',
     btnSecondary: 'bg-slate-100 hover:bg-slate-200 text-slate-900 border-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 dark:text-white dark:border-slate-800',
   };
 
@@ -538,10 +538,10 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
           {namedSections.map((s) => {
             const selected = activeSectionId === s.id;
             const { text, surface } = SECTION_COLORS[s.kind ?? 'verse'];
-            const sectionColor = surface ? `${text} ${surface}` : '';
-            const hasSectionColor = Boolean(sectionColor && (selected || s.kind === 'chorus'));
-            const buttonColor = hasSectionColor ? sectionColor
-              : selected ? 'bg-white text-slate-950 border-white' : themeStyles.jumpPill;
+            const hasColoredHighlight = selected && Boolean(surface);
+            const buttonColor = selected
+              ? surface ? `${text} ${surface}` : 'bg-white text-slate-950 border-white'
+              : `${themeStyles.jumpPill} ${text || 'text-slate-700 hover:text-slate-950 dark:text-slate-300'}`;
             return (
               <button
                 key={s.id}
@@ -549,7 +549,7 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
                 aria-label={`Jump to ${s.title}`}
                 aria-current={selected ? 'location' : undefined}
                 onClick={() => jumpToSection(s.id)}
-                className={`min-h-11 min-w-11 flex-[1_0_auto] px-1.5 sm:px-3 py-2 rounded-xl border text-sm font-bold tracking-wide uppercase whitespace-nowrap transition-colors cursor-pointer ${buttonColor} ${selected && hasSectionColor ? 'outline outline-2 -outline-offset-2 outline-current' : ''}`}
+                className={`min-h-11 min-w-11 flex-[1_0_auto] px-1.5 sm:px-3 py-2 rounded-xl border text-sm font-bold tracking-wide uppercase whitespace-nowrap transition-colors cursor-pointer ${buttonColor} ${hasColoredHighlight ? 'outline outline-2 -outline-offset-2 outline-current' : ''}`}
               >
                 {s.shortLabel || s.title}
               </button>

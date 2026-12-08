@@ -133,12 +133,16 @@ test('section jump aligns the selected heading with the lyrics viewport, includi
   renderSong('alice', 'one', repeatedChorusOne, true);
   assert.equal(repeat(), undefined);
   assert.deepEqual(nodes.find(node => node.props['aria-label'] === 'Jump to Ending').children, ['End']);
+  const withoutTextColor = (classes: string) => classes.split(/\s+/).filter(name => name && !/^(?:\w+:)*text-(?:amber|violet|red|slate)-\d+$/.test(name));
+  const unselectedVerse = nodes.find(node => node.props['aria-label'] === 'Jump to Verse 2');
   for (const [label, color] of [['Chorus 2', 'amber'], ['Bridge', 'violet'], ['Ending', 'red']]) {
     const jump = nodes.find(node => node.props['aria-label'] === `Jump to ${label}`);
     const content = nodes.filter(node => node.tag === 'section').map(node => node.children[0])
       .find(node => node.children.some((child: any) => child?.children?.some((badge: any) => badge?.children?.includes(label))));
     const textClass = new RegExp(`text-${color}-900`);
-    assert.match(jump.props.className, color === 'amber' ? textClass : /bg-slate-100/);
+    assert.equal(jump.props['aria-current'], undefined);
+    assert.match(jump.props.className, textClass);
+    assert.deepEqual(withoutTextColor(jump.props.className), withoutTextColor(unselectedVerse.props.className));
     assert.match(content.children.find((child: any) => child?.children?.[0]?.children?.includes(label)).children[0].props.className, textClass);
     const lyricsClass = content.children.at(-1).props.className;
     if (color === 'amber') assert.match(lyricsClass, textClass);
@@ -152,6 +156,7 @@ test('section jump aligns the selected heading with the lyrics viewport, includi
     const activeColor = ({ 1200: 'violet', 1500: 'amber', 1800: 'red' } as Record<number, string>)[position];
     if (activeColor) {
       assert.match(active.props.className, new RegExp(`text-${activeColor}-900`));
+      assert.match(active.props.className, new RegExp(`bg-${activeColor}-100`));
       assert.match(active.props.className, /outline-current/);
     }
   }
