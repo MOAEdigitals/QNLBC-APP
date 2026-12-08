@@ -11,7 +11,7 @@ import { BottomSheet } from '../../components/BottomSheet';
 import { UpcomingBadge } from '../../components/UpcomingBadge';
 import { highlightActivityCards, scrollActivityBelowHeader } from './highlight';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, ListFilter, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, ListFilter, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { BirthdayCelebrant, ChurchActivity, UserAccount } from '../../types';
 import { generateUUID } from '../../services/supabaseData';
 import { deleteActivity, fetchActivities, saveActivity } from './data';
@@ -333,7 +333,10 @@ export default function Activities({ currentUser, collapseSignal, birthdays = []
             {firstOfDay && <><span className="text-base leading-none font-semibold tabular-nums">{date.getDate()}</span><span className="text-[10px]/[11px] text-slate-500 dark:text-slate-400">{date.toLocaleDateString('en-US', { weekday: 'short' })}</span></>}
           </div>
           <span aria-hidden="true" className={`h-[22px] w-[3px] shrink-0 rounded-full ${activityColors[activityKind(item.title)]}`} />
-          <div className={`min-w-0 flex-1 ${past ? 'text-slate-500 dark:text-slate-400' : ''}`}><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h4 className={`min-w-0 break-words text-sm leading-5 font-medium ${past ? 'line-through' : ''}`}>{item.title}</h4><UpcomingBadge status={!past && (item.id === nextActivityId || item.id === followingActivityId) ? item.activityDate === today ? 'today' : item.id === nextActivityId ? 'next-up' : 'upcoming' : undefined} /></div>{item.activityTime && <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400"><Clock className="h-3 w-3" />{new Date(`2000-01-01T${item.activityTime}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</p>}</div>
+          <div className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 ${past ? 'text-slate-500 dark:text-slate-400' : ''}`}>
+            <h4 className={`min-w-0 break-words text-sm leading-5 font-medium ${past ? 'line-through' : ''}`}>{item.title}</h4>
+            <UpcomingBadge status={!past && (item.id === nextActivityId || item.id === followingActivityId) ? item.activityDate === today ? 'today' : item.id === nextActivityId ? 'next-up' : 'upcoming' : undefined} />
+          </div>
           <div className="relative" data-activity-actions={item.id}><button type="button" className="flex h-10 w-10 items-center justify-center rounded-xl" aria-label={`Actions for ${item.title}`} aria-expanded={openMenu === item.id} onClick={event => { event.stopPropagation(); setOpenMenu(openMenu === item.id ? null : item.id); }}><MoreHorizontal className="h-4 w-4" /></button>{openMenu === item.id && <div className="absolute right-0 top-10 z-20 w-36 rounded-xl border border-slate-200 bg-white p-1 text-slate-900 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-white" onClick={event => event.stopPropagation()}><button type="button" className={`${action} w-full justify-start`} onClick={() => void copyActivity(item)}><Copy className="h-4 w-4" />Copy</button>{canEdit && <button type="button" className={`${action} w-full justify-start`} onClick={() => { setSaveError(''); setShowTime(Boolean(item.activityTime)); setShowDescription(Boolean(item.description)); setEditor({ item: { ...item }, isNew: false }); setOpenMenu(null); }}><Pencil className="h-4 w-4" />Edit</button>}{canDelete && <button type="button" className={`${action} w-full justify-start text-rose-600`} onClick={() => void remove(item)}><Trash2 className="h-4 w-4" />Delete</button>}</div>}</div>
           </div>
           {expanded && item.description && <p className="ml-[72px] whitespace-pre-wrap break-words border-t border-slate-200 py-2.5 pr-4 text-sm leading-relaxed text-slate-700 dark:border-slate-700 dark:text-slate-300">{item.description}</p>}

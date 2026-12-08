@@ -1,6 +1,6 @@
 export type SwipeTab = 'home' | 'recognitions' | 'special-numbers' | 'songs' | 'outlines';
 export const swipeTabs: SwipeTab[] = ['home', 'recognitions', 'special-numbers', 'songs', 'outlines'];
-export const swipeSubtabs: Partial<Record<SwipeTab, string[]>> = { recognitions: ['birthdays', 'special', 'anniversaries'], 'special-numbers': ['activities', 'schedules', 'choir', 'practice'] };
+export const swipeSubtabs: Partial<Record<SwipeTab, string[]>> = { recognitions: ['birthdays', 'anniversaries'], 'special-numbers': ['activities', 'schedules', 'choir', 'practice'] };
 export function swipeDestination(tab: string, subtab: string | undefined, direction: 1 | -1): { tab: SwipeTab; subtab?: string } | null {
   const index = swipeTabs.indexOf(tab as SwipeTab);
   if (index < 0) return null;

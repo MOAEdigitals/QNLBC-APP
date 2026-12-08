@@ -1,6 +1,7 @@
 import { readAllPages, readRelatedPages } from './readAllPages';
 import { latestRead, beginReadMutation } from './latestRead';
-import { cleanLeadingSongTitle, cleanEmptySectionLabels, cleanDuplicateChorusSections } from '../utils/songLyrics';
+import { cleanLeadingSongTitle, cleanEmptySectionLabels, cleanDuplicateChorusSections, uppercaseSectionLabels } from '../utils/songLyrics';
+import { songTitleCase } from '../utils/songTitleCase';
 import { supabase, isSupabaseConfigured } from '../supabase';
 import {
   Song,
@@ -503,7 +504,8 @@ export async function saveSong(song: Partial<Song>, isNew = false): Promise<Song
     // Preserve rename history for older setlists that stored only a title.
     let existingMetadata: Record<string, any> = {};
     let previousTitle: string | undefined;
-    if (!isNew && isUUID(song.id)) {
+    const creating = isNew || !isUUID(song.id);
+    if (!creating) {
       const { data: existing, error } = await supabase.from('songs').select('title,metadata').eq('id', song.id).single();
       if (error || !existing) throw error || new Error('Song not found');
       existingMetadata = existing.metadata && typeof existing.metadata === 'object' ? existing.metadata : {};
@@ -515,9 +517,9 @@ export async function saveSong(song: Partial<Song>, isNew = false): Promise<Song
     ].filter((title): title is string => typeof title === 'string' && Boolean(title.trim())))];
 
     const payload = {
-      title: song.title?.trim() || 'Untitled Song',
+      title: (creating ? songTitleCase(song.title || '') : song.title?.trim()) || 'Untitled Song',
       artist: song.artist?.trim() || null,
-      lyrics: cleanDuplicateChorusSections(cleanEmptySectionLabels(cleanLeadingSongTitle(song.title || '', song.lyrics || ''))),
+      lyrics: uppercaseSectionLabels(cleanDuplicateChorusSections(cleanEmptySectionLabels(cleanLeadingSongTitle(song.title || '', song.lyrics || '')))),
       category: song.category?.trim() || null,
       categories: song.categories || [],
       minus_one_link: (song.minusOneLink || song.minus_one_link)?.trim() || null,
@@ -532,9 +534,7 @@ export async function saveSong(song: Partial<Song>, isNew = false): Promise<Song
       },
     };
 
-    const hasValidUUID = isUUID(song.id);
-
-    if (isNew || !hasValidUUID) {
+    if (creating) {
       const { data, error } = await supabase
         .from('songs')
         .insert(payload)

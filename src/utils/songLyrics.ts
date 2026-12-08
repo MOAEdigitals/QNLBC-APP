@@ -10,7 +10,16 @@ export function cleanLeadingSongTitle(title: string, lyrics: string): string {
   if (!/^\s*\[?verse\s*(?:1|one)\]?\s*[:.]?\s*$/i.test(lines[verse] || '')) return lyrics;
   return lines.slice(verse).join(lyrics.includes('\r\n') ? '\r\n' : '\n');
 }
-const sectionHeading = /^\s*(?:#{1,6}\s+)?\[?(verse|chorus|pre[- ]?chorus|bridge|refrain|intro|outro|ending|tag|coda|interlude)(?:\s+(?:\d+[a-z]?|[a-z]|one|two|three|four))?\]?(?:\s*\([^\r\n)]+\))?\s*[:.]?\s*$/i;
+const sectionHeading = /^(\s*(?:#{1,6}\s+)?\[?)((verse|chorus|pre[- ]?chorus|bridge|refrain|intro|outro|ending|tag|coda|interlude|hook)(?:\s*\d+[a-z]?|\s+(?:[a-z]|one|two|three|four))?)(\]?(?:\s*\([^\r\n)]+\))?\s*[:.]?\s*)$/i;
+
+/** Uppercase standalone section labels while preserving lyric text and annotations. */
+export function uppercaseSectionLabels(lyrics: string): string {
+  return lyrics.split(/(\r\n|\n)/).map(line => line.replace(
+    sectionHeading,
+    (_, prefix: string, label: string, _kind: string, suffix: string) =>
+      prefix + label.toUpperCase() + suffix,
+  )).join('');
+}
 
 /** Drop empty section headings without changing any lyric lines. */
 export function cleanEmptySectionLabels(lyrics: string): string {
@@ -36,7 +45,7 @@ export function cleanDuplicateChorusSections(lyrics: string): string {
   const lines = lyrics.split(/\r?\n/);
   const headings = lines.flatMap((line, index) => {
     const match = sectionHeading.exec(line);
-    return match ? [{ index, kind: match[1].toLowerCase() }] : [];
+    return match ? [{ index, kind: match[3].toLowerCase() }] : [];
   });
   const seen = new Map<string, number>();
   const removed = new Set<number>();

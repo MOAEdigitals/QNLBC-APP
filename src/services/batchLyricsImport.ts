@@ -1,5 +1,5 @@
 import { supabase } from '../supabase';
-import { cleanLeadingSongTitle } from '../utils/songLyrics';
+import { cleanLeadingSongTitle, uppercaseSectionLabels } from '../utils/songLyrics';
 import { songTitleCase } from '../utils/songTitleCase';
 
 function fingerprint(title: string, lyrics: string): string {
@@ -44,7 +44,7 @@ export async function importBatchLyricsTxt(files: FileList | File[] | string, pr
     if (seen.has(key)) { skippedDuplicates++; continue; }
     seen.add(key);
     const title = songTitleCase(sourceTitle);
-    prepared.push({ id: await importId(key), title, lyrics, metadata: { importBatchId: batch, importFilename: file.name, importedAt: new Date().toISOString(), previousTitles: sourceTitle === title ? [] : [sourceTitle] } });
+    prepared.push({ id: await importId(key), title, lyrics: uppercaseSectionLabels(lyrics), metadata: { importBatchId: batch, importFilename: file.name, importedAt: new Date().toISOString(), previousTitles: sourceTitle === title ? [] : [sourceTitle] } });
   }
   let addedCount = 0, alreadySaved = 0;
   for (let offset = 0; offset < prepared.length; offset += 25) {

@@ -80,20 +80,14 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
 }) => {
   const lastProcessedSignalRef = React.useRef<number | undefined>(collapseSignal);
   const [subTab, setSubTab] = useSwipeSubtabs<RecognitionsSubTab>('recognitions', 'birthdays');
+  const specialSectionRef = React.useRef<HTMLElement>(null);
+  const [specialRequest, setSpecialRequest] = useState(0);
 
   const [editingAnniversary, setEditingAnniversary] = useState<AnniversaryCelebrant | null>(null);
   const [editingSpecial, setEditingSpecial] = useState<SpecialRecognition | null>(null);
   const [savingRecognition, setSavingRecognition] = useState(false);
   const recognitionSaveLock = React.useRef(false);
   const [recognitionSaveError, setRecognitionSaveError] = useState('');
-
-  useEffect(() => {
-    const open = (event: Event) => { const tab=(event as CustomEvent).detail; if (['birthdays','anniversaries','special'].includes(tab)) setSubTab(tab); };
-    const requested=window.history.state?.recognitionSubtab;
-    if (['birthdays','anniversaries','special'].includes(requested)) setSubTab(requested);
-    window.addEventListener('qnlbc-open-recognition',open);
-    return () => window.removeEventListener('qnlbc-open-recognition',open);
-  }, [setSubTab]);
 
   // Modal States
   const [isAddingBirthday, setIsAddingBirthday] = useState(false);
@@ -164,7 +158,31 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
   }, [birthdayMenuId]);
 
   const [birthdaySearchQuery, setBirthdaySearchQuery] = useState('');
-  useHeaderSearch({ value: birthdaySearchQuery, onChange: setBirthdaySearchQuery, placeholder: `Search ${subTab}`, label: `Search ${subTab}` });
+  const searchLabel = subTab === 'birthdays' ? 'Search birthdays' : 'Search recognitions';
+  useHeaderSearch({ value: birthdaySearchQuery, onChange: setBirthdaySearchQuery, placeholder: searchLabel, label: searchLabel });
+  useEffect(() => {
+    const select = (target: unknown) => {
+      if (target === 'special') {
+        setBirthdaySearchQuery('');
+        setSubTab('anniversaries');
+        setSpecialRequest(count => count + 1);
+      } else if (target === 'birthdays' || target === 'anniversaries') {
+        setSubTab(target);
+      }
+    };
+    const open = (event: Event) => select((event as CustomEvent).detail);
+    select(window.history.state?.recognitionSubtab);
+    window.addEventListener('qnlbc-open-recognition', open);
+    return () => window.removeEventListener('qnlbc-open-recognition', open);
+  }, [setSubTab]);
+  useEffect(() => {
+    if (!specialRequest || subTab !== 'anniversaries') return;
+    const frame = requestAnimationFrame(() => {
+      specialSectionRef.current?.scrollIntoView({ block: 'start' });
+      setSpecialRequest(0);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [specialRequest, subTab]);
   const [isSavingBirthday, setIsSavingBirthday] = useState(false);
   const [birthdaySaveError, setBirthdaySaveError] = useState('');
 
@@ -374,7 +392,6 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
       <div role="group" aria-label="Recognitions sections" className="app-subtabs mx-auto flex w-full max-w-[640px] gap-1.5 rounded-2xl border border-slate-200 bg-slate-100 p-1.5 dark:border-slate-700/80 dark:bg-slate-800/90">
         {([
           ['birthdays', 'Birthdays', Cake],
-          ['special', 'Special', Award],
           ['anniversaries', 'Anniversaries', Heart],
         ] as const).map(([key, label, Icon]) => (
           <button key={key} type="button" className="ui-category-pill app-subtab" aria-label={label} aria-pressed={subTab === key} onClick={() => setSubTab(key)}>
@@ -408,11 +425,19 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
       {subTab === 'anniversaries' && <div className="app-subtab-content space-y-6">
         {!filteredAnniversaries.length && <p className="p-4 text-center text-xs text-slate-500">No anniversaries found.</p>}
         {openMonths([...anniversaryRows, ...previousAnniversaries], renderAnniversary)}
-      </div>}
-
-      {subTab === 'special' && <div className="app-subtab-content space-y-6">
-        {!specialGroups.upcoming.length && !specialGroups.past.length && <p className="p-4 text-center text-xs text-slate-500">No special recognitions found.</p>}
-        {openMonths(specialRows, row => renderSpecialRecognition(row.item, row.completed))}
+        <section ref={specialSectionRef} aria-labelledby="special-recognitions-heading" className="scroll-mt-20 space-y-4 border-t border-slate-200 pt-4 dark:border-slate-800">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="special-recognitions-heading" className="text-sm font-bold">Special Recognitions</h2>
+            {!readOnly && <button type="button" className="ui-secondary min-h-11" onClick={() => {
+              setEditingSpecial(null);
+              setSpecialForm({ name: '', recognitionType: 'Board Passer', customType: '', date: getTodayStr(), description: '' });
+              setRecognitionSaveError('');
+              setIsAddingSpecial(true);
+            }}>Add Recognition</button>}
+          </div>
+          {!specialRows.length && <p className="p-4 text-center text-xs text-slate-500">No special recognitions found.</p>}
+          {openMonths(specialRows, row => renderSpecialRecognition(row.item, row.completed))}
+        </section>
       </div>}
 
       {/* MODAL 1: ADD BIRTHDAY */}
@@ -739,7 +764,7 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
         </div>
       )}
 
-      {/* Floating Action Button (FAB) for Add Celebrant / Anniversary / Special */}
+      {/* Floating Action Button (FAB) for Add Celebrant / Anniversary */}
       {!readOnly && !isAnyModalOpen && (
         <button
           type="button"
@@ -751,21 +776,16 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
               setIsAddingBirthday(true);
             }
             else if (subTab === 'anniversaries') { setEditingAnniversary(null); setAnnivForm({title:'',anniversaryDate:getTodayStr(),type:'Wedding',startingYear:'',notes:''}); setRecognitionSaveError(''); setIsAddingAnniversary(true); }
-            else if (subTab === 'special') { setEditingSpecial(null); setSpecialForm({name:'',recognitionType:'Board Passer',customType:'',date:getTodayStr(),description:''}); setRecognitionSaveError(''); setIsAddingSpecial(true); }
           }}
           aria-label={
             subTab === 'birthdays'
               ? 'Add Celebrant'
-              : subTab === 'anniversaries'
-              ? 'Add Anniversary'
-              : 'Add Recognition'
+              : 'Add Anniversary'
           }
           title={
             subTab === 'birthdays'
               ? 'Add Celebrant'
-              : subTab === 'anniversaries'
-              ? 'Add Anniversary'
-              : 'Add Recognition'
+              : 'Add Anniversary'
           }
           className="app-fab fixed bottom-20 sm:bottom-22 right-4 sm:right-6 md:right-8 z-30 w-14 h-14 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-95 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 shadow-xl shadow-slate-900/30 dark:shadow-black/50 border border-slate-700/20 dark:border-slate-200/30 flex items-center justify-center transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-white focus:ring-offset-2"
         >

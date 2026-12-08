@@ -1,8 +1,42 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import React from 'react';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 
 const source = readFileSync('src/components/SongsTab.tsx', 'utf8').replace(/\r\n/g, '\n');
+
+test('only Minus One tracks have a leading copy button, including older link attachments', () => {
+  const plusOne = source.slice(source.indexOf('{/* Plus One (+1) Section */}'), source.indexOf('{/* Minus One (-1) Section */}'));
+  const minusOne = source.slice(source.indexOf('{/* Minus One (-1) Section */}'), source.indexOf('{/* Song Card Footer'));
+  assert.doesNotMatch(plusOne, /MinusOneCopyLink|<Link2|<FileAudio|<FileVideo|<FileImage/);
+  assert.match(minusOne, /<MinusOneCopyLink url=\{song\.minusOneLink\}/);
+  assert.match(minusOne, /<MinusOneCopyLink url=\{url\} name=\{att\.name\}/);
+});
+
+test('Minus One copy uses the original web link without starting playback', () => {
+  const helper = source.slice(source.indexOf('function MinusOneCopyLink('), source.indexOf('function SongExpansion('));
+  const copied: string[] = [];
+  const context = {
+    React,
+    Link2: () => null,
+    copyWithFeedback: (url: string) => { copied.push(url); },
+    CopyLink: (_props: { url: string; name: string }): React.ReactElement<{ onClick: (event: { stopPropagation(): void }) => void }> | null => null,
+  };
+  runInNewContext(ts.transpileModule(helper + '\nthis.CopyLink = MinusOneCopyLink;', {
+    compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 },
+  }).outputText, context);
+
+  const url = 'https://youtu.be/abcdefghijk?t=20';
+  const button = context.CopyLink({ url: ' ' + url + ' ', name: 'Track' });
+  assert.equal(button?.type, 'button');
+  let stopped = false;
+  button?.props.onClick({ stopPropagation: () => { stopped = true; } });
+  assert.equal(stopped, true);
+  assert.deepEqual(copied, [url]);
+  assert.equal(context.CopyLink({ url: 'indexeddb:recording', name: 'Local recording' }), null);
+});
 
 test('attached song tracks use a three-dot menu with edit and delete actions', () => {
   assert.match(source, /aria-label=\{`Actions for \$\{attachment\.name\}`\}/);

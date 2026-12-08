@@ -195,13 +195,14 @@ test('notification swipe deletes intentionally but preserves vertical scrolling,
   });
 });
 
-test('notification icons appear only on the three requested tabs, directly before Search, with Notepad on Setlists',async()=>{
+test('the notification bell appears directly before Search on every main tab, with Notepad on Outlines',async()=>{
   await fixture('src/components/Navbar.tsx',{useHeaderSearchContext:()=>({search:{value:'',label:'Find',placeholder:'Find',onChange(){},beforeSearch:React.createElement('button',{'aria-label':'Filter'},'Filter')}})},async(exports,root)=>{
-    for(const tab of ['home','recognitions','special-numbers','songs','outlines']){
+    for(const tab of ['home','recognitions','special-numbers','songs','outlines','settings']){
       await act(()=>root.render(React.createElement(exports.Navbar,{currentTab:tab,currentUser:null,onNavigateToSettings(){},onOpenNotifications(){},onOpenNotepad(){}})));
       const buttons=Array.from(document.querySelectorAll('header button')).map(x=>x.getAttribute('aria-label'));
-      assert.equal(buttons.includes('Notepad'),tab==='home');assert.equal(buttons.includes('Notifications'),['home','recognitions','special-numbers'].includes(tab));
-      if(buttons.includes('Notifications'))assert.equal(buttons.indexOf('Search'),buttons.indexOf('Notifications')+1);
+      assert.equal(buttons.includes('Notepad'),tab==='outlines');
+      assert.ok(buttons.includes('Notifications'));
+      assert.equal(buttons.indexOf('Search'),buttons.indexOf('Notifications')+1);
     }
   });
 });

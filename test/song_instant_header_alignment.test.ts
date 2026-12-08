@@ -1,12 +1,63 @@
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 
 const source = (path: string) =>
   readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 const songsTab = source('../src/components/SongsTab.tsx');
 const appTsx = source('../src/App.tsx');
+
+test('saving a new song opens the persisted card even when a search and category filter are active', async () => {
+  const reveal = songsTab.slice(songsTab.indexOf('  const revealSong ='), songsTab.indexOf('\n  useEffect(', songsTab.indexOf('  const revealSong =')));
+  const submit = songsTab.slice(songsTab.indexOf('  const handleSaveSongForm ='), songsTab.indexOf('  const handleOpenAddAttachment ='));
+  let selected = 'previous-song';
+  let category = 'Starred';
+  let search = 'previous title';
+  let editorOpen = true;
+  let fail = true;
+  const context = {
+    readOnly: false,
+    editingSong: { id: 'draft-id', title: 'New Song', lyrics: 'Verse 1\nLyrics' },
+    selectedSongId: selected,
+    songs: [{ id: selected }],
+    savingSongRef: { current: false },
+    pendingInstantSongIdRef: { current: null },
+    setIsSavingSong: () => {},
+    setEditingSong: () => {},
+    setActiveMedia: () => {},
+    setIsEditing: (open: boolean) => { editorOpen = open; },
+    setCategoryFilter: (value: string) => { category = value; },
+    setSearchQuery: (value: string) => { search = value; },
+    setSelectedSongId: (value: string) => { selected = value; },
+    formatDuplicateTitle: (title: string) => title,
+    isUUID: () => true,
+    useCallback: <T>(callback: T) => callback,
+    onSaveSong: async () => {
+      if (fail) throw new Error('Save failed');
+      return { id: 'saved-id' };
+    },
+    submit: async (_event: { preventDefault(): void }) => {},
+  };
+  runInNewContext(ts.transpileModule(reveal + submit + '\nthis.submit = handleSaveSongForm;', {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText, context);
+  const event = { preventDefault() {} };
+  await context.submit(event);
+  assert.equal(editorOpen, true);
+  assert.equal(selected, 'previous-song');
+  assert.equal(context.pendingInstantSongIdRef.current, null);
+
+  fail = false;
+  await context.submit(event);
+  assert.equal(editorOpen, false);
+  assert.equal(selected, 'saved-id');
+  assert.equal(context.pendingInstantSongIdRef.current, 'saved-id');
+  assert.equal(category, 'all');
+  assert.equal(search, '');
+});
 
 test('SongsTab positions opened song directly below sticky header instantly without scroll transitions', () => {
   // Verify that smooth scroll into view has been completely removed

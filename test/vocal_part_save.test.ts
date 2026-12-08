@@ -1,5 +1,6 @@
 import { dataReadContext } from './dataReadContext.ts';
 import { cleanLeadingSongTitle } from '../src/utils/songLyrics.ts';
+import { songTitleCase } from '../src/utils/songTitleCase.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -88,6 +89,7 @@ function database() {
     exports, console: quietConsole,
     require: (name: string) => {
       if (name === '../utils/songLyrics') return { cleanLeadingSongTitle };
+      if (name === '../utils/songTitleCase') return { songTitleCase };
       assert.equal(name, '../supabase');
       return { supabase, isSupabaseConfigured: () => true };
     },

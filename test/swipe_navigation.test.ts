@@ -11,7 +11,7 @@ import * as navigation from '../src/utils/swipeNavigation.ts';
 test('swipe routes follow the visible main tabs and subtabs in both directions without wrapping', () => {
   const { swipeDestination: next } = navigation;
   assert.deepEqual(next('home', undefined, 1), { tab: 'recognitions', subtab: 'birthdays' });
-  assert.deepEqual(next('recognitions', 'birthdays', 1), { tab: 'recognitions', subtab: 'special' });
+  assert.deepEqual(next('recognitions', 'birthdays', 1), { tab: 'recognitions', subtab: 'anniversaries' });
   assert.deepEqual(next('recognitions', 'anniversaries', 1), { tab: 'special-numbers', subtab: 'activities' });
   assert.deepEqual(next('special-numbers', 'activities', -1), { tab: 'recognitions', subtab: 'anniversaries' });
   assert.deepEqual(next('songs', undefined, -1), { tab: 'special-numbers', subtab: 'practice' });
@@ -49,7 +49,6 @@ test('real touch handling traverses subtabs and main tabs and protects editors, 
   try {
     await act(async () => root.render(React.createElement(Fixture)));
     await swipe(); assert.equal(displayed, 'recognitions/birthdays');
-    await swipe(); assert.equal(displayed, 'recognitions/special');
     await swipe(); assert.equal(displayed, 'recognitions/anniversaries');
     await swipe(); assert.equal(displayed, 'special-numbers/activities');
     await swipe('surface', 100, 250); assert.equal(displayed, 'recognitions/anniversaries');

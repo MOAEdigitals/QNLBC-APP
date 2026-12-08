@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import ts from 'typescript';
 import { runInNewContext } from 'node:vm';
 import { webcrypto } from 'node:crypto';
-import { cleanLeadingSongTitle, cleanEmptySectionLabels, cleanDuplicateChorusSections } from '../src/utils/songLyrics.ts';
+import { cleanLeadingSongTitle, cleanEmptySectionLabels, cleanDuplicateChorusSections, uppercaseSectionLabels } from '../src/utils/songLyrics.ts';
 import { songTitleCase } from '../src/utils/songTitleCase.ts';
 function harness(initial: any[] = []) {
   const rows = initial.map(row => ({...row})); let failAt = -1, lost = false; let attempts = 0;
@@ -21,7 +21,7 @@ function harness(initial: any[] = []) {
     }}),
   }) };
   const exports:any={};runInNewContext(ts.transpileModule(fs.readFileSync('src/services/batchLyricsImport.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,dataReadContext({
-    exports,crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,require:(name:string)=>name.includes('songLyrics')?{cleanLeadingSongTitle}:name.includes('songTitleCase')?{songTitleCase}:{supabase:db},
+    exports,crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,require:(name:string)=>name.includes('songLyrics')?{cleanLeadingSongTitle,uppercaseSectionLabels}:name.includes('songTitleCase')?{songTitleCase}:{supabase:db},
   }));
   return {rows,run:exports.importBatchLyricsTxt,failAt:(at:number)=>{failAt=at;},loseResponse:()=>{lost=true;}};
 }
@@ -30,7 +30,7 @@ test('batch import persists new lyrics, title-cases names, skips identical lyric
   const original={id:'original',title:'Existing Title',lyrics:'Verse 1\nSame words to sing',metadata:{attachments:['keep']}};
   const h=harness([original]);const result=await h.run([file('other TITLE.txt','Verse 1\nSame words to sing'),file('i\'LL praise THE LORD.txt','Verse 1\nA different song'),file('copy.txt','Verse 1\nA different song')]);
   assert.equal(result.addedCount,1);assert.equal(result.updatedCount,0);assert.equal(result.skippedDuplicates,2);assert.deepEqual(h.rows[0],original);
-  assert.equal(h.rows[1].title,"I'll Praise The Lord");assert.equal(h.rows[1].lyrics,'Verse 1\nA different song');assert.ok(h.rows[1].metadata.importBatchId);
+  assert.equal(h.rows[1].title,"I'll Praise The Lord");assert.equal(h.rows[1].lyrics,'VERSE 1\nA different song');assert.ok(h.rows[1].metadata.importBatchId);
 });
 test('failed or unconfirmed saves never report success and retries do not create duplicates',async()=>{
   const h=harness();const files=Array.from({length:27},(_,i)=>file(`song ${i}.txt`,`Verse 1\nDistinct song ${i}`));h.failAt(1);

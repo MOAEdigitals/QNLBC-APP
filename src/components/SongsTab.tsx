@@ -39,10 +39,7 @@ import {
   CalendarPlus,
   Type,
   Check,
-  FileImage,
   Link2,
-  FileAudio,
-  FileVideo,
   Volume2,
   ChevronDown,
   ChevronUp,
@@ -104,6 +101,26 @@ export function getSongCategories(song: Song): SongCategory[] {
     );
   }
   return [];
+}
+
+function MinusOneCopyLink({ url, name }: { url: string; name: string }) {
+  const link = url.trim();
+  if (!/^https?:\/\/\S+$/i.test(link)) return null;
+
+  return (
+    <button
+      type="button"
+      aria-label={`Copy Minus One link for ${name}`}
+      title="Copy Minus One link"
+      onClick={(event) => {
+        event.stopPropagation();
+        void copyWithFeedback(link, 'Minus One link copied.');
+      }}
+      className="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-lg text-blue-600 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400 dark:hover:bg-slate-700"
+    >
+      <Link2 aria-hidden="true" className="h-4 w-4" />
+    </button>
+  );
 }
 
 function SongExpansion({ open, children }: { open: boolean; children: React.ReactNode }) {
@@ -550,22 +567,23 @@ if (isEditing && !savingSongRef.current) {
 
   const pendingInstantSongIdRef = useRef<string | null>(initialSelectedSongId || null);
 
+  const revealSong = useCallback((songId: string) => {
+    pendingInstantSongIdRef.current = songId;
+    setCategoryFilter('all');
+    setSearchQuery('');
+    setSelectedSongId(songId);
+  }, []);
+
   useEffect(() => {
     if (initialSelectedSongId) {
-      setSelectedSongId(initialSelectedSongId);
-      setCategoryFilter('all');
-      setSearchQuery('');
-      pendingInstantSongIdRef.current = initialSelectedSongId;
+      revealSong(initialSelectedSongId);
       alignSongCardBelowHeader(initialSelectedSongId);
     }
-  }, [initialSelectedSongId, alignSongCardBelowHeader]);
+  }, [initialSelectedSongId, revealSong, alignSongCardBelowHeader]);
 
   useEffect(() => {
     if (songNavigationTrigger?.songId) {
-      setSelectedSongId(songNavigationTrigger.songId);
-      setCategoryFilter('all');
-      setSearchQuery('');
-      pendingInstantSongIdRef.current = songNavigationTrigger.songId;
+      revealSong(songNavigationTrigger.songId);
       alignSongCardBelowHeader(songNavigationTrigger.songId);
       if (songNavigationTrigger.mediaUrl) {
         const song = songs.find(item => item.id === songNavigationTrigger.songId);
@@ -576,15 +594,7 @@ if (isEditing && !savingSongRef.current) {
         }
       }
     }
-  }, [songNavigationTrigger, alignSongCardBelowHeader]);
-
-  useLayoutEffect(() => {
-    if (pendingInstantSongIdRef.current && selectedSongId === pendingInstantSongIdRef.current) {
-      const targetSongId = pendingInstantSongIdRef.current;
-      alignSongCardBelowHeader(targetSongId);
-      pendingInstantSongIdRef.current = null;
-    }
-  }, [selectedSongId, alignSongCardBelowHeader]);
+  }, [songNavigationTrigger, revealSong, alignSongCardBelowHeader]);
 
   const handleCopySongRequest=useRef(0);
   const copyIndicatorTimer=useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -757,6 +767,14 @@ if (isEditing && !savingSongRef.current) {
     return visible;
   }, [songSearchResults, visibleResultCount, selectedSongId]);
 
+  useLayoutEffect(() => {
+    const songId = pendingInstantSongIdRef.current;
+    if (!songId || songId !== selectedSongId || isEditing || deferredSearchQuery.trim()) return;
+    if (expandedItemRef.current?.id !== `song-card-${songId}`) return;
+    pendingInstantSongIdRef.current = null;
+    alignSongCardBelowHeader(songId);
+  }, [selectedSongId, visibleSongSearchResults, deferredSearchQuery, isEditing, alignSongCardBelowHeader]);
+
   const filteredSongs = useMemo(() => songSearchResults.map((r) => r.song), [songSearchResults]);
 
   const selectedSong = useMemo(() => songs.find((s) => s.id === selectedSongId), [songs, selectedSongId]);
@@ -842,8 +860,9 @@ if (isEditing && !savingSongRef.current) {
 
     savingSongRef.current = true;
     setIsSavingSong(true);
+    let savedSong: Song;
     try {
-      await onSaveSong(finalSong);
+      savedSong = await onSaveSong(finalSong);
     } catch {
       // The parent reports the database error. Keep the draft open for correction or retry.
       return;
@@ -852,11 +871,12 @@ if (isEditing && !savingSongRef.current) {
       setIsSavingSong(false);
     }
     setIsEditing(false);
-    // Newly created songs start collapsed. Existing songs preserve their previous open/collapsed state.
-    if (isExistingSong && wasAlreadySelected) {
-      setSelectedSongId(finalSong.id);
+    setEditingSong(null);
+    if (!isExistingSong) {
+      setActiveMedia(null);
+      revealSong(savedSong.id);
     } else {
-      setSelectedSongId(null);
+      setSelectedSongId(wasAlreadySelected ? savedSong.id : null);
     }
   };
 
@@ -1608,33 +1628,15 @@ if (isEditing && !savingSongRef.current) {
                                         type: att.type,
                                       })
                                     }
-                                    className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
+                                    className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-xl border px-2 transition-all ${
                                       isPlaying
                                         ? 'bg-slate-100 dark:bg-slate-800 border-slate-900 dark:border-slate-100 ring-1 ring-slate-900 dark:ring-slate-100'
                                         : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-400'
                                     }`}
                                   >
-                                    <div className="flex items-center space-x-2.5 min-w-0">
-                                      <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shrink-0">
-                                        {att.type === 'video' ? (
-                                          <FileVideo className="w-3.5 h-3.5 text-rose-500" />
-                                        ) : att.type === 'audio' ? (
-                                          <FileAudio className="w-3.5 h-3.5 text-sky-500" />
-                                        ) : att.type === 'image' ? (
-                                          <FileImage className="w-3.5 h-3.5 text-emerald-500" />
-                                        ) : (
-                                          <Link2 className="w-3.5 h-3.5 text-blue-500" />
-                                        )}
-                                      </div>
-                                      <div className="min-w-0">
-                                        <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">
-                                          {att.name}
-                                        </span>
-                                        <span className="text-[10px] text-slate-400 block truncate">
-                                          {isPlaying ? 'Now Playing' : 'Play track'}
-                                        </span>
-                                      </div>
-                                    </div>
+                                    <span className="min-w-0 truncate pl-2 text-xs font-bold text-slate-900 dark:text-white">
+                                      {att.name}
+                                    </span>
 
                                     {renderAttachmentActions(att)}
                                   </div>
@@ -1661,26 +1663,18 @@ if (isEditing && !savingSongRef.current) {
                                       type: 'link',
                                     })
                                   }
-                                  className="p-3 rounded-xl border bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-400 flex items-center justify-between cursor-pointer transition-all"
+                                  className="flex min-h-11 cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 transition-all hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800/60"
                                 >
-                                  <div className="flex items-center space-x-2.5 min-w-0">
-                                    <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shrink-0">
-                                      <FileAudio className="w-3.5 h-3.5 text-sky-500" />
-                                    </div>
-                                    <div className="min-w-0">
-                                      <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">
-                                        Minus One Track
-                                      </span>
-                                      <span className="text-[10px] text-slate-400 block truncate">
-                                        {song.minusOneLink}
-                                      </span>
-                                    </div>
-                                  </div>
+                                  <MinusOneCopyLink url={song.minusOneLink} name="Minus One Track" />
+                                  <span className="min-w-0 truncate text-xs font-bold text-slate-900 dark:text-white">
+                                    Minus One Track
+                                  </span>
                                 </div>
                               )}
 
                               {minusOneList.map((att) => {
                                 const isPlaying = activeMedia?.id === att.id;
+                                const url = att.urlOrData || att.url || '';
                                 return (
                                   <div
                                     key={att.id}
@@ -1688,36 +1682,21 @@ if (isEditing && !savingSongRef.current) {
                                       setActiveMedia({
                                         id: att.id,
                                         name: att.name,
-                                        url: att.urlOrData || att.url || '',
+                                        url,
                                         type: att.type,
                                       })
                                     }
-                                    className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
+                                    className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-xl border px-2 transition-all ${
                                       isPlaying
                                         ? 'bg-slate-100 dark:bg-slate-800 border-slate-900 dark:border-slate-100 ring-1 ring-slate-900 dark:ring-slate-100'
                                         : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-400'
                                     }`}
                                   >
-                                    <div className="flex items-center space-x-2.5 min-w-0">
-                                      <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shrink-0">
-                                        {att.type === 'video' ? (
-                                          <FileVideo className="w-3.5 h-3.5 text-rose-500" />
-                                        ) : att.type === 'audio' ? (
-                                          <FileAudio className="w-3.5 h-3.5 text-sky-500" />
-                                        ) : att.type === 'image' ? (
-                                          <FileImage className="w-3.5 h-3.5 text-emerald-500" />
-                                        ) : (
-                                          <Link2 className="w-3.5 h-3.5 text-blue-500" />
-                                        )}
-                                      </div>
-                                      <div className="min-w-0">
-                                        <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">
-                                          {att.name}
-                                        </span>
-                                        <span className="text-[10px] text-slate-400 block truncate">
-                                          {isPlaying ? 'Now Playing' : 'Play track'}
-                                        </span>
-                                      </div>
+                                    <div className="flex min-w-0 items-center gap-1">
+                                      <MinusOneCopyLink url={url} name={att.name} />
+                                      <span className="min-w-0 truncate text-xs font-bold text-slate-900 dark:text-white">
+                                        {att.name}
+                                      </span>
                                     </div>
 
                                     {renderAttachmentActions(att)}

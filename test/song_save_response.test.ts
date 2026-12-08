@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { cleanLeadingSongTitle, cleanEmptySectionLabels, cleanDuplicateChorusSections, uppercaseSectionLabels } from '../src/utils/songLyrics.ts';
+import { songTitleCase } from '../src/utils/songTitleCase.ts';
 
 function fixture(updateResult: any, reload?: (payload: any) => any) {
   const source = fs.readFileSync('src/services/supabaseData.ts', 'utf8');
@@ -13,12 +15,22 @@ function fixture(updateResult: any, reload?: (payload: any) => any) {
   const supabase = { from: () => {
     const index = queries++;
     const query: any = { select: () => query, update: (value: any) => { payload = value; return query; }, eq: (...args: any[]) => { filters.push(args); return query; }, single: async () => ({ data: { title: 'Mananatili', metadata: {} }, error: null }), maybeSingle: async () => index === 1 ? updateResult : reload!(payload) };
+    query.insert = (value: any) => ({ select: () => ({ single: async () => ({ data: value, error: null }) }) });
     return query;
   } };
   const identity = (value: any) => value;
-  runInNewContext(ts.transpileModule(fn, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, dataReadContext({ exports, supabase, isSupabaseConfigured: () => true, isUUID: () => true, mapSongFromDB: identity, cleanLeadingSongTitle: (_: any, value: any) => value, cleanEmptySectionLabels: identity, cleanDuplicateChorusSections: identity, ConcurrencyConflictError: class extends Error {} }));
-  return { save: () => exports.saveSong({ id: 'song-id', title: 'Mananatili', lyrics: 'Existing lyrics', categories: ['Tagalog', 'Contemporary'], category: 'Tagalog, Contemporary', revision: 2 }), filters };
+  runInNewContext(ts.transpileModule(fn, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, dataReadContext({ exports, supabase, isSupabaseConfigured: () => true, isUUID: () => true, mapSongFromDB: identity, cleanLeadingSongTitle, cleanEmptySectionLabels, cleanDuplicateChorusSections, uppercaseSectionLabels, songTitleCase, ConcurrencyConflictError: class extends Error {} }));
+  return { save: () => exports.saveSong({ id: 'song-id', title: 'Mananatili', lyrics: 'Existing lyrics', categories: ['Tagalog', 'Contemporary'], category: 'Tagalog, Contemporary', revision: 2 }), create: (title: string, lyrics: string) => exports.saveSong({ title, lyrics }, true), filters };
 }
+
+test('song creation saves a title in Title Case and uppercases labels only', async () => {
+  const saved = await fixture(null).create(
+    ' aMAZING gRaCe ',
+    '[verse 1]:\r\nSome MIXED words\r\n\r\nchorus\r\nI sing the chorus\r\n\r\nbridge a (quietly)\r\nI sing\r\n\r\nending\r\namen',
+  );
+  assert.equal(saved.title, 'Amazing Grace');
+  assert.equal(saved.lyrics, '[VERSE 1]:\r\nSome MIXED words\r\n\r\nCHORUS\r\nI sing the chorus\r\n\r\nBRIDGE A (quietly)\r\nI sing\r\n\r\nENDING\r\namen');
+});
 
 test('song update verifies a missing response row without ignoring the revision guard', async () => {
   const f = fixture({ data: null, error: null }, payload => ({ data: { ...payload, id: 'song-id', revision: 3, deleted_at: null, metadata: { attachments: [], previousTitles: [] } }, error: null }));
