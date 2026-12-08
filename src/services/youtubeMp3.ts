@@ -29,7 +29,7 @@ export async function downloadYoutubeMp3(id: string, title: string, signal: Abor
   const cancel = () => controller.abort(signal.reason);
   signal.throwIfAborted();
   signal.addEventListener('abort', cancel, { once: true });
-  const deadline = window.setTimeout(() => controller.abort(), 310_000);
+  const deadline = window.setTimeout(() => controller.abort(new DOMException('MP3 conversion timed out.', 'TimeoutError')), 310_000);
   let response: Response;
   let file: Blob;
   try {
@@ -44,9 +44,12 @@ export async function downloadYoutubeMp3(id: string, title: string, signal: Abor
       });
     } catch {
       signal.throwIfAborted();
+      if (controller.signal.reason instanceof DOMException && controller.signal.reason.name === 'TimeoutError') {
+        throw new Error('Conversion timed out. Try again with a shorter video.');
+      }
       throw new Error(hostedConverter
         ? 'The online MP3 converter could not be reached. Check your connection and try again.'
-        : 'The online converter is not connected yet. On Windows, start the QNLBC MP3 helper and allow local network access for this browser.');
+        : 'No online converter is configured. On the Windows computer with the QNLBC MP3 helper, start it and allow local network access for this site.');
     }
     if (!response.ok) throw new Error((await response.text()).slice(0, 250) || 'Could not convert this video.');
     if (response.headers.get('Content-Type') !== 'audio/mpeg') throw new Error('The converter did not return an MP3.');
