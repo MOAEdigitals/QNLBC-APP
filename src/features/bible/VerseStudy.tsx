@@ -1,11 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../../supabase';
 import { parseReference, referenceLabel, type VerseRef } from './model';
+import { loadStrongEntries, loadVerseStudy } from './studyAssets';
 
-type Strong = { number: string; original: string; transliteration: string | null; definition: string };
-type WordLink = { word_index: number; bible_strongs: Strong };
-type VerseData = { refs: { target: string }[]; commentary: { source_id: string; body: string }[]; words: WordLink[] };
-const cache = new Map<string, VerseData>();
 const action = 'ui-secondary min-h-11';
 
 function StudyReference({ value, open }: { value: string; open: (ref: VerseRef) => void }) {
@@ -13,51 +10,60 @@ function StudyReference({ value, open }: { value: string; open: (ref: VerseRef) 
   return ref ? <button type="button" className={action} onClick={() => open(ref)}>{referenceLabel(ref)}</button> : null;
 }
 
-export function VerseStudy({ reference, version, text, open }: { reference: string; version: string; text: string; open: (ref: VerseRef) => void }) {
-  const key = `${version}:${reference}`;
-  const [data, setData] = useState(() => cache.get(key));
+export function VerseStudy({ reference, open }: { reference: string; open: (ref: VerseRef) => void }) {
+  const [data, setData] = useState<Awaited<ReturnType<typeof loadVerseStudy>>>();
   const [error, setError] = useState(false);
-  const [selected, setSelected] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [selected, setSelected] = useState<{ index: number; numbers: string[] } | null>(null);
+  const [definitions, setDefinitions] = useState<Awaited<ReturnType<typeof loadStrongEntries>>>();
+  const [wordError, setWordError] = useState(false);
 
   useEffect(() => {
     let active = true;
-    if (!data) void Promise.all([
-      supabase.from('bible_cross_references').select('target').eq('reference', reference).limit(60),
-      supabase.from('bible_commentary').select('source_id,body').eq('reference', reference).limit(20),
-      supabase.from('bible_word_links').select('word_index,bible_strongs(number,original,transliteration,definition)').eq('reference', reference).eq('version', version).limit(200),
-    ]).then(([refs, notes, words]) => {
-      if (refs.error || notes.error || words.error) throw new Error();
-      const result: VerseData = { refs: refs.data, commentary: notes.data, words: words.data as unknown as WordLink[] };
-      cache.set(key, result);
-      if (active) { setData(result); setError(false); }
+    setError(false);
+    void loadVerseStudy(reference).then(result => {
+      if (active) setData(result);
     }).catch(() => { if (active) setError(true); });
     return () => { active = false; };
-  }, [attempt, data, key, reference, version]);
+  }, [attempt, reference]);
 
-  if (!data) return error
-    ? <p role="status" className="text-sm">Study sources are unavailable. <button className={action} type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>
-    : <p role="status" className="text-sm">Loading study sources…</p>;
-  // word_index is zero-based among word tokens, excluding spaces and punctuation.
-  const parts = text.split(/([\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*)/gu);
-  const entries = data.words.filter(item => item.word_index === selected).map(item => item.bible_strongs);
+  useEffect(() => {
+    if (!selected) return;
+    let active = true;
+    setDefinitions(undefined);
+    setWordError(false);
+    void loadStrongEntries(selected.numbers).then(result => {
+      if (active) setDefinitions(result);
+    }).catch(() => { if (active) setWordError(true); });
+    return () => { active = false; };
+  }, [selected]);
+
   return <div className="space-y-3">
-    {data.refs.length > 0 && <div><h4 className="font-semibold">Cross-references</h4><div className="flex flex-wrap gap-2">{[...new Set(data.refs.map(item => item.target))].map(target => <StudyReference key={target} value={target} open={open} />)}</div></div>}
-    {data.words.length > 0 && <div>
-      <h4 className="font-semibold">Strong’s lookup</h4>
-      <p>{parts.map((part, index) => {
-        const word = (index - 1) / 2;
-        return index % 2 && data.words.some(entry => entry.word_index === word)
-          ? <button key={index} type="button" className="min-h-9 px-1 underline decoration-dotted" aria-pressed={selected === word} onClick={() => setSelected(word)}>{part}</button>
-          : <React.Fragment key={index}>{part}</React.Fragment>;
-      })}</p>
-      {entries.map(item => <div key={item.number} className="rounded-xl border border-slate-300/60 p-3"><strong>{item.number} · {item.original}{item.transliteration ? ` · ${item.transliteration}` : ''}</strong><p>{item.definition}</p></div>)}
-    </div>}
-    {data.commentary.length > 0 && <div><h4 className="font-semibold">Commentary</h4>{data.commentary.map(item => <div key={item.source_id} className="whitespace-pre-wrap text-sm">{item.body}</div>)}</div>}
-    {!data.refs.length && !data.words.length && !data.commentary.length && <p className="text-sm">No optional study sources have been installed for this verse.</p>}
+    {error && <p role="status" className="text-sm">Connect to load study sources for this book. <button className={action} type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>}
+    {!data && !error && <p role="status" className="text-sm">Loading study sources…</p>}
+    {data && <>
+      {!!data.refs.length && <section className="space-y-2">
+        <h4 className="font-semibold">Cross-references</h4>
+        <div className="flex flex-wrap gap-2">{data.refs.slice(0, 12).map(target => <StudyReference key={target} value={target} open={open} />)}</div>
+        {data.refs.length > 12 && <details><summary className="cursor-pointer py-2 text-sm">More cross-references</summary><div className="flex flex-wrap gap-2">{data.refs.slice(12).map(target => <StudyReference key={target} value={target} open={open} />)}</div></details>}
+        <a href="https://crosswire.org/sword/modules/ModInfo.jsp?modName=TSK" target="_blank" rel="noreferrer" className="text-xs underline">Treasury of Scripture Knowledge</a>
+      </section>}
+      {data.words.some(Array.isArray) && <section className="space-y-2">
+        <h4 className="font-semibold">Strong’s lookup <span className="text-sm font-normal">(KJV)</span></h4>
+        <p className="leading-relaxed">{data.words.map((word, index) => typeof word === 'string' ? word.replace(/\s+/g, ' ') :
+          <button key={index} type="button" className="min-h-9 underline decoration-dotted underline-offset-4" aria-pressed={selected?.index === index} onClick={() => setSelected({ index, numbers: word.slice(1) })}>{word[0]}</button>)}</p>
+        {selected && <div aria-live="polite">
+          {wordError ? <p>Connect to load this dictionary. <button type="button" className={action} onClick={() => setSelected({ ...selected })}>Retry</button></p>
+            : !definitions ? <p>Loading definition…</p>
+            : !definitions.length ? <p>No dictionary entry is available for this word.</p>
+            : definitions.map(({ number, details: [headword, definition] }) => <div key={number} className="mb-2 rounded-xl border border-slate-300/60 p-3 text-sm"><strong>{number} · {headword}</strong><p className="mt-1">{definition.replace(/\n/g, ' ')}</p></div>)}
+        </div>}
+      </section>}
+      {data.commentary && <details><summary className="cursor-pointer py-2 font-semibold">Matthew Henry’s Concise Commentary</summary><p className="whitespace-pre-wrap text-sm">{data.commentary}</p><a href="https://crosswire.org/sword/modules/ModInfo.jsp?modName=MHCC" target="_blank" rel="noreferrer" className="inline-block py-2 text-xs underline">Source on CrossWire</a></details>}
+    </>}
+    <a className="inline-block py-2 text-sm underline" href="https://www.blueletterbible.org/commentaries/tbs/" target="_blank" rel="noreferrer">Browse The Bible Says commentary online</a>
   </div>;
 }
-
 export function BibleTopics({ open }: { open: (ref: VerseRef) => void }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<{ topic: string; reference: string }[] | null>(null);

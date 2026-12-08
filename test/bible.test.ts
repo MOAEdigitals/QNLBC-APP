@@ -13,6 +13,19 @@ const { adjacentChapter, bibleVersions, parseReference, referenceKey, searchBibl
 
 const readBible = (id: string): model.BibleText => JSON.parse(readFileSync(new URL(`../public/bible/${id}.json`, import.meta.url), 'utf8'));
 
+test('bundled study assets connect known verses to the right commentary, references and original words', () => {
+  const read = (id: string) => JSON.parse(readFileSync(new URL(`../public/bible/study/${id}.json`, import.meta.url), 'utf8'));
+  const genesis = read('GEN');
+  const [references, note, words] = genesis.verses['1.1'];
+  assert.ok(references.includes('JHN.1.1'));
+  assert.deepEqual(parseReference('JHN.1.1'), { book: 'JHN', chapter: 1, verse: 1 });
+  assert.match(genesis.notes[note], /God creates heaven and earth/i);
+  assert.ok(words.some((word: unknown) => Array.isArray(word) && word[0] === 'God' && word.includes('H430')));
+  assert.match(read('hebrew').H430[1], /supreme\s+God/);
+  assert.ok(read('JHN').verses['3.16'][2].some((word: unknown) => Array.isArray(word) && word[0] === 'God' && word.includes('G2316')));
+  assert.match(read('greek').G2316[0], /theos/);
+});
+
 test('Zefania importer normalizes references and keeps inline words and punctuation', async () => {
   const xml = '<XMLBIBLE><BIBLEBOOK bnumber="43"><CHAPTER cnumber="3"><VERS vnumber="16">A &amp; <STYLE>word</STYLE>.<NOTE>Omit this.</NOTE></VERS></CHAPTER></BIBLEBOOK></XMLBIBLE>';
   assert.deepEqual(await parseBibleXml([xml.slice(0, 16), xml.slice(16)], { id: 'test', format: 'zefania' }),
@@ -97,6 +110,7 @@ test('the reader opens the exact notification verse, retains it on language swit
     './BibleBookPicker': () => null,
     '../../components/BottomSheet': { BottomSheet: ({ open, title, children, onClose }: any) => open ? React.createElement('section', {}, React.createElement('button', { onClick: onClose }, `Close ${title}`), children) : null },
     './VerseStudy': {},
+    './studyAssets': { bibleGatewayPassage: () => 'https://www.biblegateway.com/' },
     '../../services/clipboard': {},
   };
   const exports: any = {};

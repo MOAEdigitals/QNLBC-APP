@@ -7,6 +7,7 @@ import { makeVerseCard, shareVerseImage, shareVerseText } from './share';
 import BibleReminders from './BibleReminders';
 import ReadingPlans from './ReadingPlans';
 import BibleBookPicker from './BibleBookPicker';
+import { bibleGatewayPassage } from './studyAssets';
 import { BibleTopics, VerseStudy } from './VerseStudy';
 import { bilingualVerse, syncSavedBibleVerse, type BibleOpenRequest } from './notifications';
 import {
@@ -225,6 +226,13 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
           <label className="grid text-sm">Theme <select className={field} value={reading.theme} onChange={event => setReading(current => ({ ...current, theme: event.target.value as Study['theme'] }))}><option value="app">Follow app</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
         </div>
       </section>
+      <section className="mt-4 space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700">
+        <h3 className="font-semibold">Open current passage online</h3>
+        <div className="flex flex-wrap gap-2">
+          {(['NKJV', 'NIV'] as const).map(translation => <a key={translation} className={action} href={bibleGatewayPassage(ref, translation)} target="_blank" rel="noreferrer">{translation} on Bible Gateway</a>)}
+          <a className={action} href={`https://ebible.org/pdf/eng-kjv2006/eng-kjv2006_${ref.book}.pdf`} target="_blank" rel="noreferrer">KJV book PDF</a>
+        </div>
+      </section>
     </BottomSheet>
     <BottomSheet open={panel === 'books'} title="Books" onClose={() => setPanel(null)}>
       {panel === 'books' && canonical && <BibleBookPicker bible={canonical} position={ref} language={version.language} onOpen={position => { setPanel(null); showVerse(position); }} />}
@@ -331,7 +339,7 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
               {!!item?.collections?.length && <div className="flex flex-wrap gap-2" aria-label="Verse collections">{item.collections.map(name => <button key={name} className={action} type="button" aria-label={`Remove from ${name}`} onClick={() => mark(position, { collections: item.collections?.filter(value => value !== name) })}>{name} ×</button>)}</div>}
               <details onToggle={event => setOpenStudy(event.currentTarget.open ? id : null)}>
                 <summary className="cursor-pointer py-2 text-sm font-semibold">Study tools</summary>
-                {openStudy === id && <VerseStudy key={`${version.id}:${id}`} reference={id} version={version.id} text={text ?? ''} open={showVerse} />}
+                {openStudy === id && <VerseStudy key={id} reference={id} open={showVerse} />}
               </details>
             </div>}
           </article>;
