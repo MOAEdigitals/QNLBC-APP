@@ -30,7 +30,6 @@ import {
   BirthdayCelebrant,
   AnniversaryCelebrant,
   Visitor,
-  SpecialRecognition,
   SpecialNumberEntry,
   PracticeGroupEntry,
   ScheduleSongSaveOptions,
@@ -72,9 +71,6 @@ import {
   fetchVisitors,
   saveVisitor as supabaseSaveVisitor,
   deleteVisitor as supabaseDeleteVisitor,
-  fetchSpecialRecognitions,
-  saveSpecialRecognition as supabaseSaveSpecialRecognition,
-  deleteSpecialRecognition as supabaseDeleteSpecialRecognition,
   fetchMinistrySavedNames,
   saveMinistrySavedNames as supabaseSaveMinistrySavedNames,
   fetchAllProfiles,
@@ -239,7 +235,6 @@ export default function App() {
   const [birthdays, setBirthdays] = useState<BirthdayCelebrant[]>([]);
   const [anniversaries, setAnniversaries] = useState<AnniversaryCelebrant[]>([]);
   const [visitors, setVisitors] = useState<Visitor[]>([]);
-  const [specialRecognitions, setSpecialRecognitions] = useState<SpecialRecognition[]>([]);
   const [specialNumbers, setSpecialNumbers] = useState<SpecialNumberEntry[]>([]);
   const [choirEntries, setChoirEntries] = useState<ChoirEntry[]>([]);
   const [practiceEntries, setPracticeEntries] = useState<PracticeGroupEntry[]>([]);
@@ -266,8 +261,8 @@ export default function App() {
       return next;
     });
   };
-  const lastLoadedData = useRef({ setlists, songs, birthdays, anniversaries, visitors, specialRecognitions, specialNumbers, choirEntries, practiceEntries, savedNames, users });
-  lastLoadedData.current = { setlists, songs, birthdays, anniversaries, visitors, specialRecognitions, specialNumbers, choirEntries, practiceEntries, savedNames, users };
+  const lastLoadedData = useRef({ setlists, songs, birthdays, anniversaries, visitors, specialNumbers, choirEntries, practiceEntries, savedNames, users });
+  lastLoadedData.current = { setlists, songs, birthdays, anniversaries, visitors, specialNumbers, choirEntries, practiceEntries, savedNames, users };
   const preserveOnRefreshFailure = <K extends keyof typeof lastLoadedData.current>(key: K, isCurrent?: () => boolean) => {
     if (!isCurrent || isCurrent()) setRefreshError('Unable to refresh. Showing the last loaded data.');
     return lastLoadedData.current[key];
@@ -326,7 +321,6 @@ export default function App() {
     setBirthdays([]);
     setAnniversaries([]);
     setVisitors([]);
-    setSpecialRecognitions([]);
     setSpecialNumbers([]);
     setChoirEntries([]);
     setPracticeEntries([]);
@@ -394,17 +388,15 @@ export default function App() {
       const read = <K extends keyof typeof lastLoadedData.current>(key: K, pending: Promise<typeof lastLoadedData.current[K]>) =>
         pending.catch(() => { complete = false; return lastLoadedData.current[key]; });
       if (tab === 'recognitions') {
-        const [bday, anniv, visitorRows, recognitionRows] = await Promise.all([
+        const [bday, anniv, visitorRows] = await Promise.all([
           read('birthdays', fetchBirthdays()),
           read('anniversaries', fetchAnniversaries()),
           read('visitors', fetchVisitors()),
-          read('specialRecognitions', fetchSpecialRecognitions()),
         ]);
         if (!current()) return;
         setBirthdays(bday);
         setAnniversaries(anniv);
         setVisitors(visitorRows);
-        setSpecialRecognitions(recognitionRows);
       } else if (tab === 'special-numbers') {
         const [specialRows, choirRows, practiceRows] = await Promise.all([
           read('specialNumbers', fetchSpecialNumbers()),
@@ -637,14 +629,6 @@ export default function App() {
         const fresh = await fetchVisitors().catch(() => preserveOnRefreshFailure('visitors', current));
         if (isMounted && current()) { setVisitors(fresh); }
       },
-      onRecognitionsChange: async () => {
-        const current = captureAccountScope();
-        if (!current()) return;
-        scheduleOfflineSync();
-        if (!loadedSectionsRef.current.has('recognitions')) return;
-        const fresh = await fetchSpecialRecognitions().catch(() => preserveOnRefreshFailure('specialRecognitions', current));
-        if (isMounted && current()) { setSpecialRecognitions(fresh); }
-      },
       onProfilesChange: async () => {
         const current = captureAccountScope();
         if (!current()) return;
@@ -747,11 +731,11 @@ export default function App() {
   const openAnnouncementInbox = useCallback(() => setNotificationInboxOpen(true), []);
   const [supperRequest, setSupperRequest] = useState(0);
   const openSupper = useCallback(() => { setNotificationInboxOpen(false); setSupperRequest(n => n + 1); setNotepadOpen(true); }, []);
-  const openCalendarNotification = useCallback((kind: 'birthday' | 'event' | 'anniversary' | 'recognition' | 'lords_supper', activityId?: string | null) => {
+  const openCalendarNotification = useCallback((kind: 'birthday' | 'event' | 'anniversary' | 'lords_supper', activityId?: string | null) => {
     if (kind === 'lords_supper') { openSupper(); return; }
     if (kind === 'event') setActivityRequest({ id: activityId ?? null });
     const tab = kind === 'event' ? 'special-numbers' : 'recognitions';
-    const recognitionSubtab = kind === 'anniversary' ? 'anniversaries' : kind === 'recognition' ? 'special' : 'birthdays';
+    const recognitionSubtab = kind === 'anniversary' ? 'anniversaries' : 'birthdays';
     if (tab === 'recognitions') window.dispatchEvent(new CustomEvent('qnlbc-open-recognition', {detail:recognitionSubtab}));
     setNotificationInboxOpen(false);
     window.history.pushState({ tab, recognitionSubtab }, '', `#${tab}`); setCurrentTab(tab);
@@ -764,7 +748,7 @@ export default function App() {
       openAssignedSetlist(item.setlist_id);
     } else {
       switch (item.kind) {
-        case 'event': case 'birthday': case 'anniversary': case 'recognition': case 'lords_supper':
+        case 'event': case 'birthday': case 'anniversary': case 'lords_supper':
           openCalendarNotification(item.kind, item.activity_id);
           break;
         default:
@@ -1476,40 +1460,6 @@ export default function App() {
     }
   };
 
-  const handleSaveSpecialRecognition = async (item: SpecialRecognition) => {
-    const isNew = !specialRecognitions.some((existing) => existing.id === item.id);
-    if (!requirePermission(isNew ? 'add' : 'edit')) return false;
-
-    try {
-      const saved = await supabaseSaveSpecialRecognition(item, isNew);
-      setSpecialRecognitions((prev) =>
-        isNew
-          ? [saved, ...prev.filter((existing) => existing.id !== item.id && existing.id !== saved.id)]
-          : prev.map((existing) => (existing.id === item.id ? saved : existing))
-      );
-      return true;
-    } catch (err: any) {
-      console.error('Failed to save recognition:', err);
-      const fresh = await fetchSpecialRecognitions().catch(() => preserveOnRefreshFailure('specialRecognitions'));
-      setSpecialRecognitions(fresh);
-      void showAppMessage('Unable to save recognition: ' + (err.message || 'Database error'));
-      return false;
-    }
-  };
-
-  const handleDeleteSpecialRecognition = async (id: string) => {
-    if (!requirePermission('delete')) return;
-    const target = specialRecognitions.find((r) => r.id === id);
-    setSpecialRecognitions((prev) => prev.filter((r) => r.id !== id));
-    try {
-      await supabaseDeleteSpecialRecognition(id, target?.revision || 1);
-    } catch (err: any) {
-      console.error('Failed to delete recognition:', err);
-      const fresh = await fetchSpecialRecognitions().catch(() => preserveOnRefreshFailure('specialRecognitions'));
-      setSpecialRecognitions(fresh);
-    }
-  };
-
   // Cross-Navigation Helpers
   const handleOpenSongDetail = (songId: string, returnSetlistId?: string, repair?: SongNavigationRequest['repair']) => {
     returnSetlistIdRef.current = returnSetlistId || null;
@@ -1740,15 +1690,12 @@ export default function App() {
             birthdays={offlineReadOnly ? offlineText?.birthdays ?? [] : birthdays}
             anniversaries={offlineReadOnly ? offlineText?.anniversaries ?? [] : anniversaries}
             visitors={offlineReadOnly ? offlineText?.visitors ?? [] : visitors}
-            specialRecognitions={offlineReadOnly ? offlineText?.recognitions ?? [] : specialRecognitions}
             onSaveBirthday={handleSaveBirthday}
             onDeleteBirthday={handleDeleteBirthday}
             onSaveAnniversary={handleSaveAnniversary}
             onDeleteAnniversary={handleDeleteAnniversary}
             onSaveVisitor={handleSaveVisitor}
             onDeleteVisitor={handleDeleteVisitor}
-            onSaveSpecialRecognition={handleSaveSpecialRecognition}
-            onDeleteSpecialRecognition={handleDeleteSpecialRecognition}
             collapseSignal={collapseSignals.recognitions}
           />
         ))}
@@ -1856,7 +1803,6 @@ export default function App() {
               birthdays,
               anniversaries,
               visitors,
-              specialRecognitions,
               savedNames,
               welcomeSongs: loadWelcomeSongs(),
             }}

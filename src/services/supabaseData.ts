@@ -1877,33 +1877,6 @@ export async function deleteVisitor(id: string, expectedRevision: number): Promi
     } finally { finishReadMutation(); }
 }
 
-export async function fetchSpecialRecognitions(): Promise<SpecialRecognition[]> {
-  return latestRead('recognitions', async () => {
-    if (!isSupabaseConfigured()) return [];
-
-    const { data, error } = await readAllPages(() => supabase
-      .from('recognitions')
-      .select('*', { count: 'exact' })
-      .is('deleted_at', null)
-      .order('recognition_date', { ascending: false }).order('id'));
-
-    if (error) throw error;
-    return (data || []).map((row) => ({
-      id: row.id,
-      name: row.name,
-      recognitionType: row.recognition_type,
-      recognition_type: row.recognition_type,
-      customType: row.custom_type || undefined,
-      custom_type: row.custom_type || undefined,
-      date: row.recognition_date,
-      recognition_date: row.recognition_date,
-      description: row.description || undefined,
-      revision: Number(row.revision) || 1,
-    }));
-
-    });
-}
-
 export async function saveSpecialRecognition(
   item: Partial<SpecialRecognition>,
   isNew = false
@@ -1962,14 +1935,6 @@ export async function saveSpecialRecognition(
       description: data.description || undefined,
       revision: Number(data.revision) || 1,
     };
-
-    } finally { finishReadMutation(); }
-}
-
-export async function deleteSpecialRecognition(id: string, expectedRevision: number): Promise<void> {
-  const finishReadMutation = beginReadMutation('recognitions');
-  try {
-    await executeSoftDelete('recognitions', id, expectedRevision);
 
     } finally { finishReadMutation(); }
 }
@@ -2038,7 +2003,6 @@ export interface RealtimeSyncCallbacks {
   onBirthdaysChange?: () => void;
   onAnniversariesChange?: () => void;
   onVisitorsChange?: () => void;
-  onRecognitionsChange?: () => void;
   onProfilesChange?: () => void;
   onStatusChange?: (status: DatabaseStatusInfo) => void;
 }
@@ -2215,14 +2179,6 @@ export function subscribeSupabaseRealtime(callbacks: RealtimeSyncCallbacks): () 
       () => {
         updateTableEvent('visitors');
         callbacks.onVisitorsChange?.();
-      }
-    )
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'recognitions' },
-      () => {
-        updateTableEvent('recognitions');
-        callbacks.onRecognitionsChange?.();
       }
     )
     .on(

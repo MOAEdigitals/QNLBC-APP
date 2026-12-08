@@ -1,7 +1,7 @@
 import { useLiveClock } from '../hooks/useLiveClock';
 import { CopyIcon as Copy } from './AnimatedIcons';
 import { copyWithFeedback } from '../services/clipboard';
-import { completedAnnualOccurrences, annualRecognitionYear, anniversaryStartingYear, anniversaryYears, isSpecialRecognitionActive, partitionSpecialRecognitions } from '../utils/recognitionDetails';
+import { completedAnnualOccurrences, annualRecognitionYear, anniversaryStartingYear, anniversaryYears } from '../utils/recognitionDetails';
 import { BirthdayDatePicker } from './BirthdayDatePicker';
 import { SheetDateField } from './SheetDateField';
 import { confirmAction, showAppMessage } from '../services/appDialogs';
@@ -20,11 +20,8 @@ import {
   BirthdayCelebrant,
   AnniversaryCelebrant,
   Visitor,
-  SpecialRecognition,
-  SpecialRecognitionType,
 } from '../types';
 import {
-  formatDateStr,
   getTodayStr,
   parseDate,
 } from '../utils/dateUtils';
@@ -32,17 +29,11 @@ import { generateUUID } from '../services/supabaseData';
 import {
   Cake,
   Heart,
-  Award,
   Plus,
-  Calendar,
-  Sparkles,
   Trash2,
   MoreHorizontal,
   Pencil,
   X,
-  Search,
-  GraduationCap,
-  Baby,
   BookmarkCheck,
 } from 'lucide-react';
 
@@ -53,15 +44,12 @@ interface RecognitionsTabProps {
   birthdays: BirthdayCelebrant[];
   anniversaries: AnniversaryCelebrant[];
   visitors: Visitor[];
-  specialRecognitions: SpecialRecognition[];
   onSaveBirthday: (item: BirthdayCelebrant) => Promise<boolean>;
   onDeleteBirthday: (id: string) => void;
   onSaveAnniversary: (item: AnniversaryCelebrant) => Promise<boolean>;
   onDeleteAnniversary: (id: string) => void;
   onSaveVisitor: (item: Visitor) => void;
   onDeleteVisitor: (id: string) => void;
-  onSaveSpecialRecognition: (item: SpecialRecognition) => Promise<boolean>;
-  onDeleteSpecialRecognition: (id: string) => void;
   collapseSignal?: number;
 }
 
@@ -69,22 +57,16 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
   readOnly = false,
   birthdays,
   anniversaries,
-  specialRecognitions,
   onSaveBirthday,
   onDeleteBirthday,
   onSaveAnniversary,
   onDeleteAnniversary,
-  onSaveSpecialRecognition,
-  onDeleteSpecialRecognition,
   collapseSignal,
 }) => {
   const lastProcessedSignalRef = React.useRef<number | undefined>(collapseSignal);
   const [subTab, setSubTab] = useSwipeSubtabs<RecognitionsSubTab>('recognitions', 'birthdays');
-  const specialSectionRef = React.useRef<HTMLElement>(null);
-  const [specialRequest, setSpecialRequest] = useState(0);
 
   const [editingAnniversary, setEditingAnniversary] = useState<AnniversaryCelebrant | null>(null);
-  const [editingSpecial, setEditingSpecial] = useState<SpecialRecognition | null>(null);
   const [savingRecognition, setSavingRecognition] = useState(false);
   const recognitionSaveLock = React.useRef(false);
   const [recognitionSaveError, setRecognitionSaveError] = useState('');
@@ -93,21 +75,19 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
   const [isAddingBirthday, setIsAddingBirthday] = useState(false);
   const [editingBirthday, setEditingBirthday] = useState<BirthdayCelebrant | null>(null);
   const [isAddingAnniversary, setIsAddingAnniversary] = useState(false);
-  const [isAddingSpecial, setIsAddingSpecial] = useState(false);
   const [birthdayMenuId, setBirthdayMenuId] = useState<string | null>(null);
 
   // Collapse/dismiss modals on bottom-nav tap
   useEffect(() => {
     if (collapseSignal !== undefined && collapseSignal > 0 && collapseSignal !== lastProcessedSignalRef.current) {
       lastProcessedSignalRef.current = collapseSignal;
-      const hasOpenLayer = !!birthdayMenuId || isAddingBirthday || isAddingAnniversary || isAddingSpecial;
+      const hasOpenLayer = !!birthdayMenuId || isAddingBirthday || isAddingAnniversary;
       setBirthdayMenuId(null);
       setIsAddingBirthday(false);
       setIsAddingAnniversary(false);
-      setIsAddingSpecial(false);
       if (!hasOpenLayer) window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, [collapseSignal, birthdayMenuId, isAddingBirthday, isAddingAnniversary, isAddingSpecial]);
+  }, [collapseSignal, birthdayMenuId, isAddingBirthday, isAddingAnniversary]);
 
   // Form states
   const [bdayForm, setBdayForm] = useState({
@@ -130,20 +110,6 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
     notes: '',
   });
 
-  const [specialForm, setSpecialForm] = useState<{
-    name: string;
-    recognitionType: SpecialRecognitionType;
-    customType: string;
-    date: string;
-    description: string;
-  }>({
-    name: '',
-    recognitionType: 'Board Passer',
-    customType: '',
-    date: getTodayStr(),
-    description: '',
-  });
-
   useEffect(() => {
     if (!birthdayMenuId) return;
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setBirthdayMenuId(null); };
@@ -158,15 +124,11 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
   }, [birthdayMenuId]);
 
   const [birthdaySearchQuery, setBirthdaySearchQuery] = useState('');
-  const searchLabel = subTab === 'birthdays' ? 'Search birthdays' : 'Search recognitions';
+  const searchLabel = subTab === 'birthdays' ? 'Search birthdays' : 'Search anniversaries';
   useHeaderSearch({ value: birthdaySearchQuery, onChange: setBirthdaySearchQuery, placeholder: searchLabel, label: searchLabel });
   useEffect(() => {
     const select = (target: unknown) => {
-      if (target === 'special') {
-        setBirthdaySearchQuery('');
-        setSubTab('anniversaries');
-        setSpecialRequest(count => count + 1);
-      } else if (target === 'birthdays' || target === 'anniversaries') {
+      if (target === 'birthdays' || target === 'anniversaries') {
         setSubTab(target);
       }
     };
@@ -175,14 +137,6 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
     window.addEventListener('qnlbc-open-recognition', open);
     return () => window.removeEventListener('qnlbc-open-recognition', open);
   }, [setSubTab]);
-  useEffect(() => {
-    if (!specialRequest || subTab !== 'anniversaries') return;
-    const frame = requestAnimationFrame(() => {
-      specialSectionRef.current?.scrollIntoView({ block: 'start' });
-      setSpecialRequest(0);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [specialRequest, subTab]);
   const [isSavingBirthday, setIsSavingBirthday] = useState(false);
   const [birthdaySaveError, setBirthdaySaveError] = useState('');
 
@@ -200,7 +154,6 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
   const recognitionQuery = birthdaySearchQuery.trim().toLowerCase();
   const filteredAnniversaries = anniversaries.filter(a => a.anniversaryDate).filter(item => !recognitionQuery || `${item.title} ${item.type} ${item.notes || ''}`.toLowerCase().includes(recognitionQuery));
 
-  const specialGroups = partitionSpecialRecognitions(specialRecognitions.filter(item => !recognitionQuery || `${item.name} ${item.recognitionType} ${item.customType || ''} ${item.description || ''}`.toLowerCase().includes(recognitionQuery)), item => item.date);
 
   const handleAddBirthday = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -247,18 +200,6 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
     finally { recognitionSaveLock.current = false; setSavingRecognition(false); }
   };
 
-  const handleAddSpecial = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!specialForm.name.trim() || (specialForm.recognitionType === 'Custom' && !specialForm.customType.trim()) || recognitionSaveLock.current) return;
-    recognitionSaveLock.current = true; setSavingRecognition(true); setRecognitionSaveError('');
-    try {
-      const saved = await onSaveSpecialRecognition({ ...editingSpecial, id: editingSpecial?.id || generateUUID(), name: specialForm.name.trim(), recognitionType: specialForm.recognitionType, customType: specialForm.customType.trim() || undefined, date: specialForm.date, description: specialForm.description.trim() || undefined });
-      if (!saved) { setRecognitionSaveError('Unable to save recognition. Please try again.'); return; }
-      setEditingSpecial(null); setIsAddingSpecial(false);
-    } catch { setRecognitionSaveError('Unable to save recognition. Please try again.'); }
-    finally { recognitionSaveLock.current = false; setSavingRecognition(false); }
-  };
-
   const recognitionActions = (key: string, name: string, copy: string, edit: () => void, remove: () => void) => (
     <div data-birthday-actions={key} className="relative shrink-0">
       <button type="button" aria-label={`Actions for ${name}`} aria-haspopup="menu" aria-expanded={birthdayMenuId === key} onClick={() => setBirthdayMenuId(birthdayMenuId === key ? null : key)} className="p-1.5 text-slate-500 hover:text-indigo-600 cursor-pointer"><MoreHorizontal className="w-4 h-4" /></button>
@@ -270,13 +211,13 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
     </div>
   );
 
-  useBackLayer(isAddingBirthday || isAddingAnniversary || isAddingSpecial || !!birthdayMenuId, () => {
+  useBackLayer(isAddingBirthday || isAddingAnniversary || !!birthdayMenuId, () => {
     if (isSavingBirthday || savingRecognition) return;
     if (birthdayMenuId) { setBirthdayMenuId(null); return; }
     setBirthdayMenuId(null);
-    setIsAddingBirthday(false); setIsAddingAnniversary(false); setIsAddingSpecial(false);
+    setIsAddingBirthday(false); setIsAddingAnniversary(false);
   });
-  const isAnyModalOpen = isAddingBirthday || isAddingAnniversary || isAddingSpecial;
+  const isAnyModalOpen = isAddingBirthday || isAddingAnniversary;
 
   const completedBirthdays = completedAnnualOccurrences(filteredBirthdays,item=>item.birthDate,birthdayToday,item=>item.createdAt);
   const anniversaryRows = filteredAnniversaries.map(item => {
@@ -287,8 +228,6 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
   const previousAnniversaries = completedAnnualOccurrences(filteredAnniversaries, item => item.anniversaryDate, birthdayToday, item => item.createdAt)
     .filter(row => row.year < Number(birthdayToday.slice(0, 4)) && row.year !== annualRecognitionYear(row.item.anniversaryDate))
     .map(row => ({ ...row, completed: true }));
-  const specialRows = [...specialGroups.upcoming.map(item => ({item, date: item.date, completed: false})),
-    ...specialGroups.past.map(item => ({item, date: item.date, completed: true}))];
   function openMonths<T extends { date: string; completed: boolean }>(rows: T[], render: (row: T) => React.ReactNode) {
     const groups = groupByMonth(rows, row => row.date).sort((a,b) => compareMonthKeys(a.key,b.key,birthdayToday.slice(0,7)));
     return groups.map(group => <section key={group.key} className="space-y-2">
@@ -307,12 +246,6 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
               }, () => onDeleteAnniversary(item.id))}
             </div>;
   };
-  const renderSpecialRecognition = (item: SpecialRecognition, completed=false) => <div key={item.id} style={celebrationConfetti(item.id)} data-birthday-celebrant={!completed && isSpecialRecognitionActive(item.date) || undefined} data-past={completed || undefined} className="app-date-card birthday-card p-3 rounded-2xl border shadow-xs flex items-center justify-between gap-2 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
-            <div className="flex min-w-0 flex-1 items-center gap-3"><CardDate date={item.date} /><div className="min-w-0 flex-1 space-y-1"><h4 className="app-card-title text-sm font-bold text-slate-900 dark:text-white">{item.name}</h4><p className="app-card-secondary text-xs font-semibold text-indigo-600 dark:text-indigo-400">{item.recognitionType === 'Custom' ? item.customType : [item.recognitionType,item.customType].filter(Boolean).join(' · ')}</p>{item.description && <p className="app-card-secondary text-xs text-slate-500 dark:text-slate-400">{item.description}</p>}</div></div>
-            {recognitionActions(`special:${item.id}`,item.name,[item.name,item.recognitionType === 'Custom' ? item.customType : item.recognitionType,item.recognitionType !== 'Custom' && item.customType,formatDateStr(item.date),item.description].filter(Boolean).join('\n'),() => {
-              setEditingSpecial(item); setSpecialForm({name:item.name,recognitionType:item.recognitionType,customType:item.customType || '',date:item.date,description:item.description || ''}); setIsAddingSpecial(true);
-            },()=>onDeleteSpecialRecognition(item.id))}
-          </div>;
   const birthdayCompleted = (item: BirthdayCelebrant) => isAnnualDatePast(item.birthDate, birthdayToday) && !isBirthdayRecognitionWeek(item.birthDate);
   const renderBirthdayMonths = (groups: typeof birthdayMonths, completed = false, displayYear?:number) => groups.map(({ key, month, items }) => (
                   <section key={key} aria-labelledby={!completed ? `birthday-month-${key}` : undefined} className="space-y-2">
@@ -425,19 +358,6 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
       {subTab === 'anniversaries' && <div className="app-subtab-content space-y-6">
         {!filteredAnniversaries.length && <p className="p-4 text-center text-xs text-slate-500">No anniversaries found.</p>}
         {openMonths([...anniversaryRows, ...previousAnniversaries], renderAnniversary)}
-        <section ref={specialSectionRef} aria-labelledby="special-recognitions-heading" className="scroll-mt-20 space-y-4 border-t border-slate-200 pt-4 dark:border-slate-800">
-          <div className="flex items-center justify-between gap-2">
-            <h2 id="special-recognitions-heading" className="text-sm font-bold">Special Recognitions</h2>
-            {!readOnly && <button type="button" className="ui-secondary min-h-11" onClick={() => {
-              setEditingSpecial(null);
-              setSpecialForm({ name: '', recognitionType: 'Board Passer', customType: '', date: getTodayStr(), description: '' });
-              setRecognitionSaveError('');
-              setIsAddingSpecial(true);
-            }}>Add Recognition</button>}
-          </div>
-          {!specialRows.length && <p className="p-4 text-center text-xs text-slate-500">No special recognitions found.</p>}
-          {openMonths(specialRows, row => renderSpecialRecognition(row.item, row.completed))}
-        </section>
       </div>}
 
       {/* MODAL 1: ADD BIRTHDAY */}
@@ -615,148 +535,6 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
                   className="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold"
                 >
                   {savingRecognition ? 'Saving…' : 'Save Anniversary'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 4: ADD SPECIAL RECOGNITION */}
-      {!readOnly && isAddingSpecial && (
-        <div role="dialog" aria-modal="true" className="ui-form-screen fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
-            <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Award className="w-4 h-4 text-sky-500" />
-                <span>{editingSpecial ? 'Edit Recognition' : 'Add Recognition'}</span>
-              </h3>
-              <button disabled={savingRecognition} aria-label="Close recognition" onClick={() => setIsAddingSpecial(false)} className="text-slate-400 hover:text-slate-600 p-1">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddSpecial} autoComplete="off" data-form-type="other" className="ui-modal-form">
-              <fieldset disabled={savingRecognition} className="ui-form-body">
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-                  Name / Honoree *
-                </label>
-                <input
-                  id="special-honoree-name"
-                  name="special_honoree_name"
-                  type="text"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="words"
-                  spellCheck={false}
-                  data-form-type="other"
-                  data-lpignore="true"
-                  required
-                  value={specialForm.name}
-                  onChange={(e) => setSpecialForm({ ...specialForm, name: e.target.value })}
-                  placeholder="Enter recipient's name"
-                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-                  Recognition Type *
-                </label>
-                <SheetSelect
-                  value={specialForm.recognitionType}
-                  onChange={(e) =>
-                    setSpecialForm({ ...specialForm, recognitionType: e.target.value as SpecialRecognitionType })
-                  }
-                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
-                >
-                  <option value="Board Passer">Board Passer</option>
-                  <option value="Newly Graduated">Newly Graduated</option>
-                  <option value="Newly Baptized">Newly Baptized</option>
-                  <option value="Newlywed">Newlywed</option>
-                  <option value="Baby Dedication">Baby Dedication</option>
-                  <option value="Custom">Custom Recognition Type</option>
-                </SheetSelect>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-                  {specialForm.recognitionType === 'Board Passer'
-                    ? 'Exam / License'
-                    : specialForm.recognitionType === 'Newly Graduated'
-                    ? 'Degree / Honors'
-                    : 'Title'}
-                </label>
-                <input
-                  id="special-custom-title"
-                  name="special_custom_title"
-                  type="text"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="sentences"
-                  spellCheck={false}
-                  data-form-type="other"
-                  data-lpignore="true"
-                  required={specialForm.recognitionType === 'Custom'}
-                  value={specialForm.customType}
-                  onChange={(e) => setSpecialForm({ ...specialForm, customType: e.target.value })}
-                  placeholder="Enter title"
-                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-                  Recognition Date
-                </label>
-                <SheetDateField
-                  id="special-event-date"
-                  name="special_event_date"
-                  type="date"
-                  required
-                  value={specialForm.date}
-                  onChange={(e) => setSpecialForm({ ...specialForm, date: e.target.value })}
-                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-                  Details
-                </label>
-                <textarea
-                  id="special-recognition-details"
-                  name="special_recognition_details"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="sentences"
-                  spellCheck={false}
-                  data-form-type="other"
-                  data-lpignore="true"
-                  rows={2}
-                  value={specialForm.description}
-                  onChange={(e) => setSpecialForm({ ...specialForm, description: e.target.value })}
-                  placeholder="Add details"
-                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
-                />
-              </div>
-
-              </fieldset>
-              {recognitionSaveError && <p role="alert" className="px-5 text-sm text-rose-500">{recognitionSaveError}</p>}
-              <div className="ui-form-actions flex justify-end gap-3 pt-3">
-                <button
-                  type="button" disabled={savingRecognition}
-                  onClick={() => setIsAddingSpecial(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit" disabled={savingRecognition}
-                  className="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold"
-                >
-                  {savingRecognition ? 'Saving…' : 'Save Recognition'}
                 </button>
               </div>
             </form>

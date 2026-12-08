@@ -17,7 +17,7 @@ test('Android text sync replaces deleted rows, retains a failed section, and iso
       registerPlugin: () => ({ read: async () => ({ value }), write: async (input: { value: string }) => { value = input.value; } }),
     },
     './supabaseData': {
-      fetchBirthdays: empty, fetchAnniversaries: empty, fetchVisitors: empty, fetchSpecialRecognitions: empty,
+      fetchBirthdays: empty, fetchAnniversaries: empty, fetchVisitors: empty,
       fetchSpecialNumbers: empty, fetchPracticeEntries: empty, fetchChoirEntries: empty,
     },
     '../features/sermons/data': { loadSermons: async () => { throw new Error('Unavailable'); } },

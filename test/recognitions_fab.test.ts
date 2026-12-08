@@ -45,8 +45,7 @@ test('RecognitionsTab replaces top full-width add button with floating + action 
     /setIsAddingVisitor|aria-label="Visitors"|Log Church Visitor/,
     'Visitors tab and add form are no longer available'
   );
-  assert.doesNotMatch(recognitions, /\['special', 'Special'/);
-  assert.match(recognitions, /aria-labelledby="special-recognitions-heading"[\s\S]*?setIsAddingSpecial\(true\)/);
+  assert.doesNotMatch(recognitions, /\['special', 'Special'|Special Recognitions|Add Recognition|setIsAddingSpecial|special-recognitions-heading/);
 
   // Ensure FAB styling matches SongsTab
   assert.match(

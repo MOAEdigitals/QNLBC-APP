@@ -46,7 +46,6 @@ describe('Supabase record creation lifecycle', () => {
       'supabaseSaveBirthday(item, isNew)',
       'supabaseSaveAnniversary(item, isNew)',
       'supabaseSaveVisitor(item, isNew)',
-      'supabaseSaveSpecialRecognition(item, isNew)',
     ];
 
     for (const call of requiredCalls) {

@@ -99,7 +99,6 @@ interface SettingsTabProps {
     birthdays: any[];
     anniversaries: any[];
     visitors: any[];
-    specialRecognitions: any[];
     specialNumbers: any[];
     practiceEntries?: any[];
     choirEntries?: any[];
