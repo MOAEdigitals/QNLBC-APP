@@ -151,7 +151,11 @@ test('the reader opens the exact notification verse, retains it on language swit
     const firstDay = () => document.querySelector<HTMLInputElement>('input[aria-label="Complete day 1: The Word Became Flesh"]')!;
     await act(async () => firstDay().click());
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('qnlbc-bible-plans:fixture')!).john, [0]);
+    dom.window.localStorage.setItem('qnlbc-bible-study:another-account', JSON.stringify({ version: 'web', parallel: true, parallelVersion: 'web', position: parseReference('John 3:16') }));
     await act(async () => root.render(React.createElement(exports.default, { key: 'another-account', userId: 'another-account' })));
+    assert.equal(document.querySelector<HTMLSelectElement>('select[aria-label="Translation"]')!.value, 'kjv');
+    assert.equal(document.querySelector<HTMLSelectElement>('select[aria-label="Compare with"]')!.value, 'adb1905');
+    assert.equal(activeVerse(), 'bible-verse-JHN.3.16');
     await click('Bible tools');
     await click('Reading Plans');
     assert.equal(firstDay().checked, false);

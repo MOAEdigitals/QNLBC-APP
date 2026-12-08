@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { AppTab } from '../types';
-import { CalendarDays, Award, Music, FileText } from 'lucide-react';
+import { CalendarDays, Award, Music, BookOpen } from 'lucide-react';
 
 interface BottomNavProps {
   activeTab: AppTab;
@@ -43,7 +43,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     {
       id: 'special-numbers' as AppTab,
       label: 'Schedules',
-      sublabel: 'Songs, Outlines & Activities',
+      sublabel: 'Songs & Activities',
       icon: CalendarDays,
     },
     {
@@ -52,7 +52,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       sublabel: 'Library',
       icon: Music,
     },
-    { id: 'outlines' as AppTab, label: 'Outlines', sublabel: 'Sermons', icon: FileText },
+    { id: 'outlines' as AppTab, label: 'Bible', sublabel: 'Scripture & Sermons', icon: BookOpen },
   ];
 
   return (

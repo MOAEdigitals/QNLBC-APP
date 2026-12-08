@@ -10,7 +10,7 @@ const TAB_LABELS: Record<AppTab, string> = {
   recognitions: 'Recognitions',
   'special-numbers': 'Schedules',
   songs: 'Songs',
-  outlines: 'Outlines',
+  outlines: 'Bible',
   settings: 'Settings',
 };
 

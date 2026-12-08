@@ -14,14 +14,17 @@ test('refresh preserves each main tab from its URL', () => {
   }
 });
 
-test('Outlines is fifth in bottom navigation and absent from Schedules sections', async()=>{
+test('Bible is fifth, opens the reader first, and keeps Sermons out of Schedules', async()=>{
  const {readFileSync}=await import('node:fs');
  const nav=readFileSync('src/components/BottomNav.tsx','utf8');
  const ids=[...nav.matchAll(/id: '([^']+)' as AppTab/g)].map(match=>match[1]);
  assert.deepEqual(ids,['home','recognitions','special-numbers','songs','outlines']);
+ assert.match(nav,/id: 'outlines' as AppTab, label: 'Bible'/);
  const schedules=readFileSync('src/components/SpecialNumberTab.tsx','utf8');
  assert.doesNotMatch(schedules,/setActiveSubTab\('outlines'\)|<SermonOutlines/);
  const app=readFileSync('src/App.tsx','utf8');
- assert.match(app,/currentTab === 'outlines'[\s\S]*?aria-label="Outlines sections"[\s\S]*?<SermonOutlines [^\n]*readOnly=\{offlineReadOnly\} currentUser=\{currentUser\} collapseSignal=\{collapseSignals.outlines\}/);
- assert.match(app,/setOutlinesSection\('bible'\)[^\n]*>Bible<\/button>/);
+ assert.match(app,/useState<'sermons' \| 'bible'>\('bible'\)/);
+ assert.match(app,/if \(newTab === 'outlines'\) \{\s*setOutlinesSection\('bible'\)/);
+ assert.match(app,/aria-label="Bible sections"[^\n]*>\s*<button[^\n]*>Bible<\/button>\s*<button[^\n]*>Sermons<\/button>/);
+ assert.match(app,/currentTab === 'outlines'[\s\S]*?<SermonOutlines [^\n]*readOnly=\{offlineReadOnly\} currentUser=\{currentUser\} collapseSignal=\{collapseSignals.outlines\}/);
 });

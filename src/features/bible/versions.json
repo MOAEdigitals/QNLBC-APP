@@ -18,15 +18,6 @@
     "source": "https://ebible.org/Scriptures/details.php?id=eng-kjv2006"
   },
   {
-    "id": "web",
-    "label": "World English Bible",
-    "shortLabel": "WEB",
-    "language": "en",
-    "format": "usfx",
-    "file": "web.json",
-    "source": "https://ebible.org/find/show.php?id=engwebp"
-  },
-  {
     "id": "asv",
     "label": "American Standard Version (1901)",
     "shortLabel": "ASV",

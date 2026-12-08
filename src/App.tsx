@@ -186,7 +186,7 @@ export default function App() {
 
   const exitGuard = useAppExitGuard(currentTab, () => setCurrentTab('special-numbers'));
   const [isSettingsSectionOpen, setIsSettingsSectionOpen] = useState(false);
-  const [outlinesSection, setOutlinesSection] = useState<'sermons' | 'bible'>('sermons');
+  const [outlinesSection, setOutlinesSection] = useState<'sermons' | 'bible'>('bible');
   const [pendingOutlineVerse, setPendingOutlineVerse] = useState('');
   const [bibleRequest, setBibleRequest] = useState<BibleOpenRequest | null>(null);
   const hideMainHeader = currentTab === 'settings' && isSettingsSectionOpen;
@@ -316,7 +316,7 @@ export default function App() {
     setSharedSetlistError('');
     setSetlistJourney(null);
     setNotepadOpen(false);
-    setOutlinesSection('sermons');
+    setOutlinesSection('bible');
     setPendingOutlineVerse('');
     setBibleRequest(null);
     setNotificationInboxOpen(false);
@@ -800,6 +800,10 @@ export default function App() {
   // Tab Navigation
   const handleNavigateTab = useCallback(
     (newTab: AppTab, options?: { instantScroll?: boolean; preserveSongSelection?: boolean }) => {
+      if (newTab === 'outlines') {
+        setOutlinesSection('bible');
+        setPendingOutlineVerse('');
+      }
       if (newTab === currentTab) {
         setCollapseSignals((prev) => ({
           ...prev,
@@ -882,6 +886,10 @@ export default function App() {
           if (targetSetlistId) {
             setInitialSelectedSetlistId(targetSetlistId);
           }
+        }
+        if (targetTab === 'outlines' && currentTab !== 'outlines') {
+          setOutlinesSection('bible');
+          setPendingOutlineVerse('');
         }
         setCurrentTab(targetTab);
         if (!isReturningToSetlist) {
@@ -1789,9 +1797,9 @@ export default function App() {
         ))}
 
         {currentTab === 'outlines' && <div key={currentUser.id} className="space-y-4">
-          <nav aria-label="Outlines sections" className="app-subtabs app-subtabs-joined ui-revamp mx-auto flex w-full max-w-[640px]">
-            <button type="button" className="ui-category-pill app-subtab" aria-pressed={outlinesSection === 'sermons'} onClick={() => setOutlinesSection('sermons')}>Sermons</button>
+          <nav aria-label="Bible sections" className="app-subtabs app-subtabs-joined ui-revamp mx-auto flex w-full max-w-[640px]">
             <button type="button" className="ui-category-pill app-subtab" aria-pressed={outlinesSection === 'bible'} onClick={() => { setPendingOutlineVerse(''); setOutlinesSection('bible'); }}>Bible</button>
+            <button type="button" className="ui-category-pill app-subtab" aria-pressed={outlinesSection === 'sermons'} onClick={() => setOutlinesSection('sermons')}>Sermons</button>
           </nav>
           {outlinesSection === 'sermons' ? <SermonOutlines key={offlineReadOnly ? (offlineLibrary ? 'offline' : 'restoring') : 'online'} readOnly={offlineReadOnly} currentUser={currentUser} collapseSignal={collapseSignals.outlines}
             initialRows={offlineReadOnly ? offlineText?.outlines ?? [] : outlineCache.current?.userId === currentUser.id ? outlineCache.current.rows : undefined}

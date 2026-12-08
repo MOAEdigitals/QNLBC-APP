@@ -32,7 +32,14 @@ const defaults: Study = { version: 'kjv', position: firstVerse, size: 18, spacin
 const modes = ['Reader', 'My Study', 'Topics', 'Reading Plans', 'Reminders'] as const;
 
 function readStudy(key: string): Study {
-  try { return { ...defaults, ...JSON.parse(localStorage.getItem(key) ?? '{}') }; }
+  try {
+    const saved: Study = { ...defaults, ...JSON.parse(localStorage.getItem(key) ?? '{}') };
+    return {
+      ...saved,
+      version: bibleVersions.some(item => item.id === saved.version) ? saved.version : defaults.version,
+      parallelVersion: bibleVersions.some(item => item.id === saved.parallelVersion) ? saved.parallelVersion : undefined,
+    };
+  }
   catch { return defaults; }
 }
 
