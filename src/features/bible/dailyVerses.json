@@ -1,0 +1,1827 @@
+[
+ {
+  "book": "PSA",
+  "chapter": 23,
+  "verse": 1
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 1
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 1
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 1
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 1
+ },
+ {
+  "book": "PSA",
+  "chapter": 121,
+  "verse": 1
+ },
+ {
+  "book": "1CO",
+  "chapter": 13,
+  "verse": 1
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 1
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 1
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 1
+ },
+ {
+  "book": "PSA",
+  "chapter": 46,
+  "verse": 1
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 1
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 1
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 1
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 1
+ },
+ {
+  "book": "1PE",
+  "chapter": 5,
+  "verse": 1
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 1
+ },
+ {
+  "book": "PSA",
+  "chapter": 100,
+  "verse": 1
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 1
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 1
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 1
+ },
+ {
+  "book": "PSA",
+  "chapter": 23,
+  "verse": 2
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 2
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 2
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 2
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 2
+ },
+ {
+  "book": "PSA",
+  "chapter": 121,
+  "verse": 2
+ },
+ {
+  "book": "1CO",
+  "chapter": 13,
+  "verse": 2
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 2
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 2
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 2
+ },
+ {
+  "book": "PSA",
+  "chapter": 46,
+  "verse": 2
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 2
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 2
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 2
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 2
+ },
+ {
+  "book": "1PE",
+  "chapter": 5,
+  "verse": 2
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 2
+ },
+ {
+  "book": "PSA",
+  "chapter": 100,
+  "verse": 2
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 2
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 2
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 2
+ },
+ {
+  "book": "PSA",
+  "chapter": 23,
+  "verse": 3
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 3
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 3
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 3
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 3
+ },
+ {
+  "book": "PSA",
+  "chapter": 121,
+  "verse": 3
+ },
+ {
+  "book": "1CO",
+  "chapter": 13,
+  "verse": 3
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 3
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 3
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 3
+ },
+ {
+  "book": "PSA",
+  "chapter": 46,
+  "verse": 3
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 3
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 3
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 3
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 3
+ },
+ {
+  "book": "1PE",
+  "chapter": 5,
+  "verse": 3
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 3
+ },
+ {
+  "book": "PSA",
+  "chapter": 100,
+  "verse": 3
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 3
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 3
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 3
+ },
+ {
+  "book": "PSA",
+  "chapter": 23,
+  "verse": 4
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 4
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 4
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 4
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 4
+ },
+ {
+  "book": "PSA",
+  "chapter": 121,
+  "verse": 4
+ },
+ {
+  "book": "1CO",
+  "chapter": 13,
+  "verse": 4
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 4
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 4
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 4
+ },
+ {
+  "book": "PSA",
+  "chapter": 46,
+  "verse": 4
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 4
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 4
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 4
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 4
+ },
+ {
+  "book": "1PE",
+  "chapter": 5,
+  "verse": 4
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 4
+ },
+ {
+  "book": "PSA",
+  "chapter": 100,
+  "verse": 4
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 4
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 4
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 4
+ },
+ {
+  "book": "PSA",
+  "chapter": 23,
+  "verse": 5
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 5
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 5
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 5
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 5
+ },
+ {
+  "book": "PSA",
+  "chapter": 121,
+  "verse": 5
+ },
+ {
+  "book": "1CO",
+  "chapter": 13,
+  "verse": 5
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 5
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 5
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 5
+ },
+ {
+  "book": "PSA",
+  "chapter": 46,
+  "verse": 5
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 5
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 5
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 5
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 5
+ },
+ {
+  "book": "1PE",
+  "chapter": 5,
+  "verse": 5
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 5
+ },
+ {
+  "book": "PSA",
+  "chapter": 100,
+  "verse": 5
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 5
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 5
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 5
+ },
+ {
+  "book": "PSA",
+  "chapter": 23,
+  "verse": 6
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 6
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 6
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 6
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 6
+ },
+ {
+  "book": "PSA",
+  "chapter": 121,
+  "verse": 6
+ },
+ {
+  "book": "1CO",
+  "chapter": 13,
+  "verse": 6
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 6
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 6
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 6
+ },
+ {
+  "book": "PSA",
+  "chapter": 46,
+  "verse": 6
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 6
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 6
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 6
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 6
+ },
+ {
+  "book": "1PE",
+  "chapter": 5,
+  "verse": 6
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 6
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 6
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 6
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 6
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 7
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 7
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 7
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 7
+ },
+ {
+  "book": "PSA",
+  "chapter": 121,
+  "verse": 7
+ },
+ {
+  "book": "1CO",
+  "chapter": 13,
+  "verse": 7
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 7
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 7
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 7
+ },
+ {
+  "book": "PSA",
+  "chapter": 46,
+  "verse": 7
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 7
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 7
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 7
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 7
+ },
+ {
+  "book": "1PE",
+  "chapter": 5,
+  "verse": 7
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 7
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 7
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 7
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 7
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 8
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 8
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 8
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 8
+ },
+ {
+  "book": "PSA",
+  "chapter": 121,
+  "verse": 8
+ },
+ {
+  "book": "1CO",
+  "chapter": 13,
+  "verse": 8
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 8
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 8
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 8
+ },
+ {
+  "book": "PSA",
+  "chapter": 46,
+  "verse": 8
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 8
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 8
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 8
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 8
+ },
+ {
+  "book": "1PE",
+  "chapter": 5,
+  "verse": 8
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 8
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 8
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 8
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 8
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 9
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 9
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 9
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 9
+ },
+ {
+  "book": "1CO",
+  "chapter": 13,
+  "verse": 9
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 9
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 9
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 9
+ },
+ {
+  "book": "PSA",
+  "chapter": 46,
+  "verse": 9
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 9
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 9
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 9
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 9
+ },
+ {
+  "book": "1PE",
+  "chapter": 5,
+  "verse": 9
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 9
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 9
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 9
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 9
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 10
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 10
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 10
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 10
+ },
+ {
+  "book": "1CO",
+  "chapter": 13,
+  "verse": 10
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 10
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 10
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 10
+ },
+ {
+  "book": "PSA",
+  "chapter": 46,
+  "verse": 10
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 10
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 10
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 10
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 10
+ },
+ {
+  "book": "1PE",
+  "chapter": 5,
+  "verse": 10
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 10
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 10
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 10
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 10
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 11
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 11
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 11
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 11
+ },
+ {
+  "book": "1CO",
+  "chapter": 13,
+  "verse": 11
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 11
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 11
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 11
+ },
+ {
+  "book": "PSA",
+  "chapter": 46,
+  "verse": 11
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 11
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 11
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 11
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 11
+ },
+ {
+  "book": "1PE",
+  "chapter": 5,
+  "verse": 11
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 11
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 11
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 11
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 11
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 12
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 12
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 12
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 12
+ },
+ {
+  "book": "1CO",
+  "chapter": 13,
+  "verse": 12
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 12
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 12
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 12
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 12
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 12
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 12
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 12
+ },
+ {
+  "book": "1PE",
+  "chapter": 5,
+  "verse": 12
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 12
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 12
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 12
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 12
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 13
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 13
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 13
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 13
+ },
+ {
+  "book": "1CO",
+  "chapter": 13,
+  "verse": 13
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 13
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 13
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 13
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 13
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 13
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 13
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 13
+ },
+ {
+  "book": "1PE",
+  "chapter": 5,
+  "verse": 13
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 13
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 13
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 13
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 13
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 14
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 14
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 14
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 14
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 14
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 14
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 14
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 14
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 14
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 14
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 14
+ },
+ {
+  "book": "1PE",
+  "chapter": 5,
+  "verse": 14
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 14
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 14
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 14
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 14
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 15
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 15
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 15
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 15
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 15
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 15
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 15
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 15
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 15
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 15
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 15
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 15
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 15
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 15
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 15
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 16
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 16
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 16
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 16
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 16
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 16
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 16
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 16
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 16
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 16
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 16
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 16
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 16
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 16
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 16
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 17
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 17
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 17
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 17
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 17
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 17
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 17
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 17
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 17
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 17
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 17
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 17
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 17
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 17
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 17
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 18
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 18
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 18
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 18
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 18
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 18
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 18
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 18
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 18
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 18
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 18
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 18
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 18
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 18
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 18
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 19
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 19
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 19
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 19
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 19
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 19
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 19
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 19
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 19
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 19
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 19
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 19
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 19
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 19
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 19
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 20
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 20
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 20
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 20
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 20
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 20
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 20
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 20
+ },
+ {
+  "book": "EPH",
+  "chapter": 6,
+  "verse": 20
+ },
+ {
+  "book": "JAS",
+  "chapter": 1,
+  "verse": 20
+ },
+ {
+  "book": "PSA",
+  "chapter": 103,
+  "verse": 20
+ },
+ {
+  "book": "MAT",
+  "chapter": 7,
+  "verse": 20
+ },
+ {
+  "book": "ISA",
+  "chapter": 40,
+  "verse": 20
+ },
+ {
+  "book": "1TH",
+  "chapter": 5,
+  "verse": 20
+ },
+ {
+  "book": "JHN",
+  "chapter": 14,
+  "verse": 20
+ },
+ {
+  "book": "JHN",
+  "chapter": 3,
+  "verse": 21
+ },
+ {
+  "book": "ROM",
+  "chapter": 8,
+  "verse": 21
+ },
+ {
+  "book": "PHP",
+  "chapter": 4,
+  "verse": 21
+ },
+ {
+  "book": "MAT",
+  "chapter": 5,
+  "verse": 21
+ },
+ {
+  "book": "MAT",
+  "chapter": 6,
+  "verse": 21
+ },
+ {
+  "book": "JHN",
+  "chapter": 15,
+  "verse": 21
+ },
+ {
+  "book": "HEB",
+  "chapter": 11,
+  "verse": 21
+ },
+ {
+  "book": "COL",
+  "chapter": 3,
+  "verse": 21
+ }
+]
