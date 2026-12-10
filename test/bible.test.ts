@@ -195,20 +195,27 @@ test('the reader opens the exact notification verse, retains it on language swit
       comparison.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
     });
     assert.match(verse.textContent!, /believeth on him/i);
-    // One tap opens the verse actions sheet (after the double-tap window).
+    // One tap opens the verse actions sheet right away.
     await act(async () => verse.querySelector('button')!.click());
-    await act(() => new Promise(resolve => setTimeout(resolve, 300)));
     await click('Insert in outline');
     assert.match(inserted, /Juan 3:16 \(ADB\)/);
     // Bookmark and highlight are one: a colour dot in the sheet saves the verse.
     await click('Highlight green');
     await act(() => new Promise(resolve => setTimeout(resolve, 900)));
     assert.deepEqual(uploads.map(({ userId, key, mark }) => [userId, key, mark?.color]), [['fixture', 'JHN.3.16', 'green']]);
-    assert.equal(dom.window.localStorage.getItem('qnlbc-bible-last-color:fixture'), 'green');
-    // Double-tap a verse toggles a highlight in the last colour used.
-    const verse15 = document.getElementById('bible-verse-JHN.3.15')!.querySelector('button')!;
-    await act(async () => { verse15.click(); verse15.click(); });
-    assert.match(document.getElementById('bible-verse-JHN.3.15')!.className, /emerald/);
+    // Hold a verse to start selecting; taps then add verses; the bar highlights them all at once.
+    const verseButton = (n: number) => document.getElementById(`bible-verse-JHN.3.${n}`)!.querySelector('button')!;
+    await act(async () => { verseButton(14).dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true })); });
+    await act(() => new Promise(resolve => setTimeout(resolve, 550)));
+    await act(async () => { verseButton(14).dispatchEvent(new dom.window.Event('pointerup', { bubbles: true })); verseButton(14).click(); });
+    await act(async () => verseButton(15).click());
+    assert.equal(verseButton(14).getAttribute('aria-pressed'), 'true');
+    assert.equal(verseButton(15).getAttribute('aria-pressed'), 'true');
+    assert.ok(document.querySelector('[aria-label="Selected verses"]'));
+    await click('Highlight selected pink');
+    assert.match(document.getElementById('bible-verse-JHN.3.14')!.className, /pink/);
+    assert.match(document.getElementById('bible-verse-JHN.3.15')!.className, /pink/);
+    assert.equal(document.querySelector('[aria-label="Selected verses"]'), null);
     assert.match(document.getElementById('bible-verse-JHN.3.17')!.className, /emerald/);
     // Bible tools open from Profile tiles (modeRequest); the reader has no tool list of its own.
     await act(async () => root.render(React.createElement(exports.default, { userId: 'fixture', modeRequest: { mode: 'Reading Plans' }, onModeHandled() {}, onExitTool() {} })));
