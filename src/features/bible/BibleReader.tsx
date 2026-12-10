@@ -10,7 +10,6 @@ import { makeVerseCard, shareVerseImage, shareVerseText } from './share';
 import ReadingPlans from './ReadingPlans';
 import BibleBookPicker from './BibleBookPicker';
 import { BibleTopics, VerseStudy } from './VerseStudy';
-import { loadNotedVerses } from './studyAssets';
 import { bilingualVerse, loadBibleMarks, syncBibleMark, syncSavedBibleVerse, type BibleOpenRequest } from './notifications';
 import { isEmptyMark, mergeRemoteMarks, type DirtyMarks, type LocalMark } from './markSync';
 import {
@@ -83,14 +82,6 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const press = useRef<{ x: number; y: number; held: boolean } | null>(null);
   const [verseTool, setVerseTool] = useState<'share' | 'note' | 'study' | null>(null);
-  // Verses with a Scofield note get a small marker so readers know where commentary exists (Marius, Dec 10).
-  const [notedVerses, setNotedVerses] = useState<Set<number>>(() => new Set());
-  useEffect(() => {
-    let active = true;
-    setNotedVerses(new Set());
-    loadNotedVerses(reading.position.book, reading.position.chapter).then(found => { if (active) setNotedVerses(found); }).catch(() => undefined);
-    return () => { active = false; };
-  }, [reading.position.book, reading.position.chapter]);
   useEffect(() => {
     setVerseTool(null);
     if (openVerse) document.getElementById(`bible-verse-${openVerse}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
@@ -382,7 +373,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
         <div className={`grid gap-1 ${onInsertVerse ? 'grid-cols-4' : 'grid-cols-3'}`}>
           <button type="button" className={verseTile} disabled={!sheetQuote} aria-pressed={verseTool === 'share'} onClick={() => setVerseTool(tool => tool === 'share' ? null : 'share')}><Share2 className="size-5" />Share</button>
           <button type="button" className={verseTile} aria-pressed={verseTool === 'note'} onClick={() => setVerseTool(tool => tool === 'note' ? null : 'note')}><NotebookPen className="size-5" />Note{sheetMark?.note && <span aria-hidden="true" className="absolute right-3 top-2 size-1.5 rounded-full bg-blue-500" />}</button>
-          <button type="button" className={verseTile} aria-pressed={verseTool === 'study'} aria-label="Study tools" onClick={() => setVerseTool(tool => tool === 'study' ? null : 'study')}><GraduationCap className="size-5" />Study{notedVerses.has(sheetNumber) && <span aria-hidden="true" className="absolute right-3 top-2 size-1.5 rounded-full bg-sky-500" />}</button>
+          <button type="button" className={verseTile} aria-pressed={verseTool === 'study'} aria-label="Study tools" onClick={() => setVerseTool(tool => tool === 'study' ? null : 'study')}><GraduationCap className="size-5" />Study</button>
           {onInsertVerse && <button type="button" className={verseTile} disabled={!sheetQuote} aria-label="Insert in outline" onClick={() => onInsertVerse(sheetQuote)}><FileInput className="size-5" />Outline</button>}
         </div>
         {verseTool === 'share' && <div className="grid grid-cols-2 gap-2" role="group" aria-label="Share verse">
@@ -498,7 +489,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
                 setOpenVerse(current => current === id ? null : id);
               }}>
               <span className={`grid gap-2 font-serif ${reading.parallel ? 'sm:grid-cols-2' : ''}`} style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
-                <span>{number === 1 && !reading.parallel && <span aria-hidden="true" className="float-left mr-2 text-4xl leading-none opacity-65">{ref.chapter}</span>}<sup className={`mr-1.5 font-sans text-xs opacity-75 ${number === 1 && !reading.parallel ? 'sr-only' : ''}`}>{number}</sup>{text ?? '—'}{notedVerses.has(number) && <span role="img" aria-label="Has Scofield note" title="Has Scofield note" className="ml-1 inline-block size-1.5 -translate-y-1.5 rounded-full bg-sky-500 align-middle" />}</span>
+                <span>{number === 1 && !reading.parallel && <span aria-hidden="true" className="float-left mr-2 text-4xl leading-none opacity-65">{ref.chapter}</span>}<sup className={`mr-1.5 font-sans text-xs opacity-75 ${number === 1 && !reading.parallel ? 'sr-only' : ''}`}>{number}</sup>{text ?? '—'}</span>
                 {reading.parallel && otherVersion && <span className="border-s border-slate-400/35 ps-3">{secondaryText.get(number) ?? '—'}</span>}
               </span>
             </button>

@@ -1,128 +1,140 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { parseReference, referenceLabel, type VerseRef } from './model';
-import { loadBaptistCommentary, loadStrongEntries, loadTopics, loadVerseStudy } from './studyAssets';
+import { commentariesFor, loadCommentary, loadStrongEntries, loadTopics, loadVerseStudy, type CommentaryId, type CommentaryNote } from './studyAssets';
 import { searchTopics, topicReference, type Topic } from './topics';
 
 const action = 'ui-secondary min-h-11';
+const sectionHeading = 'border-t border-slate-300/60 pt-3 text-xs font-bold uppercase tracking-wider text-sky-700 dark:border-slate-700 dark:text-sky-300';
 
 function StudyReference({ value, open }: { value: string; open: (ref: VerseRef) => void }) {
   const ref = parseReference(value);
   return ref ? <button type="button" className={action} onClick={() => open(ref)}>{referenceLabel(ref)}</button> : null;
 }
 
-type Block = { kind: 'title' | 'label' | 'head' | 'para' | 'list' | 'section'; text: string; label?: string; items?: string[] };
+type Block = { kind: 'head' | 'section' | 'para' | 'footnote'; text: string; label?: string };
 
 // Commentary text comes as plain lines. Turn it into blocks with a clear hierarchy (Marius, Dec 10: "masyadong halo halo"):
-// book intro title, WRITER/DATE/THEME labels, word-note headwords, real lists and paragraphs.
-export function commentaryBlocks(text: string, kind: 'scofield' | 'robertson' | 'spurgeon'): Block[] {
-  const lines: string[] = [];
-  for (const raw of text.split('\n')) {
-    const line = raw.trim();
-    if (!line) continue;
-    if (lines.length && /,$/.test(lines[lines.length - 1])) lines[lines.length - 1] += ` ${line}`;
-    else lines.push(line);
-  }
-  const blocks: Block[] = [];
-  lines.forEach((line, index) => {
-    const next = lines[index + 1];
-    const previous = blocks[blocks.length - 1];
-    if (kind === 'spurgeon') {
-      blocks.push(/^[A-Z][A-Z .]{3,40}$/.test(line) ? { kind: 'section', text: line.replace(/\.$/, '') } : { kind: 'para', text: line });
-      return;
-    }
-    if (kind === 'robertson') {
-      const lead = /^([^.()]{1,80}\([^)]{0,80}\))\.?\s*(.*)$/u.exec(line);
-      blocks.push(lead ? { kind: 'para', label: lead[1], text: lead[2] } : { kind: 'para', text: line });
-      return;
-    }
-    const intro = /^Book Introduction\s*-\s*(.+)$/i.exec(line);
-    if (intro) { blocks.push({ kind: 'title', text: `Introduction to ${intro[1]}` }); return; }
-    if (/^Read first chapter of /i.test(line)) return;
-    const label = /^([A-Z][A-Z ]{2,20}):\s*(.*)$/.exec(line);
-    if (label) { blocks.push({ kind: 'label', label: label[1].charAt(0) + label[1].slice(1).toLowerCase(), text: label[2] }); return; }
-    if (previous?.kind === 'para' && /:$/.test(previous.text) && /\d\.\s+[A-Z]/.test(line)) {
-      blocks.push({ kind: 'list', text: '', items: line.split(/(?<=\d)\.\s+(?=[A-Z])/).map(item => item.replace(/\.$/, '')) });
-      return;
-    }
-    const first = index === 0 || previous?.kind === 'title';
-    if (next && ((first && line.length <= 60 && previous?.kind !== 'title') || (line.length <= 30 && !/[.:]$/.test(line)))) {
-      blocks.push({ kind: 'head', text: line });
-      return;
-    }
-    blocks.push({ kind: 'para', text: line });
+// short headings ("Introduction", "Preface to the Book of Genesis", "INTRODUCTION."), each note led by the bold phrase
+// of the verse it explains (Clarke: "Phrase - note", Barnes: "Phrase. Note"), and Barnes' "(a)" cross-reference lines small.
+export function commentaryBlocks(text: string, kind: CommentaryId): Block[] {
+  return text.split('\n').map(line => line.trim()).filter(Boolean).map((line): Block => {
+    if (/^[A-Z][A-Z ,.'’()-]{3,80}$/.test(line)) return { kind: 'section', text: line.replace(/\.$/, '') };
+    if (line.length <= 60 && !/[.:;,]$/.test(line) && !/ - /.test(line)) return { kind: 'head', text: line };
+    if (kind === 'barnes' && /^\([a-z]\) /.test(line)) return { kind: 'footnote', text: line };
+    const lead = kind === 'clarke' ? /^(.{2,90}?) - (.+)$/u.exec(line) : /^([^.?!()]{2,60}[^.?!()\s])\. (.+)$/u.exec(line);
+    return lead ? { kind: 'para', label: lead[1], text: lead[2] } : { kind: 'para', text: line };
   });
-  return blocks;
 }
 
 const linkClass = 'font-medium text-sky-700 underline decoration-sky-400/60 decoration-dotted underline-offset-4 dark:text-sky-300';
-const refPattern = /Scofield "([^"]+)"|(?:\b((?:[1-3]\s?)?[A-Z][a-z]+\.?)\s)?\b(\d{1,3}):(\d{1,3})(?:\s?[-–]\s?\d{1,3}(?::\d{1,3})?)?/gu;
+// Commentary abbreviations the reader's own book lookup doesn't know ("Mt 5:3", "Ps 23:1", "1Kgs 8:1").
+const abbreviations: Record<string, string> = { mt: 'MAT', mr: 'MRK', lu: 'LUK', ac: 'ACT', ro: 'ROM', ge: 'GEN', ex: 'EXO', nu: 'NUM', de: 'DEU', ps: 'PSA', is: 'ISA', he: 'HEB', re: 'REV', phi: 'PHP', plm: 'PHM', jde: 'JUD', '1kgs': '1KI', '2kgs': '2KI', '1timm': '1TI' };
+function commentaryReference(name: string, chapter: string, verse: string): VerseRef | null {
+  const book = abbreviations[name.replace(/[\s.]/g, '').toLowerCase()];
+  return book ? { book, chapter: Number(chapter), verse: Number(verse) } : parseReference(`${name.replace(/\.$/, '')} ${chapter}:${verse}`);
+}
+// "see the note on Pro 1:7", "See on Ge 1:1", "See Mt 5:3", "Book C:V", or a bare "C:V" (same book).
+const refPattern = /(\b[Ss]ee (?:the )?(?:(?:notes?|remarks?) )?(?:on |at )?)?(?:\b((?:[1-3]\s?)?[A-Z][a-z]+\.?)\s)?\b(\d{1,3}):(\d{1,3})(?:\s?[-–]\s?\d{1,3}(?::\d{1,3})?)?/gu;
 
-// Plain text with tappable references: "John 21:24", bare "1:1-14" (same book) and Scofield's own "See" links.
-function RichText({ text, book, open, onScofield, openScofield, nested }: { text: string; book: string; open: (ref: VerseRef) => void; onScofield?: (ref: string) => void; openScofield?: string | null; nested?: boolean }) {
+/** Plain text with tappable references. A "See ..." pointer opens that verse's note from the same commentary inline
+ *  (as the old "See" links did); any other reference opens the verse in the reader. */
+function RichText({ text, book, open, onSee, openSee, nested }: { text: string; book: string; open: (ref: VerseRef) => void; onSee?: (ref: VerseRef) => void; openSee?: string | null; nested?: boolean }) {
   const out: React.ReactNode[] = [];
   let last = 0;
   for (const match of text.matchAll(refPattern)) {
-    const [whole, scofield, name, chapter, verse] = match;
-    const at = match.index ?? 0;
-    let target: VerseRef | null = null;
-    if (scofield) {
-      if (onScofield && !nested && parseReference(scofield)) {
-        out.push(text.slice(last, at), <button key={at} type="button" aria-expanded={openScofield === scofield} className={linkClass} onClick={() => onScofield(scofield)}>Scofield note on {scofield}</button>);
-        last = at + whole.length;
-      }
-      continue;
-    }
-    if (name) {
-      target = parseReference(`${name.replace(/\.$/, '')} ${chapter}:${verse}`);
-      if (!target) continue;
-    } else target = { book, chapter: Number(chapter), verse: Number(verse) };
-    out.push(text.slice(last, at), <button key={at} type="button" className={linkClass} onClick={() => open(target!)}>{whole.trim()}</button>);
-    last = at + whole.length;
+    const [whole, see, name, chapter, verse] = match;
+    const at = (match.index ?? 0) + (see?.length ?? 0);
+    const target = name ? commentaryReference(name, chapter, verse) : { book, chapter: Number(chapter), verse: Number(verse) };
+    if (!target) continue;
+    const label = whole.slice(see?.length ?? 0).trim();
+    out.push(text.slice(last, at));
+    if (see && onSee && !nested) {
+      const key = `${target.book}.${target.chapter}.${target.verse}`;
+      out.push(<button key={at} type="button" aria-expanded={openSee === key} className={linkClass} onClick={() => onSee(target)}>{label}</button>);
+    } else out.push(<button key={at} type="button" className={linkClass} onClick={() => open(target)}>{label}</button>);
+    last = at + label.length;
   }
   out.push(text.slice(last));
   return <>{out}</>;
 }
 
-function CommentaryBody({ text, kind, book, open, nested = false }: { text: string; kind: 'scofield' | 'robertson' | 'spurgeon'; book: string; open: (ref: VerseRef) => void; nested?: boolean }) {
-  const [openRef, setOpenRef] = useState<string | null>(null);
-  const [linked, setLinked] = useState<{ ref: string; note: string } | 'loading' | 'missing' | null>(null);
+function CommentaryBody({ text, kind, book, open, nested = false }: { text: string; kind: CommentaryId; book: string; open: (ref: VerseRef) => void; nested?: boolean }) {
+  const [seeRef, setSeeRef] = useState<VerseRef | null>(null);
+  const [linked, setLinked] = useState<CommentaryNote | 'loading' | 'missing' | null>(null);
   const long = !nested && text.length > 900;
   const [expanded, setExpanded] = useState(false);
-  useEffect(() => { setExpanded(false); setOpenRef(null); }, [text]);
+  useEffect(() => { setExpanded(false); setSeeRef(null); }, [text]);
   useEffect(() => {
-    if (!openRef) { setLinked(null); return; }
-    const ref = parseReference(openRef);
-    if (!ref) { setLinked('missing'); return; }
+    if (!seeRef) { setLinked(null); return; }
     let active = true;
     setLinked('loading');
-    loadVerseStudy(`${ref.book}.${ref.chapter}.${ref.verse}`)
-      .then(result => { if (active) setLinked(result.commentary ? { ref: openRef, note: result.commentary } : 'missing'); })
+    loadCommentary(kind, seeRef.book, seeRef.chapter, seeRef.verse)
+      .then(result => { if (active) setLinked(result.text ? result : 'missing'); })
       .catch(() => { if (active) setLinked('missing'); });
     return () => { active = false; };
-  }, [openRef]);
+  }, [seeRef, kind]);
   const blocks = useMemo(() => commentaryBlocks(text, kind), [text, kind]);
-  const rich = (value: string) => <RichText text={value} book={book} open={open} nested={nested} openScofield={openRef} onScofield={ref => setOpenRef(current => current === ref ? null : ref)} />;
+  const seeKey = seeRef && `${seeRef.book}.${seeRef.chapter}.${seeRef.verse}`;
+  const rich = (value: string) => <RichText text={value} book={book} open={open} nested={nested} openSee={seeKey}
+    onSee={ref => setSeeRef(current => current && `${current.book}.${current.chapter}.${current.verse}` === `${ref.book}.${ref.chapter}.${ref.verse}` ? null : ref)} />;
   return <div>
     <div className={`space-y-3 text-[15px] leading-relaxed text-slate-700 dark:text-slate-200 ${long && !expanded ? 'max-h-80 overflow-hidden [mask-image:linear-gradient(to_bottom,black_65%,transparent)]' : ''}`}>
       {blocks.map((block, index) => {
         switch (block.kind) {
-          case 'title': return <h5 key={index} className="text-base font-semibold text-slate-900 dark:text-white">{block.text}</h5>;
           case 'section': return <h5 key={index} className="pt-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{block.text}</h5>;
           case 'head': return <h5 key={index} className={`${index ? 'pt-2' : ''} font-semibold text-slate-900 dark:text-white`}>{block.text}</h5>;
-          case 'label': return <div key={index}><p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{block.label}</p><p>{rich(block.text)}</p></div>;
-          case 'list': return <ol key={index} className="list-decimal space-y-1.5 pl-5 marker:text-slate-400">{block.items!.map((item, i) => <li key={i} className="pl-1">{rich(item)}</li>)}</ol>;
+          case 'footnote': return <p key={index} className="text-sm text-slate-500 dark:text-slate-400">{rich(block.text)}</p>;
           default: return <p key={index}>{block.label && <strong className="font-semibold text-slate-900 dark:text-white">{block.label}. </strong>}{rich(block.text)}</p>;
         }
       })}
     </div>
     {long && <button type="button" className="mt-1 min-h-11 text-sm font-semibold text-sky-700 dark:text-sky-300" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? 'Show less' : 'Read more'}</button>}
-    {openRef && <div aria-live="polite" className="mt-3 rounded-xl border-l-4 border-sky-500 bg-sky-500/10 p-3">
-      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">{openRef}</p>
+    {seeRef && <div aria-live="polite" className="mt-3 rounded-xl border-l-4 border-sky-500 bg-sky-500/10 p-3">
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">Note on {referenceLabel(seeRef)}</p>
       {linked === 'loading' || linked === null ? <p className="text-sm">Loading note…</p>
-        : linked === 'missing' ? <p className="text-sm">No Scofield note found for {openRef}.</p>
-        : <CommentaryBody text={linked.note} kind="scofield" book={parseReference(openRef)?.book ?? book} open={open} nested />}
+        : linked === 'missing' ? <p className="text-sm">No note found for {referenceLabel(seeRef)}.</p>
+        : <CommentaryBody text={linked.text} kind={kind} book={seeRef.book} open={open} nested />}
     </div>}
   </div>;
+}
+
+const COMMENTARY_CHOICE_KEY = 'qnlbc-bible-commentary';
+type LoadedCommentary = { id: CommentaryId; name: string; note: CommentaryNote };
+
+/** The commentaries Marius chose (Dec 10): pick one with the chips; the choice is remembered on this device. */
+function Commentaries({ reference, open }: { reference: string; open: (ref: VerseRef) => void }) {
+  const [book, chapter, verse] = reference.split('.');
+  const [found, setFound] = useState<LoadedCommentary[] | 'error' | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [choice, setChoice] = useState<string>(() => { try { return localStorage.getItem(COMMENTARY_CHOICE_KEY) ?? 'clarke'; } catch { return 'clarke'; } });
+  useEffect(() => {
+    let active = true;
+    setFound(null);
+    const sources = commentariesFor(book);
+    void Promise.allSettled(sources.map(item => loadCommentary(item.id, book, Number(chapter), Number(verse)))).then(results => {
+      if (!active) return;
+      const loaded = results.flatMap((result, index) => result.status === 'fulfilled' && (result.value.text || result.value.intro) ? [{ id: sources[index].id, name: sources[index].name, note: result.value }] : []);
+      setFound(!loaded.length && results.some(result => result.status === 'rejected') ? 'error' : loaded);
+    });
+    return () => { active = false; };
+  }, [book, chapter, verse, attempt]);
+  if (found === null) return <p role="status" className="text-sm">Loading commentary…</p>;
+  if (found === 'error') return <p role="status" className="text-sm">Connect to load commentary for this chapter. <button className={action} type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>;
+  if (!found.length) return null;
+  const shown = found.find(item => item.id === choice) ?? found[0];
+  const pick = (id: CommentaryId) => { setChoice(id); try { localStorage.setItem(COMMENTARY_CHOICE_KEY, id); } catch { /* private mode */ } };
+  const { intro, text, range } = shown.note;
+  return <section className="space-y-2">
+    <h4 className={sectionHeading}>Commentary</h4>
+    {found.length > 1 && <div role="group" aria-label="Commentary" className="flex flex-wrap gap-2">
+      {found.map(item => <button key={item.id} type="button" aria-pressed={item.id === shown.id} onClick={() => pick(item.id)}
+        className="min-h-9 rounded-full border border-slate-300 px-3 text-sm font-medium aria-pressed:border-sky-600 aria-pressed:bg-sky-600 aria-pressed:text-white dark:border-slate-600 dark:aria-pressed:border-sky-500 dark:aria-pressed:bg-sky-500 dark:aria-pressed:text-slate-950">{item.name}</button>)}
+    </div>}
+    {found.length === 1 && <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{shown.name}</p>}
+    {intro && <details className="rounded-xl border border-slate-300/60 px-3 dark:border-slate-700"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Chapter {chapter} introduction</summary><div className="pb-3"><CommentaryBody key={`i${shown.id}${reference}`} text={intro} kind={shown.id} book={book} open={open} /></div></details>}
+    {range !== null && <p className="text-xs text-slate-500 dark:text-slate-400">This note covers a passage starting at verse {range}.</p>}
+    {text && <CommentaryBody key={`${shown.id}${reference}`} text={text} kind={shown.id} book={book} open={open} />}
+  </section>;
 }
 
 export function VerseStudy({ reference, open }: { reference: string; open: (ref: VerseRef) => void }) {
@@ -132,15 +144,6 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
   const [selected, setSelected] = useState<{ index: number; numbers: string[] } | null>(null);
   const [definitions, setDefinitions] = useState<Awaited<ReturnType<typeof loadStrongEntries>>>();
   const [wordError, setWordError] = useState(false);
-  const [baptist, setBaptist] = useState<{ spurgeon: string; robertson: string }>({ spurgeon: '', robertson: '' });
-
-  useEffect(() => {
-    let active = true;
-    setBaptist({ spurgeon: '', robertson: '' });
-    const [book, chapter, verse] = reference.split('.');
-    void loadBaptistCommentary(book, Number(chapter), Number(verse)).then(result => { if (active) setBaptist(result); }).catch(() => undefined);
-    return () => { active = false; };
-  }, [reference]);
 
   useEffect(() => {
     let active = true;
@@ -165,15 +168,11 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
   return <div className="space-y-3">
     {error && <p role="status" className="text-sm">Connect to load study sources for this book. <button className={action} type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>}
     {!data && !error && <p role="status" className="text-sm">Loading study sources…</p>}
+    {/* Order (Marius, Dec 10): Commentary on top and open, then Original word, then Cross-references collapsed. */}
+    <Commentaries reference={reference} open={open} />
     {data && <>
-      {/* Order (Marius, Dec 10): Scofield notes on top and open, then Original word, then Cross-references collapsed. */}
-      {data.commentary && <section className="space-y-2"><h4 className="border-t border-slate-300/60 pt-3 text-xs font-bold uppercase tracking-wider text-sky-700 dark:border-slate-700 dark:text-sky-300">Scofield notes</h4><CommentaryBody key={reference} text={data.commentary} kind="scofield" book={reference.split('.')[0]} open={open} /></section>}
-      {baptist.robertson && <section className="space-y-2"><h4 className="border-t border-slate-300/60 pt-3 text-xs font-bold uppercase tracking-wider text-sky-700 dark:border-slate-700 dark:text-sky-300">Robertson’s Word Pictures</h4><CommentaryBody key={`r${reference}`} text={baptist.robertson} kind="robertson" book={reference.split('.')[0]} open={open} /></section>}
-      {baptist.spurgeon && <details className="space-y-2"><summary className="min-h-11 cursor-pointer border-t border-slate-300/60 pt-3 text-xs font-bold uppercase tracking-wider text-sky-700 dark:border-slate-700 dark:text-sky-300">Spurgeon on Psalm {reference.split('.')[1]} <span className="font-normal normal-case tracking-normal text-slate-500 dark:text-slate-400">(Treasury of David)</span></summary>
-        <CommentaryBody key={`s${reference}`} text={baptist.spurgeon} kind="spurgeon" book="PSA" open={open} />
-      </details>}
       {data.words.some(Array.isArray) && <section className="space-y-2">
-        <h4 className="border-t border-slate-300/60 pt-3 text-xs font-bold uppercase tracking-wider text-sky-700 dark:border-slate-700 dark:text-sky-300">Original word</h4>
+        <h4 className={sectionHeading}>Original word</h4>
         <p className="text-xs text-slate-500 dark:text-slate-400">Tap a word to see its Hebrew/Greek meaning.</p>
         <p className="leading-relaxed">{data.words.map((word, index) => typeof word === 'string' ? word.replace(/\s+/g, ' ') :
           <button key={index} type="button" className="min-h-9 underline decoration-dotted underline-offset-4" aria-pressed={selected?.index === index} onClick={() => setSelected({ index, numbers: word.slice(1) })}>{word[0]}</button>)}</p>

@@ -91,13 +91,12 @@ test('Back from a verse opened in a Bible tool returns to that tool, and Profile
   assert.doesNotMatch(picker, /role="tablist"/);
   const study = readFileSync('src/features/bible/VerseStudy.tsx', 'utf8');
   assert.doesNotMatch(study, /Source: |Strong’s lookup|Matthew Henry/);
-  assert.ok(study.indexOf('Scofield notes</h4>') < study.indexOf('Original word</h4>') && study.indexOf('Original word</h4>') < study.indexOf('Cross-references <span'), 'Scofield notes, then Original word, then cross-references');
+  assert.doesNotMatch(study, /Scofield|Robertson|Spurgeon/);
+  assert.ok(study.indexOf('<Commentaries reference') < study.indexOf('Original word</h4>') && study.indexOf('Original word</h4>') < study.indexOf('Cross-references <span'), 'Commentary, then Original word, then cross-references');
   assert.match(study, /<details className="space-y-2">\s*<summary[^>]*>Cross-references/);
-  // Baptist commentaries (Marius, Dec 10): Robertson per NT verse, Spurgeon per psalm (collapsed), after Scofield and before Original word.
-  assert.ok(study.indexOf('Scofield notes</h4>') < study.indexOf('Robertson’s Word Pictures</h4>') && study.indexOf('Treasury of David') < study.indexOf('Original word</h4>'));
 });
 
 test('commentary text has a clear hierarchy', () => {
   const study = readFileSync('src/features/bible/VerseStudy.tsx', 'utf8');
-  for (const piece of ['Introduction to ${intro[1]}', "kind: 'label'", "kind: 'list'", 'Read more', 'Show less', 'Scofield note on {scofield}']) assert.ok(study.includes(piece), piece);
+  for (const piece of ["kind: 'section'", "kind: 'footnote'", 'Read more', 'Show less', 'Note on {referenceLabel(seeRef)}', 'aria-label="Commentary"']) assert.ok(study.includes(piece), piece);
 });
