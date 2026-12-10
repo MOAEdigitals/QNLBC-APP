@@ -21,7 +21,9 @@ test('bundled study assets connect known verses to the right commentary, referen
   const [references, note, words] = genesis.verses['1.1'];
   assert.ok(references.includes('JHN.1.1'));
   assert.deepEqual(parseReference('JHN.1.1'), { book: 'JHN', chapter: 1, verse: 1 });
-  assert.match(genesis.notes[note], /God creates heaven and earth/i);
+  assert.match(genesis.notes[note], /GENESIS is the book of beginnings/); // 1917 Scofield Reference Notes
+  const john = read('JHN');
+  assert.match(john.notes[john.verses['3.16'][1]], /kosmos/);
   assert.ok(words.some((word: unknown) => Array.isArray(word) && word[0] === 'God' && word.includes('H430')));
   assert.match(read('hebrew').H430[1], /supreme\s+God/);
   assert.ok(read('JHN').verses['3.16'][2].some((word: unknown) => Array.isArray(word) && word[0] === 'God' && word.includes('G2316')));

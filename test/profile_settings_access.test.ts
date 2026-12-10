@@ -89,6 +89,6 @@ test('Back from a verse opened in a Bible tool returns to that tool, and Profile
   assert.doesNotMatch(picker, /Jump within/);
   assert.match(picker, /'Old Testament'\], \['new', 'New Testament'\]/);
   const study = readFileSync('src/features/bible/VerseStudy.tsx', 'utf8');
-  assert.doesNotMatch(study, /Source: |Strong’s lookup/);
-  assert.ok(study.indexOf('Original word') < study.indexOf('Concise Commentary') && study.indexOf('Concise Commentary') < study.indexOf('Cross-references</h4>'), 'Original word, then commentary, then cross-references');
+  assert.doesNotMatch(study, /Source: |Strong’s lookup|Matthew Henry/);
+  assert.ok(study.indexOf('Original word') < study.indexOf('Scofield notes') && study.indexOf('Scofield notes') < study.indexOf('Cross-references</h4>'), 'Original word, then commentary, then cross-references');
 });

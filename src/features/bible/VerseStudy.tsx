@@ -54,7 +54,7 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
             : definitions.map(({ number, details: [headword, definition] }) => <div key={number} className="mb-2 rounded-xl border border-slate-300/60 p-3 text-sm"><strong>{number} · {headword}</strong><p className="mt-1">{definition.replace(/\n/g, ' ')}</p></div>)}
         </div>}
       </section>}
-      {data.commentary && <details><summary className="cursor-pointer py-2 font-semibold">Matthew Henry’s Concise Commentary</summary><p className="whitespace-pre-wrap text-sm">{data.commentary}</p></details>}
+      {data.commentary && <details><summary className="cursor-pointer py-2 font-semibold">Scofield notes</summary><p className="whitespace-pre-wrap text-sm">{data.commentary}</p></details>}
       {/* Cross-references come last (Marius, Dec 10). */}
       {!!data.refs.length && <section className="space-y-2">
         <h4 className="font-semibold">Cross-references</h4>

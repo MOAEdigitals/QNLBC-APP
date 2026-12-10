@@ -6,9 +6,16 @@ export type StudyWord = string | [text: string, ...numbers: string[]];
 type BookStudy = { notes: string[]; verses: Record<string, [references: string[], note: number | null, words: StudyWord[]]> };
 type Lexicon = Record<string, [headword: string, definition: string]>;
 
+// Bump when the per-book study files change, so devices that cached the old files fetch the new ones
+// (Dec 10, 2026: Matthew Henry commentary replaced by the 1917 Scofield Reference Notes).
+const BOOK_STUDY_VERSION = 'scofield-1';
+const isBookFile = (name: string) => bibleBooks.some(book => book.id === name);
+
 async function loadStudyAsset<T>(name: string): Promise<T> {
-  const url = new URL(`${import.meta.env.BASE_URL}bible/study/${name}.json`, location.href).href;
+  const plainUrl = new URL(`${import.meta.env.BASE_URL}bible/study/${name}.json`, location.href).href;
+  const url = isBookFile(name) ? `${plainUrl}?v=${BOOK_STUDY_VERSION}` : plainUrl;
   const cache = typeof caches === 'undefined' ? undefined : await caches.open(BIBLE_TEXT_CACHE).catch(() => undefined);
+  if (url !== plainUrl) void cache?.delete(plainUrl).catch(() => undefined);
   const stored = await cache?.match(url).catch(() => undefined);
   if (stored) {
     try { return await stored.json(); }
