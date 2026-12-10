@@ -34,3 +34,16 @@ test('Back walks Bible to Profile to Schedules, and swipes stay within the botto
  for(const layer of ["useBackLayer(mode !== 'Reader'","useBackLayer(mode === 'Reader' && searchOpen","useBackLayer(mode === 'Reader' && !!submitted","useBackLayer(mode === 'Reader' && !!openVerse"]) assert.ok(reader.includes(layer),layer);
  assert.match(reader,/id="bible-chapter" data-no-swipe onTouchStart/);
 });
+
+test('one notification bell: header only, hidden on Bible and Settings pages; reminder settings live in Settings',()=>{
+ const app=readFileSync('src/App.tsx','utf8');
+ assert.match(app,/onOpenNotifications=\{offlineReadOnly \|\| currentTab === 'outlines' \|\| \(currentTab === 'settings' && profileView === 'settings'\) \? undefined/);
+ const profile=readFileSync('src/components/ProfileHome.tsx','utf8');
+ assert.doesNotMatch(profile,/>Notifications<\/button>/);
+ const settings=readFileSync('src/components/SettingsTab.tsx','utf8');
+ assert.match(settings,/\['account', 'notifications', 'appearance'/);
+ assert.match(settings,/settingsSection === 'notifications'[\s\S]*?<NotificationSoundSettings[\s\S]*?<BibleReminders [^\n]*show="daily"/);
+ const reader=readFileSync('src/features/bible/BibleReader.tsx','utf8');
+ assert.match(reader,/mode === 'Send verse' && isAdmin \? <BibleReminders [^\n]*show="send"/);
+ assert.match(reader,/filter\(item => item !== 'Send verse' \|\| isAdmin\)/);
+});

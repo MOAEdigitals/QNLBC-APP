@@ -25,6 +25,8 @@ test('Bible lives in Profile, opens the reader first, and keeps Sermons out of S
  const app=readFileSync('src/App.tsx','utf8');
  assert.match(app,/useState<'sermons' \| 'bible'>\('bible'\)/);
  assert.match(app,/if \(newTab === 'outlines'\) \{\s*setOutlinesSection\('bible'\)/);
- assert.match(app,/aria-label="Bible sections"[^\n]*>\s*<button[^\n]*>Bible<\/button>\s*<button[^\n]*>Sermons<\/button>/);
+ // Profile opens Bible and Sermons separately, so there is no Bible/Sermons switch; inserting a verse still jumps to Sermons.
+ assert.doesNotMatch(app,/aria-label="Bible sections"/);
+ assert.match(app,/setPendingOutlineVerse\(text\);\s*setOutlinesSection\('sermons'\);/);
  assert.match(app,/currentTab === 'outlines'[\s\S]*?<SermonOutlines [^\n]*readOnly=\{offlineReadOnly\} currentUser=\{currentUser\} collapseSignal=\{collapseSignals.outlines\}/);
 });

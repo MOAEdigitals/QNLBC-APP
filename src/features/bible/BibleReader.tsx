@@ -36,7 +36,8 @@ type Study = {
   marksSynced: boolean;
 };
 const defaults: Study = { version: 'kjv', position: firstVerse, size: 18, spacing: 1.6, theme: 'app', parallel: false, marks: {}, pending: {}, dirtyMarks: {}, marksSynced: false };
-const modes = ['Reader', 'My Study', 'Topics', 'Reading Plans', 'Reminders'] as const;
+// Daily-verse reminder settings live in Settings → Notifications; admins send verses from here.
+const modes = ['Reader', 'My Study', 'Topics', 'Reading Plans', 'Send verse'] as const;
 
 function readStudy(key: string): Study {
   try {
@@ -244,7 +245,7 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
     return item.bookmark || item.color || item.note?.trim() || item.tags?.trim() || item.collections?.length;
   });
   // Back (Android, browser or the header link) closes the innermost Bible screen first:
-  // verse tools, then search results, then the search box, then a Study/Topics/Plans/Reminders screen.
+  // verse tools, then search results, then the search box, then a Study/Topics/Plans/Send verse screen.
   useBackLayer(mode !== 'Reader', () => setMode('Reader'));
   useBackLayer(mode === 'Reader' && searchOpen, () => { setSearchOpen(false); setQuery(''); });
   useBackLayer(mode === 'Reader' && !!submitted, () => setSubmitted(''));
@@ -269,7 +270,7 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
     </header>
     <BottomSheet open={panel === 'tools'} title="Bible tools" onClose={() => setPanel(null)}>
       <div className="grid grid-cols-2 gap-2">
-        {modes.slice(1).map(item => <button key={item} type="button" className={action} aria-pressed={mode === item} onClick={() => { setSubmitted(''); setMode(item); setPanel(null); }}>{item}</button>)}
+        {modes.slice(1).filter(item => item !== 'Send verse' || isAdmin).map(item => <button key={item} type="button" className={action} aria-pressed={mode === item} onClick={() => { setSubmitted(''); setMode(item); setPanel(null); }}>{item}</button>)}
       </div>
       <section className="mt-4 space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
         <h3 className="font-semibold">Reading settings</h3>
@@ -296,7 +297,7 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
     {localError && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{localError}</p>}
     {syncError && <p role="status" className="text-sm">{syncError} <button type="button" className={action} onClick={() => setSyncAttempt(count => count + 1)}>Retry sync</button></p>}
     {markSyncError && <p role="status" className="text-sm">{markSyncError} <button type="button" className={action} onClick={() => setMarkAttempt(count => count + 1)}>Retry sync</button></p>}
-    {mode === 'Reminders' ? <BibleReminders userId={userId} isAdmin={isAdmin} books={books} />
+    {mode === 'Send verse' && isAdmin ? <BibleReminders userId={userId} isAdmin books={books} show="send" />
       : mode === 'Reading Plans' ? <section><h2 className="mb-3 text-lg font-bold">Reading Plans</h2><ReadingPlans userId={userId} language={version.language} onOpen={showVerse} /></section>
       : mode === 'Topics' ? <BibleTopics open={showVerse} language={version.language} />
       : mode === 'My Study' ? <section className="space-y-3">

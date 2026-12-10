@@ -83,10 +83,8 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
         <p className="text-base font-semibold text-slate-900 dark:text-white">{name}</p>
         <p className="text-sm text-slate-500 dark:text-slate-400">{role} · QNLBC Music Ministry</p>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" className="ui-secondary" onClick={onEditProfile}>Edit profile</button>
-        <button type="button" className="ui-secondary" onClick={onOpenNotifications} disabled={!onOpenNotifications}>Notifications</button>
-      </div>
+      {/* Notifications live in the header bell only; no second button here. */}
+      <button type="button" className="ui-secondary w-full" onClick={onEditProfile}>Edit profile</button>
       <nav aria-label="My tools" className="grid grid-cols-3 gap-2">
         {tools.map(([label, hint, Icon, open]) => (
           <button key={label} type="button" onClick={open} className="flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-white p-3 text-center dark:border-slate-800 dark:bg-slate-900">
