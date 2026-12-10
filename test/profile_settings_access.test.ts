@@ -91,5 +91,6 @@ test('Back from a verse opened in a Bible tool returns to that tool, and Profile
   assert.doesNotMatch(picker, /role="tablist"/);
   const study = readFileSync('src/features/bible/VerseStudy.tsx', 'utf8');
   assert.doesNotMatch(study, /Source: |Strong’s lookup|Matthew Henry/);
-  assert.ok(study.indexOf('Original word') < study.indexOf('Scofield notes') && study.indexOf('Scofield notes') < study.indexOf('Cross-references</h4>'), 'Original word, then commentary, then cross-references');
+  assert.ok(study.indexOf('Scofield notes</h4>') < study.indexOf('Original word</h4>') && study.indexOf('Original word</h4>') < study.indexOf('Cross-references <span'), 'Scofield notes, then Original word, then cross-references');
+  assert.match(study, /<details className="space-y-2">\s*<summary[^>]*>Cross-references/);
 });
