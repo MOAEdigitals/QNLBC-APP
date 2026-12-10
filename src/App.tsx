@@ -455,8 +455,6 @@ export default function App() {
     if (currentTab === 'home') void loadTabData('recognitions');
     // Profile's Sunday checklist checks the special number and choir song.
     if (currentTab === 'settings' && profileView === 'home') void loadTabData('special-numbers');
-    // A song's Coming up list includes Song Numbers, Choir and Practice.
-    if (currentTab === 'songs') void loadTabData('special-numbers');
     if (currentTab !== 'home') return;
     let active = true;
     loadSermons().then(rows => { if (active) setOutlineIdByDate(Object.fromEntries(rows.map(row => [row.service_date, row.id]))); }).catch(() => {});
@@ -1851,17 +1849,6 @@ export default function App() {
               canManageCategories={currentUser?.role === 'admin'}
             songs={songs}
             setlists={linkedSetlists}
-            specialNumbers={linkedSpecialNumbers}
-            choirEntries={linkedChoirEntries}
-            practiceEntries={linkedPracticeEntries}
-            onOpenAppearance={item => {
-              if (item.kind === 'setlist') openAssignedSetlist(item.id);
-              else if (item.kind === 'song-number') openSongNumberNotification(item.id);
-              else {
-                setScheduleEntryRequest({ subtab: item.kind, id: item.id });
-                handleNavigateTab('special-numbers');
-              }
-            }}
             onSaveSong={handleSaveSong}
             onBatchSaveSongs={handleBatchSaveSongs}
             onDeleteSong={handleDeleteSong}
