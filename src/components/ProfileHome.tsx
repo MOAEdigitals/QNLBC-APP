@@ -90,7 +90,8 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   const avatar = currentUser.avatar || currentUser.avatarUrl;
   const role = currentUser.role === 'admin' ? 'Admin' : 'Member';
   // My upcoming duties: every future setlist assignment (presider or song leader) with its date, all listed.
-  const duties = useMemo(() => setlistDuties(setlists, [currentUser.displayName, currentUser.username], philippineDate()), [setlists, currentUser.displayName, currentUser.username]);
+  const todayDate = philippineDate();
+  const duties = useMemo(() => setlistDuties(setlists, [currentUser.displayName, currentUser.username], todayDate), [setlists, currentUser.displayName, currentUser.username, todayDate]);
   // Keep the last loaded data while Profile reloads, so checklist items don't blink away when you come back.
   const [sermons, setSermons] = useState<SermonOutline[] | null>(() => lastSeen.userId === currentUser.id ? lastSeen.sermons : null);
   const outlines = sermons ? sermons.filter(row => row.author_id === currentUser.id).length : null;
@@ -203,21 +204,27 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
         </div>
         {duties.length === 0
           ? <p className="px-1 text-sm text-slate-500 dark:text-slate-400">No setlist assignments yet.</p>
-          : duties.map(item => {
-            const date = new Date(`${item.date}T12:00:00+08:00`);
-            return (
-              <button key={item.setlistId} type="button" onClick={() => onOpenSetlist(item.setlistId)} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left dark:border-slate-800 dark:bg-slate-900">
-                <span className="w-10 shrink-0 border-r border-slate-200 pr-3 text-center dark:border-slate-800">
-                  <span className="block text-lg font-bold text-slate-900 dark:text-white">{dayFormat.format(date)}</span>
-                  <span className="block text-[10px] uppercase text-slate-500 dark:text-slate-400">{monthFormat.format(date)}</span>
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-slate-900 dark:text-white">{item.roles.join(' · ')}</span>
-                  <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{weekdayFormat.format(date)} · {item.label}</span>
-                </span>
-              </button>
-            );
-          })}
+          // A timeline, soonest at the top: the next duty has a filled dot and "Next".
+          : <ol aria-label="Setlist assignments" className="ml-2 border-l-2 border-slate-200 dark:border-slate-800">
+            {duties.map((item, index) => {
+              const date = new Date(`${item.date}T12:00:00+08:00`);
+              const days = Math.round((Date.parse(`${item.date}T00:00:00Z`) - Date.parse(`${todayDate}T00:00:00Z`)) / 86_400_000);
+              const when = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+              const next = index === 0;
+              return (
+                <li key={item.setlistId} className="relative pl-5">
+                  <span aria-hidden="true" className={`absolute -left-[7px] top-4 size-3 rounded-full border-2 ${next ? 'border-[var(--ui-primary)] bg-[var(--ui-primary)] ring-4 ring-[var(--ui-primary)]/20' : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-950'}`} />
+                  <button type="button" onClick={() => onOpenSetlist(item.setlistId)} className="block w-full rounded-lg py-2.5 pr-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800/60">
+                    <span className={`block text-xs font-semibold ${next ? 'text-[var(--ui-primary)] dark:text-[var(--ui-accent)]' : 'text-slate-500 dark:text-slate-400'}`}>
+                      {weekdayFormat.format(date)}, {monthFormat.format(date)} {dayFormat.format(date)} · {next ? `Next · ${when}` : when}
+                    </span>
+                    <span className="block text-base font-semibold text-slate-900 dark:text-white">{item.roles.join(' · ')}</span>
+                    <span className="block text-sm text-slate-500 dark:text-slate-400">{item.label}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>}
       </div>
     </section>
   );
