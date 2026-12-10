@@ -1,4 +1,7 @@
+import { Capacitor } from '@capacitor/core';
 import { BIBLE_TEXT_CACHE } from '../../utils/storage';
+import { DEFAULT_APP_URL } from '../../utils/releaseConfig';
+import commentaryList from './commentaries.json';
 import { bibleBooks } from './model';
 import type { Topic } from './topics';
 
@@ -41,20 +44,25 @@ function loadOnce<T>(requests: Map<string, Promise<T>>, file: string) {
   return pending;
 }
 
-/** Commentaries Marius chose (Dec 10, 2026), public domain, from CrossWire. Barnes covers the NT (Adam Clarke removed, Marius).
- *  A new one added here shows up in Settings > Bible commentary and verse study by itself. */
-export const commentaries = [
-  { id: 'barnes', name: 'Barnes', title: 'Barnes’ Notes', newTestamentOnly: true, perChapter: false },
-  // J. N. Darby's Synopsis (NT, from CCEL), written per chapter: one note covers the whole chapter.
-  { id: 'darby', name: 'Darby', title: 'Darby’s Synopsis', newTestamentOnly: true, perChapter: true },
-] as const;
-export type CommentaryId = typeof commentaries[number]['id'];
+/** Commentaries Marius chose (Dec 10, 2026), all public domain except Robertson (free non-commercial). Listed in
+ *  commentaries.json, so a new one shows up in Settings > Bible commentary and verse study by itself.
+ *  Barnes and Darby are bundled for offline use. The rest are online only (Marius: "online lang, hindi offline"):
+ *  the Android build leaves their files out (vite.config.ts), the app fetches a chapter from the web app when it is
+ *  read, and nothing is kept in the offline cache. */
+type CommentaryInfo = { id: string; name: string; title: string; covers: string; books: 'nt' | 'all' | string; perChapter: boolean; online: boolean };
+export const commentaries = commentaryList as CommentaryInfo[];
+export type CommentaryId = string;
 const COMMENTARY_VERSION = '1';
 
-// One small file per chapter (public/bible/commentary/<id>/<BOOK>/<chapter>.json), bundled for offline use
-// (Marius, Dec 10); only the chapter being read is loaded.
 function commentaryUrl(id: CommentaryId, book: string, chapter: number) {
-  return new URL(`${import.meta.env.BASE_URL}bible/commentary/${id}/${book}/${chapter}.json?v=${COMMENTARY_VERSION}`, location.href).href;
+  const online = commentaries.find(item => item.id === id)?.online;
+  const base = online && Capacitor.isNativePlatform() ? (import.meta.env.VITE_PUBLIC_APP_URL || DEFAULT_APP_URL) : new URL(import.meta.env.BASE_URL, location.href).href;
+  return new URL(`bible/commentary/${id}/${book}/${chapter}.json?v=${COMMENTARY_VERSION}`, base.endsWith('/') ? base : `${base}/`).href;
+}
+async function fetchOnline(url: string) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('Study source unavailable');
+  return response.json() as Promise<Record<string, string>>;
 }
 
 const commentaryRequests = new Map<string, Promise<Record<string, string>>>();
@@ -62,14 +70,15 @@ function loadCommentaryChapter(id: CommentaryId, book: string, chapter: number) 
   const key = `${id}/${book}/${chapter}`;
   const loaded = commentaryRequests.get(key);
   if (loaded) return loaded;
-  const pending = loadStudyAsset<Record<string, string>>(key, commentaryUrl(id, book, chapter)).catch(error => { commentaryRequests.delete(key); throw error; });
+  const url = commentaryUrl(id, book, chapter);
+  const pending = (commentaries.find(item => item.id === id)?.online ? fetchOnline(url) : loadStudyAsset<Record<string, string>>(key, url)).catch(error => { commentaryRequests.delete(key); throw error; });
   commentaryRequests.set(key, pending);
   return pending;
 }
 
 const isNewTestament = (book: string) => bibleBooks.findIndex(item => item.id === book) >= bibleBooks.findIndex(item => item.id === 'MAT');
 /** Commentaries that cover this book at all. */
-export const commentariesFor = (book: string) => commentaries.filter(item => !item.newTestamentOnly || isNewTestament(book));
+export const commentariesFor = (book: string) => commentaries.filter(item => item.books === 'all' || (item.books === 'nt' ? isNewTestament(book) : item.books.split(',').includes(book)));
 
 export type CommentaryNote = { intro: string; text: string; range: number | null; wholeChapter?: boolean };
 /** One commentary's note on a verse. A note written on a range of verses ("Verses 2-16") is shown on each verse of
@@ -109,14 +118,15 @@ export async function loadTopics() {
 }
 
 // Which commentaries each account wants in verse study (Marius, Dec 10: some want one, some several, some all).
-// Saved per account on the device, like the other personal Bible preferences. Default: all of them.
+// Saved per account on the device, like the other personal Bible preferences. Default: the offline ones (Barnes, Darby);
+// the online-only ones are there to turn on.
 const enabledKey = (userId: string) => `qnlbc-bible-commentaries:${userId}`;
 export function enabledCommentaries(userId: string): CommentaryId[] {
   try {
     const saved = JSON.parse(localStorage.getItem(enabledKey(userId)) ?? 'null');
     if (Array.isArray(saved)) return commentaries.map(item => item.id).filter(id => saved.includes(id));
   } catch { /* unreadable: fall back to all */ }
-  return commentaries.map(item => item.id);
+  return commentaries.filter(item => !item.online).map(item => item.id);
 }
 export function setEnabledCommentaries(userId: string, ids: CommentaryId[]) {
   try { localStorage.setItem(enabledKey(userId), JSON.stringify(ids)); } catch { /* private mode */ }

@@ -24,7 +24,16 @@ test('bundled study assets connect known verses to the right commentary, referen
   assert.equal(genesis.notes, undefined); // Scofield removed (Marius, Dec 10); commentaries live per chapter.
   // Commentary Marius chose (Dec 10): Barnes (NT), one file per chapter. Adam Clarke removed.
   const commentary = (id: string, book: string, chapter: number) => JSON.parse(readFileSync(new URL(`../public/bible/commentary/${id}/${book}/${chapter}.json`, import.meta.url), 'utf8'));
-  assert.ok(!existsSync(new URL('../public/bible/commentary/clarke', import.meta.url)));
+  // Online-only commentaries Marius added back (Dec 10): Matthew Henry, Adam Clarke, JFB, Scofield, Robertson, Spurgeon.
+  const list = JSON.parse(readFileSync(new URL('../src/features/bible/commentaries.json', import.meta.url), 'utf8'));
+  assert.deepEqual(list.filter((item: { online: boolean }) => !item.online).map((item: { id: string }) => item.id), ['barnes', 'darby']);
+  assert.match(commentary('clarke', 'GEN', 1)['1'], /^Preface to the Book of Genesis/);
+  assert.match(commentary('mhc', 'JHN', 3)['0'], /Nicodemus/);
+  assert.match(commentary('scofield', 'JHN', 3)['3'], /See Scofield "Matthew 6:33"/);
+  assert.match(commentary('robertson', 'JHN', 3)['16'], /Little Gospel/);
+  assert.match(commentary('spurgeon', 'PSA', 23)['0'], /^OVERVIEW[\s\S]*EXPOSITION/);
+  assert.doesNotMatch(commentary('spurgeon', 'PSA', 23)['0'], /QUAINT SAYINGS|VILLAGE PREACHER/);
+  assert.ok(commentary('jfb', 'GEN', 1));
   // Darby's Synopsis (NT, CCEL): one chapter-wide note per chapter; Matthew 1 opens with his introduction.
   assert.match(commentary('darby', 'MAT', 1)['0'], /^Introduction\nLet us now consider the Gospel by Matthew/);
   assert.match(commentary('darby', 'PHM', 1)['0'], /Epistle to Philemon/);
