@@ -22,10 +22,9 @@ test('bundled study assets connect known verses to the right commentary, referen
   assert.ok(references.includes('JHN.1.1'));
   assert.deepEqual(parseReference('JHN.1.1'), { book: 'JHN', chapter: 1, verse: 1 });
   assert.equal(genesis.notes, undefined); // Scofield removed (Marius, Dec 10); commentaries live per chapter.
-  // Commentaries Marius chose (Dec 10): Adam Clarke (whole Bible) and Barnes (NT), one file per chapter.
+  // Commentary Marius chose (Dec 10): Barnes (NT), one file per chapter. Adam Clarke removed.
   const commentary = (id: string, book: string, chapter: number) => JSON.parse(readFileSync(new URL(`../public/bible/commentary/${id}/${book}/${chapter}.json`, import.meta.url), 'utf8'));
-  assert.match(commentary('clarke', 'GEN', 1)['1'], /^Preface to the Book of Genesis/);
-  assert.match(commentary('clarke', 'JHN', 3)['3'], /born again/i);
+  assert.ok(!existsSync(new URL('../public/bible/commentary/clarke', import.meta.url)));
   assert.match(commentary('barnes', 'JHN', 3)['16'], /^For God so loved/);
   // A range note is stored once and pointed to from the rest of its verses.
   assert.match(commentary('barnes', 'MAT', 1)['2'], /genealogy/);

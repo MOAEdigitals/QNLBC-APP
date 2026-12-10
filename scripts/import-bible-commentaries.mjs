@@ -8,12 +8,11 @@ import { inflateSync } from 'node:zlib';
 // Input: CrossWire raw ZIPs (crosswire.org/ftpmirror/pub/sword/packages/rawzip/<Name>.zip), each extracted
 // under the supplied directory as <dir>/<Name>/modules/...
 const sources = [
-  // id, CrossWire module, zCom block letter, testaments. Both are public domain.
-  { id: 'clarke', module: 'Clarke', block: 'b', testaments: ['ot', 'nt'], minimum: 20000 }, // Adam Clarke, whole Bible
+  // id, CrossWire module, zCom block letter, testaments. Public domain. (Adam Clarke removed Dec 10, Marius.)
   { id: 'barnes', module: 'Barnes', block: 'c', testaments: ['nt'], minimum: 5000 }, // Albert Barnes, New Testament
 ];
 const [, , input] = process.argv;
-if (!input) throw new Error('Usage: node scripts/import-bible-commentaries.mjs <directory holding Clarke/ and Barnes/>');
+if (!input) throw new Error('Usage: node scripts/import-bible-commentaries.mjs <directory holding Barnes/>');
 const readJson = async path => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
 const canon = await readJson('../src/features/bible/books.json');
 const { books: kjv } = await readJson('../public/bible/kjv.json');

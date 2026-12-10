@@ -41,16 +41,16 @@ function loadOnce<T>(requests: Map<string, Promise<T>>, file: string) {
   return pending;
 }
 
-/** Commentaries Marius chose (Dec 10, 2026), public domain, from CrossWire. Clarke covers the whole Bible, Barnes the NT. */
+/** Commentaries Marius chose (Dec 10, 2026), public domain, from CrossWire. Barnes covers the NT (Adam Clarke removed, Marius).
+ *  A new one added here shows up in Settings > Bible commentary and verse study by itself. */
 export const commentaries = [
-  { id: 'clarke', name: 'Adam Clarke', title: 'Adam Clarke’s Commentary', newTestamentOnly: false },
   { id: 'barnes', name: 'Barnes', title: 'Barnes’ Notes', newTestamentOnly: true },
 ] as const;
 export type CommentaryId = typeof commentaries[number]['id'];
 const COMMENTARY_VERSION = '1';
 
-// One small file per chapter (public/bible/commentary/<id>/<BOOK>/<chapter>.json). Both are bundled for offline use
-// (Marius, Dec 10: "si barns at clarke ang ipang offline natin"); only the chapter being read is loaded.
+// One small file per chapter (public/bible/commentary/<id>/<BOOK>/<chapter>.json), bundled for offline use
+// (Marius, Dec 10); only the chapter being read is loaded.
 function commentaryUrl(id: CommentaryId, book: string, chapter: number) {
   return new URL(`${import.meta.env.BASE_URL}bible/commentary/${id}/${book}/${chapter}.json?v=${COMMENTARY_VERSION}`, location.href).href;
 }
@@ -103,4 +103,18 @@ export async function loadStrongEntries(numbers: string[]) {
 /** Nave's Topical Bible, bundled like the other study sources and kept for offline use after the first load. */
 export async function loadTopics() {
   return (await loadOnce(topicRequests, 'topics')).topics;
+}
+
+// Which commentaries each account wants in verse study (Marius, Dec 10: some want one, some several, some all).
+// Saved per account on the device, like the other personal Bible preferences. Default: all of them.
+const enabledKey = (userId: string) => `qnlbc-bible-commentaries:${userId}`;
+export function enabledCommentaries(userId: string): CommentaryId[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(enabledKey(userId)) ?? 'null');
+    if (Array.isArray(saved)) return commentaries.map(item => item.id).filter(id => saved.includes(id));
+  } catch { /* unreadable: fall back to all */ }
+  return commentaries.map(item => item.id);
+}
+export function setEnabledCommentaries(userId: string, ids: CommentaryId[]) {
+  try { localStorage.setItem(enabledKey(userId), JSON.stringify(ids)); } catch { /* private mode */ }
 }
