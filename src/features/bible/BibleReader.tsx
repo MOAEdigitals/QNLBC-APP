@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useBackLayer } from '../../hooks/useBackLayer';
 import { useHeaderSearch } from '../../components/HeaderSearch';
 import { swipeDirection } from '../../utils/swipeNavigation';
-import { BookOpen, ChevronLeft, ChevronRight, Copy, Eraser, X, FileInput, FolderPlus, GraduationCap, Image as ImageIcon, LibraryBig, NotebookPen, Share2, Tags } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Copy, Eraser, X, FileInput, GraduationCap, Image as ImageIcon, LibraryBig, NotebookPen, Share2 } from 'lucide-react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { copyWithFeedback } from '../../services/clipboard';
 import { loadBible } from './data';
@@ -74,7 +74,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const [filter, setFilter] = useState('all');
   const [collection, setCollection] = useState('');
   const [openVerse, setOpenVerse] = useState<string | null>(null);
-  // Verse actions sheet (Marius, Dec 10): one-tap highlight dots and an icon grid; Note, Tags, Collection and Study open only when tapped.
+  // Verse actions sheet (Marius, Dec 10): one-tap highlight dots and an icon grid; Share, Note and Study open only when tapped.
   // Verse gestures (Marius, Dec 10): tap opens the actions sheet right away; hold starts selecting verses,
   // then taps add or remove verses, and a bar highlights, copies or shares them all at once.
   const [picked, setPicked] = useState<number[]>([]);
@@ -82,7 +82,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   useEffect(() => { setPicked([]); }, [reading.position.book, reading.position.chapter, reading.version]);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const press = useRef<{ x: number; y: number; held: boolean } | null>(null);
-  const [verseTool, setVerseTool] = useState<'note' | 'tags' | 'collection' | 'study' | null>(null);
+  const [verseTool, setVerseTool] = useState<'share' | 'note' | 'study' | null>(null);
   // Verses with a Scofield note get a small marker so readers know where commentary exists (Marius, Dec 10).
   const [notedVerses, setNotedVerses] = useState<Set<number>>(() => new Set());
   useEffect(() => {
@@ -378,11 +378,18 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
           <button type="button" aria-label="No highlight" aria-pressed={!shownColor(sheetMark)} onClick={() => highlightWith(sheetPosition, undefined)} className="grid size-9 place-items-center rounded-full border-2 border-slate-300 text-slate-400 aria-pressed:border-blue-500 dark:border-slate-600">✕</button>
           {Object.keys(colors).map(color => <button key={color} type="button" aria-label={`Highlight ${color}`} aria-pressed={shownColor(sheetMark) === color} onClick={() => highlightWith(sheetPosition, shownColor(sheetMark) === color ? undefined : color as Mark['color'])} className={`size-9 rounded-full ${dotFill[color]} ring-offset-2 ring-offset-[var(--ui-surface)] aria-pressed:ring-2 aria-pressed:ring-blue-500`} />)}
         </div>
-        <div className="grid grid-cols-4 gap-1">
-          <button type="button" className={verseTile} disabled={!sheetQuote} aria-label="Share text" onClick={() => void shareVerseText(sheetCaption, sheetQuote).catch(error => {
+        {/* Marius, Dec 10: Tags, Collection and the separate Image tile removed; Share opens text or image sharing. */}
+        <div className={`grid gap-1 ${onInsertVerse ? 'grid-cols-4' : 'grid-cols-3'}`}>
+          <button type="button" className={verseTile} disabled={!sheetQuote} aria-pressed={verseTool === 'share'} onClick={() => setVerseTool(tool => tool === 'share' ? null : 'share')}><Share2 className="size-5" />Share</button>
+          <button type="button" className={verseTile} aria-pressed={verseTool === 'note'} onClick={() => setVerseTool(tool => tool === 'note' ? null : 'note')}><NotebookPen className="size-5" />Note{sheetMark?.note && <span aria-hidden="true" className="absolute right-3 top-2 size-1.5 rounded-full bg-blue-500" />}</button>
+          <button type="button" className={verseTile} aria-pressed={verseTool === 'study'} aria-label="Study tools" onClick={() => setVerseTool(tool => tool === 'study' ? null : 'study')}><GraduationCap className="size-5" />Study{notedVerses.has(sheetNumber) && <span aria-hidden="true" className="absolute right-3 top-2 size-1.5 rounded-full bg-sky-500" />}</button>
+          {onInsertVerse && <button type="button" className={verseTile} disabled={!sheetQuote} aria-label="Insert in outline" onClick={() => onInsertVerse(sheetQuote)}><FileInput className="size-5" />Outline</button>}
+        </div>
+        {verseTool === 'share' && <div className="grid grid-cols-2 gap-2" role="group" aria-label="Share verse">
+          <button type="button" className={`${action} inline-flex items-center justify-center gap-2`} disabled={!sheetQuote} onClick={() => void shareVerseText(sheetCaption, sheetQuote).catch(error => {
             if (error?.name !== 'AbortError') setNotice('Could not open sharing. You can still copy the verse.');
-          })}><Share2 className="size-5" />Share</button>
-          <button type="button" className={verseTile} disabled={!sheetText || preparingImage} aria-label={image?.key === sheetImageKey ? 'Share or download image' : 'Create image card'} onClick={async () => {
+          })}><Share2 aria-hidden="true" className="size-4" />Share text</button>
+          <button type="button" className={`${action} inline-flex items-center justify-center gap-2`} disabled={!sheetText || preparingImage} aria-label={image?.key === sheetImageKey ? 'Share or download image' : 'Create image card'} onClick={async () => {
             if (!sheetText) return;
             try {
               if (image?.key === sheetImageKey) await shareVerseImage(sheetCaption, image.file);
@@ -392,27 +399,9 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
               }
             } catch { setNotice('Could not share the verse image.'); }
             finally { setPreparingImage(false); }
-          }}><ImageIcon className="size-5" />{image?.key === sheetImageKey ? 'Share image' : preparingImage ? 'Preparing…' : 'Image'}</button>
-          <button type="button" className={verseTile} aria-pressed={verseTool === 'note'} onClick={() => setVerseTool(tool => tool === 'note' ? null : 'note')}><NotebookPen className="size-5" />Note{sheetMark?.note && <span aria-hidden="true" className="absolute right-3 top-2 size-1.5 rounded-full bg-blue-500" />}</button>
-          <button type="button" className={verseTile} aria-pressed={verseTool === 'tags'} onClick={() => setVerseTool(tool => tool === 'tags' ? null : 'tags')}><Tags className="size-5" />Tags{sheetMark?.tags && <span aria-hidden="true" className="absolute right-3 top-2 size-1.5 rounded-full bg-blue-500" />}</button>
-          <button type="button" className={verseTile} aria-pressed={verseTool === 'collection'} onClick={() => setVerseTool(tool => tool === 'collection' ? null : 'collection')}><FolderPlus className="size-5" />Collection{!!sheetMark?.collections?.length && <span aria-hidden="true" className="absolute right-3 top-2 size-1.5 rounded-full bg-blue-500" />}</button>
-          <button type="button" className={verseTile} aria-pressed={verseTool === 'study'} aria-label="Study tools" onClick={() => setVerseTool(tool => tool === 'study' ? null : 'study')}><GraduationCap className="size-5" />Study{notedVerses.has(sheetNumber) && <span aria-hidden="true" className="absolute right-3 top-2 size-1.5 rounded-full bg-sky-500" />}</button>
-          {onInsertVerse && <button type="button" className={verseTile} disabled={!sheetQuote} aria-label="Insert in outline" onClick={() => onInsertVerse(sheetQuote)}><FileInput className="size-5" />Outline</button>}
-        </div>
-        {verseTool === 'note' && <label className="grid gap-1 text-sm">Verse note<textarea autoFocus className={`${field} py-2`} rows={3} maxLength={8000} value={sheetMark?.note ?? ''} onChange={event => mark(sheetPosition, { note: event.target.value })} /></label>}
-        {verseTool === 'tags' && <label className="grid gap-1 text-sm">Tags<input autoFocus className={field} maxLength={250} placeholder="e.g. faith, prayer" value={sheetMark?.tags ?? ''} onChange={event => mark(sheetPosition, { tags: event.target.value })} /></label>}
-        {verseTool === 'collection' && <div className="space-y-2">
-          <form className="flex items-end gap-2" onSubmit={event => {
-            event.preventDefault();
-            const form = event.currentTarget;
-            const name = String(new FormData(form).get('collection') ?? '').trim();
-            if (!name) return;
-            mark(sheetPosition, { collections: [...new Set([...(sheetMark?.collections ?? []), name])] });
-            form.reset();
-          }}><label className="grid min-w-0 flex-1 gap-1 text-sm">Save to collection<input autoFocus className={field} name="collection" maxLength={100} placeholder="Collection name" list="bible-collections" required /></label><button className={action}>Save</button></form>
-          <datalist id="bible-collections">{[...new Set(Object.values(reading.marks).flatMap(mark => mark.collections ?? []))].sort().map(name => <option key={name} value={name} />)}</datalist>
-          {!!sheetMark?.collections?.length && <div className="flex flex-wrap gap-2" aria-label="Verse collections">{sheetMark.collections.map(name => <button key={name} className={action} type="button" aria-label={`Remove from ${name}`} onClick={() => mark(sheetPosition, { collections: sheetMark.collections?.filter(value => value !== name) })}>{name} ×</button>)}</div>}
+          }}><ImageIcon aria-hidden="true" className="size-4" />{image?.key === sheetImageKey ? 'Share image' : preparingImage ? 'Preparing…' : 'Image card'}</button>
         </div>}
+        {verseTool === 'note' && <label className="grid gap-1 text-sm">Verse note<textarea autoFocus className={`${field} py-2`} rows={3} maxLength={8000} value={sheetMark?.note ?? ''} onChange={event => mark(sheetPosition, { note: event.target.value })} /></label>}
         {verseTool === 'study' && <VerseStudy key={openVerse} reference={openVerse} open={target => { setOpenVerse(null); showVerse(target); }} />}
       </div>}
     </BottomSheet>
