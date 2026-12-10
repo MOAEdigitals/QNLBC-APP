@@ -10,12 +10,15 @@ import * as navigation from '../src/utils/swipeNavigation.ts';
 
 test('swipe routes follow the visible main tabs and subtabs in both directions without wrapping', () => {
   const { swipeDestination: next } = navigation;
-  assert.deepEqual(next('home', undefined, 1), { tab: 'recognitions', subtab: 'birthdays' });
+  // Bar order: Schedules, Setlists, Songs, Celebrants (Profile is not swiped into).
+  assert.deepEqual(next('special-numbers', 'practice', 1), { tab: 'home', subtab: undefined });
+  assert.deepEqual(next('home', undefined, -1), { tab: 'special-numbers', subtab: 'practice' });
+  assert.deepEqual(next('home', undefined, 1), { tab: 'songs', subtab: undefined });
+  assert.deepEqual(next('songs', undefined, 1), { tab: 'recognitions', subtab: 'birthdays' });
   assert.deepEqual(next('recognitions', 'birthdays', 1), { tab: 'recognitions', subtab: 'anniversaries' });
-  assert.deepEqual(next('recognitions', 'anniversaries', 1), { tab: 'special-numbers', subtab: 'activities' });
-  assert.deepEqual(next('special-numbers', 'activities', -1), { tab: 'recognitions', subtab: 'anniversaries' });
-  assert.deepEqual(next('songs', undefined, -1), { tab: 'special-numbers', subtab: 'practice' });
-  assert.equal(next('home', undefined, -1), null); assert.equal(next('outlines', undefined, 1), null); assert.equal(next('settings', undefined, 1), null);
+  assert.deepEqual(next('recognitions', 'birthdays', -1), { tab: 'songs', subtab: undefined });
+  assert.equal(next('special-numbers', 'activities', -1), null); assert.equal(next('recognitions', 'anniversaries', 1), null);
+  assert.equal(next('outlines', undefined, 1), null); assert.equal(next('settings', undefined, 1), null);
 });
 
 test('only intentional interior horizontal swipes navigate; edges, diagonals, taps and long presses do not', () => {
@@ -48,19 +51,21 @@ test('real touch handling traverses subtabs and main tabs and protects editors, 
   const swipe = async (id = 'surface', from = 250, to = 100, endY = 300) => act(async () => { const target = document.getElementById(id)!; touch('touchstart', target, from); touch('touchmove', target, to, endY); touch('touchend', target, to, endY); });
   try {
     await act(async () => root.render(React.createElement(Fixture)));
+    // Bar order: Schedules, Setlists, Songs, Celebrants. Start on Setlists.
+    await swipe(); assert.equal(displayed, 'songs');
     await swipe(); assert.equal(displayed, 'recognitions/birthdays');
     await swipe(); assert.equal(displayed, 'recognitions/anniversaries');
-    await swipe(); assert.equal(displayed, 'special-numbers/activities');
-    await swipe('surface', 100, 250); assert.equal(displayed, 'recognitions/anniversaries');
+    await swipe(); assert.equal(displayed, 'recognitions/anniversaries'); // last tab: no wrap
+    await swipe('surface', 100, 250); assert.equal(displayed, 'recognitions/birthdays');
     const count = moves;
     await swipe('input'); await swipe('drag'); await swipe('surface', 10, 180); await swipe('surface', 250, 100, 500);
-    assert.equal(displayed, 'recognitions/anniversaries'); assert.equal(moves, count);
+    assert.equal(displayed, 'recognitions/birthdays'); assert.equal(moves, count);
     const modal = document.createElement('div'); modal.setAttribute('role', 'dialog'); document.body.append(modal);
-    await swipe(); assert.equal(displayed, 'recognitions/anniversaries'); modal.remove();
-    window.history.replaceState({ localScreen: 'reader' }, ''); await swipe(); assert.equal(displayed, 'recognitions/anniversaries');
+    await swipe(); assert.equal(displayed, 'recognitions/birthdays'); modal.remove();
+    window.history.replaceState({ localScreen: 'reader' }, ''); await swipe(); assert.equal(displayed, 'recognitions/birthdays');
     window.history.replaceState({}, '');
     await act(async () => { const target = document.getElementById('surface')!; touch('touchstart', target, 250); touch('touchmove', target, 200, 300, true); touch('touchend', target, 100); });
-    assert.equal(displayed, 'recognitions/anniversaries');
-    await swipe(); assert.equal(displayed, 'special-numbers/activities');
+    assert.equal(displayed, 'recognitions/birthdays');
+    await swipe(); assert.equal(displayed, 'recognitions/anniversaries');
   } finally { await act(async () => root.unmount()); dom.window.close(); keys.forEach((key, i) => { if (previous[i]) Object.defineProperty(globalThis, key, previous[i]!); else delete (globalThis as any)[key]; }); }
 });

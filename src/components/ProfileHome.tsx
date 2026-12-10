@@ -30,6 +30,8 @@ interface ProfileHomeProps {
   offline?: boolean;
   notifications: AssignmentNotification[];
   onOpenBible: () => void;
+  /** Opens the Bible's My Study list filtered to saved (collection) verses. */
+  onOpenSavedVerses: () => void;
   onOpenSermons: () => void;
   onOpenNotepad: () => void;
   onEditProfile: () => void;
@@ -38,7 +40,7 @@ interface ProfileHomeProps {
 }
 
 /** The Profile tab's own page: who is signed in, their numbers, personal tools and upcoming duties. Settings sits behind the header gear. */
-export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSermons, onOpenNotepad, onEditProfile, onOpenNotifications, onOpenDuty }) => {
+export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSavedVerses, onOpenSermons, onOpenNotepad, onEditProfile, onOpenNotifications, onOpenDuty }) => {
   const name = currentUser.displayName || currentUser.username;
   const avatar = currentUser.avatar || currentUser.avatarUrl;
   const role = currentUser.role === 'admin' ? 'Admin' : 'Member';
@@ -57,7 +59,7 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   const stats: Array<[string, number | null, () => void]> = [
     ['Duties', offline ? null : duties.length, () => onOpenNotifications?.()],
     ['Outlines', outlines, onOpenSermons],
-    ['Verses', savedVerses, onOpenBible],
+    ['Verses', savedVerses, onOpenSavedVerses],
   ];
   const tools: Array<[string, string, React.ElementType, () => void]> = [
     ['Bible', 'Read', BookOpen, onOpenBible],

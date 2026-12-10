@@ -9,7 +9,7 @@ import { useAssignmentNotifications } from './hooks/useAssignmentNotifications';
 import { useDirectoryAvatars } from './hooks/useDirectoryAvatars';
 import { NotificationInbox } from './components/NotificationInbox';
 import { completeNotifications, type AssignmentNotification, disableAssignmentPush, flushPendingPushRevocations, requestInitialPushPermission } from './services/assignmentNotifications';
-import { SwipeNavigationProvider } from './components/SwipeNavigation';
+import { SwipeNavigationProvider, SwipeTip } from './components/SwipeNavigation';
 import { readSetlistShareId } from './utils/setlistSharing';
 import { songResolver, linkSetlist, linkSongEntry, linkPracticeEntry } from './utils/linkedSongs';
 import { setlistStageSongs } from './utils/setlistStageSongs';
@@ -20,6 +20,7 @@ import { SplashScreen } from '@capacitor/splash-screen';
 import type { SermonOutline } from './features/sermons/model';
 import { parseReference } from './features/bible/model';
 import type { BibleOpenRequest } from './features/bible/notifications';
+import type { BibleModeRequest } from './features/bible/BibleReader';
 import type { SongNavigationRequest } from './utils/songMediaNavigation';
 import { isBackLayerMounted, useBackLayer } from './hooks/useBackLayer';
 import React, { lazy, Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
@@ -190,6 +191,7 @@ export default function App() {
   const [outlinesSection, setOutlinesSection] = useState<'sermons' | 'bible'>('bible');
   const [pendingOutlineVerse, setPendingOutlineVerse] = useState('');
   const [bibleRequest, setBibleRequest] = useState<BibleOpenRequest | null>(null);
+  const [bibleModeRequest, setBibleModeRequest] = useState<BibleModeRequest | null>(null);
   const hideMainHeader = currentTab === 'settings' && isSettingsSectionOpen;
   // One notification bell, top right on every bottom-bar tab and the Profile page; hidden on detail pages (Bible, Settings).
   // Profile tab: its own page first; Settings opens from the header gear as a separate page.
@@ -1689,11 +1691,13 @@ export default function App() {
           </button>
           {!sectionReady && currentTab === 'settings' && profileView === 'settings' && <button type="button" className="ui-secondary" onClick={handleSignOut}>Sign out</button>}
         </div>}
+        <SwipeTip tab={currentTab} />
         {currentTab === 'settings' && profileView === 'home' && <ProfileHome
           currentUser={currentUser}
           offline={offlineReadOnly}
           notifications={notifications.items}
           onOpenBible={() => { handleNavigateTab('outlines'); }}
+          onOpenSavedVerses={() => { handleNavigateTab('outlines'); setBibleModeRequest({ mode: 'My Study', filter: 'collections' }); }}
           onOpenSermons={() => { handleNavigateTab('outlines'); setOutlinesSection('sermons'); }}
           onOpenNotepad={() => { setSupperRequest(0); setNotepadOpen(true); }}
           onEditProfile={() => openSettingsPage(offlineReadOnly ? null : 'account')}
@@ -1824,7 +1828,7 @@ export default function App() {
             initialRows={offlineReadOnly ? offlineText?.outlines ?? [] : outlineCache.current?.userId === currentUser.id ? outlineCache.current.rows : undefined}
             onRowsChange={offlineReadOnly ? undefined : rows => { outlineCache.current = { userId: currentUser.id, rows }; }}
             pendingVerse={pendingOutlineVerse} onVerseHandled={() => setPendingOutlineVerse('')} onContentChanged={scheduleOfflineSync} />
-            : <BibleReader userId={currentUser.id} isAdmin={currentUser.role === 'admin'} readOnly={offlineReadOnly} openRequest={bibleRequest} onRequestHandled={() => setBibleRequest(null)} onInsertVerse={!offlineReadOnly && currentUser.active && (currentUser.role === 'admin' || currentUser.permissions?.canAdd || currentUser.permissions?.canEdit) ? text => {
+            : <BibleReader userId={currentUser.id} isAdmin={currentUser.role === 'admin'} readOnly={offlineReadOnly} openRequest={bibleRequest} onRequestHandled={() => setBibleRequest(null)} modeRequest={bibleModeRequest} onModeHandled={() => setBibleModeRequest(null)} onInsertVerse={!offlineReadOnly && currentUser.active && (currentUser.role === 'admin' || currentUser.permissions?.canAdd || currentUser.permissions?.canEdit) ? text => {
               setPendingOutlineVerse(text);
               setOutlinesSection('sermons');
             } : undefined} />}

@@ -83,9 +83,11 @@ test('calendar swipes change months while outside swipes still navigate; taps, s
     assert.equal(heading(), expected(monthsToJanuary), 'arrow controls still work');
     await gesture(document.getElementById('outside')!);
     assert.equal(subtab, 'schedules', 'outside swipes still change the active subtab');
-    await gesture(document.getElementById('outside')!, 100, 250);
-    await gesture(document.getElementById('outside')!, 100, 250);
-    assert.deepEqual(destinations, ['recognitions'], 'outside swipes can still reach another main tab');
+    await gesture(document.getElementById('outside')!);
+    await gesture(document.getElementById('outside')!);
+    assert.equal(subtab, 'practice');
+    await gesture(document.getElementById('outside')!);
+    assert.deepEqual(destinations, ['home'], 'outside swipes can still reach another main tab');
   } finally {
     await act(async () => root.unmount()); dom.window.close();
     keys.forEach((key, i) => { if (previous[i]) Object.defineProperty(globalThis, key, previous[i]!); else delete (globalThis as any)[key]; });

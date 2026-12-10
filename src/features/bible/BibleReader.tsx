@@ -51,8 +51,11 @@ function readStudy(key: string): Study {
   catch { return defaults; }
 }
 
-export default function BibleReader({ userId, isAdmin = false, readOnly = false, openRequest, onRequestHandled, onInsertVerse }: {
-  userId: string; isAdmin?: boolean; readOnly?: boolean; openRequest?: BibleOpenRequest | null; onRequestHandled?: () => void; onInsertVerse?: (text: string) => void;
+/** Opens a Bible screen other than the reader, such as My Study filtered to saved verses (Profile's Verses number). */
+export type BibleModeRequest = { mode: 'My Study' | 'Reading Plans'; filter?: 'collections' };
+
+export default function BibleReader({ userId, isAdmin = false, readOnly = false, openRequest, onRequestHandled, modeRequest, onModeHandled, onInsertVerse }: {
+  userId: string; isAdmin?: boolean; readOnly?: boolean; openRequest?: BibleOpenRequest | null; onRequestHandled?: () => void; modeRequest?: BibleModeRequest | null; onModeHandled?: () => void; onInsertVerse?: (text: string) => void;
 }) {
   const key = `qnlbc-bible-study:${userId}`;
   const [reading, setReading] = useState(() => readStudy(key));
@@ -131,6 +134,12 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
     setJump(openRequest.ref);
     onRequestHandled?.();
   }, [openRequest, onRequestHandled]);
+  useEffect(() => {
+    if (!modeRequest) return;
+    setMode(modeRequest.mode);
+    if (modeRequest.filter) { setFilter(modeRequest.filter); setCollection(''); }
+    onModeHandled?.();
+  }, [modeRequest, onModeHandled]);
   useEffect(() => {
     const resume = () => { setSyncAttempt(count => count + 1); setMarkAttempt(count => count + 1); };
     window.addEventListener('online', resume);

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { swipeDestination, swipeDirection } from '../utils/swipeNavigation';
+import { swipeDestination, swipeDirection, swipeTabs, type SwipeTab } from '../utils/swipeNavigation';
 import type { AppTab } from '../types';
 interface Scope { key: symbol; tab: string; value: string; select: (value: string) => void }
 interface ContextValue { register: (scope: Scope) => () => void; requested: (tab: string) => string | undefined }
@@ -50,6 +50,7 @@ export function SwipeNavigationProvider({ currentTab, onNavigate, children }: { 
       const destination = swipeDestination(latest.current.currentTab, active?.value, direction);
       if (!destination) return;
       suppressClickUntil = performance.now() + 350;
+      markSwipeTipSeen();
       if (event.cancelable) event.preventDefault();
       if (destination.tab === latest.current.currentTab && destination.subtab) active?.select(destination.subtab);
       else {
@@ -75,4 +76,32 @@ export function useSwipeSubtabs<T extends string>(tab: AppTab, initial: T): [T, 
   const [value, setValue] = useState<T>(() => (context?.requested(tab) as T) || initial);
   useEffect(() => context?.register({ key: key.current, tab, value, select: next => setValue(next as T) }), [context, tab, value]);
   return [value, setValue];
+}
+
+const SWIPE_TIP_KEY = 'qnlbc-swipe-tip-seen';
+const swipeTipListeners = new Set<() => void>();
+function swipeTipSeen() {
+  try { return localStorage.getItem(SWIPE_TIP_KEY) === '1'; } catch { return true; }
+}
+/** Hides the swipe tip for good: after "Got it" or the person's first successful swipe. */
+export function markSwipeTipSeen() {
+  if (swipeTipSeen()) return;
+  try { localStorage.setItem(SWIPE_TIP_KEY, '1'); } catch { /* private mode: the tip shows again next time */ }
+  swipeTipListeners.forEach(listener => listener());
+}
+
+/** One-time hint on touch screens that swiping moves between sections and tabs. */
+export function SwipeTip({ tab }: { tab: AppTab }) {
+  const [seen, setSeen] = useState(swipeTipSeen);
+  useEffect(() => {
+    const update = () => setSeen(swipeTipSeen());
+    swipeTipListeners.add(update);
+    return () => { swipeTipListeners.delete(update); };
+  }, []);
+  const touch = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  if (seen || !touch || !swipeTabs.includes(tab as SwipeTab)) return null;
+  return <div role="status" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900">
+    <span>Tip: swipe left or right to move between sections and tabs.</span>
+    <button type="button" className="ui-secondary min-h-11 shrink-0" onClick={markSwipeTipSeen}>Got it</button>
+  </div>;
 }

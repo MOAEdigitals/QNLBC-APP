@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { AppTab } from '../types';
-import { CalendarDays, Award, Music, UserRound } from 'lucide-react';
+import { CalendarDays, Cake, ListMusic, Music, UserRound } from 'lucide-react';
 
 interface BottomNavProps {
   activeTab: AppTab;
@@ -32,31 +32,13 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     observer.observe(nav);
     return () => observer.disconnect();
   }, []);
+  // Order: Schedules opens first (it is the app's start tab), then the
+  // worship team's Setlists and Songs, the presiders' Celebrants, and Profile.
   const tabs = [
-    {
-      id: 'home' as AppTab,
-      label: 'Setlists',
-      sublabel: 'Order of Service',
-      icon: CalendarDays,
-    },
-    {
-      id: 'recognitions' as AppTab,
-      label: 'Recognitions',
-      sublabel: 'Celebrants',
-      icon: Award,
-    },
-    {
-      id: 'special-numbers' as AppTab,
-      label: 'Schedules',
-      sublabel: 'Songs & Activities',
-      icon: CalendarDays,
-    },
-    {
-      id: 'songs' as AppTab,
-      label: 'Songs',
-      sublabel: 'Library',
-      icon: Music,
-    },
+    { id: 'special-numbers' as AppTab, label: 'Schedules', sublabel: 'Songs & Activities', icon: CalendarDays },
+    { id: 'home' as AppTab, label: 'Setlists', sublabel: 'Order of Service', icon: ListMusic },
+    { id: 'songs' as AppTab, label: 'Songs', sublabel: 'Library', icon: Music },
+    { id: 'recognitions' as AppTab, label: 'Celebrants', sublabel: 'Birthdays & anniversaries', icon: Cake },
     // Profile holds Bible, sermon outlines, notepad and settings.
     { id: 'settings' as AppTab, label: 'Profile', sublabel: 'Bible, notes & settings', icon: UserRound },
   ];

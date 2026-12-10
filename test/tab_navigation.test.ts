@@ -18,7 +18,7 @@ test('Bible lives in Profile, opens the reader first, and keeps Sermons out of S
  const {readFileSync}=await import('node:fs');
  const nav=readFileSync('src/components/BottomNav.tsx','utf8');
  const ids=[...nav.matchAll(/id: '([^']+)' as AppTab/g)].map(match=>match[1]);
- assert.deepEqual(ids,['home','recognitions','special-numbers','songs','settings']);
+ assert.deepEqual(ids,['special-numbers','home','songs','recognitions','settings']);
  assert.match(readFileSync('src/components/ProfileHome.tsx','utf8'),/\['Bible', 'Read', BookOpen, onOpenBible\]/);
  const schedules=readFileSync('src/components/SpecialNumberTab.tsx','utf8');
  assert.doesNotMatch(schedules,/setActiveSubTab\('outlines'\)|<SermonOutlines/);

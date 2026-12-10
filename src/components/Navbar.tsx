@@ -7,7 +7,7 @@ import { useBackLayer } from '../hooks/useBackLayer';
 
 const TAB_LABELS: Record<AppTab, string> = {
   home: 'Setlists',
-  recognitions: 'Recognitions',
+  recognitions: 'Celebrants',
   'special-numbers': 'Schedules',
   songs: 'Songs',
   outlines: 'Bible',
