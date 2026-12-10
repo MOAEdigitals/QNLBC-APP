@@ -1,6 +1,4 @@
-import { Capacitor } from '@capacitor/core';
 import { BIBLE_TEXT_CACHE } from '../../utils/storage';
-import { DEFAULT_APP_URL } from '../../utils/releaseConfig';
 import { bibleBooks } from './model';
 import type { Topic } from './topics';
 
@@ -51,12 +49,10 @@ export const commentaries = [
 export type CommentaryId = typeof commentaries[number]['id'];
 const COMMENTARY_VERSION = '1';
 
-// One small file per chapter (public/bible/commentary/<id>/<BOOK>/<chapter>.json, ~35 MB in all). The web app serves
-// them; the Android build leaves them out to keep the APK small and fetches a chapter from the web app on first use.
-// Either way a chapter, once read, stays in the Cache API for offline use.
+// One small file per chapter (public/bible/commentary/<id>/<BOOK>/<chapter>.json). Both are bundled for offline use
+// (Marius, Dec 10: "si barns at clarke ang ipang offline natin"); only the chapter being read is loaded.
 function commentaryUrl(id: CommentaryId, book: string, chapter: number) {
-  const base = Capacitor.isNativePlatform() ? (import.meta.env.VITE_PUBLIC_APP_URL || DEFAULT_APP_URL) : new URL(import.meta.env.BASE_URL, location.href).href;
-  return new URL(`bible/commentary/${id}/${book}/${chapter}.json?v=${COMMENTARY_VERSION}`, base.endsWith('/') ? base : `${base}/`).href;
+  return new URL(`${import.meta.env.BASE_URL}bible/commentary/${id}/${book}/${chapter}.json?v=${COMMENTARY_VERSION}`, location.href).href;
 }
 
 const commentaryRequests = new Map<string, Promise<Record<string, string>>>();

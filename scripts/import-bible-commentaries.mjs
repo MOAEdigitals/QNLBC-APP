@@ -4,8 +4,7 @@ import { inflateSync } from 'node:zlib';
 
 // Builds the Bible reader's commentaries (Marius, Dec 10 2026) as one small file per chapter:
 //   public/bible/commentary/<id>/<BOOK>/<chapter>.json   { "<verse>": "note text" | "@<first verse of its range>", "0": "chapter introduction" }
-// They are NOT bundled into the Android APK (vite.config.ts drops the folder in android mode); the app fetches
-// a chapter from the web app on first use and keeps it in the Cache API for offline reading.
+// Both are bundled for offline use (web and APK); the reader loads only the chapter it needs.
 // Input: CrossWire raw ZIPs (crosswire.org/ftpmirror/pub/sword/packages/rawzip/<Name>.zip), each extracted
 // under the supplied directory as <dir>/<Name>/modules/...
 const sources = [

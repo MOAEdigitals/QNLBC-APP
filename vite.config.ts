@@ -3,7 +3,6 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { rmSync } from 'node:fs';
 import {defineConfig, loadEnv} from 'vite';
 import { DEFAULT_APP_URL, validateReleaseConfig } from './src/utils/releaseConfig';
 
@@ -17,12 +16,6 @@ export default defineConfig(({ mode }) => {
     // bundle from its own origin and needs relative asset paths.
     base: mode === 'android' ? './' : appBase,
     plugins: [react(), tailwindcss(), {
-      // Bible commentaries (~35 MB, one file per chapter) stay on the web app; the APK fetches a chapter on first
-      // use and caches it (src/features/bible/studyAssets.ts), so they don't make the APK bigger.
-      name: 'qnlbc-android-web-only-assets',
-      apply: 'build',
-      closeBundle() { if (mode === 'android') rmSync(path.resolve(__dirname, 'dist/bible/commentary'), { recursive: true, force: true }); },
-    }, {
       name: 'qnlbc-production-security',
       apply: 'build',
       buildStart() { if (env.QNLBC_RELEASE === 'true') validateReleaseConfig(env); },
