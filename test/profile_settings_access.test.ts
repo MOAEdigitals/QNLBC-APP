@@ -107,3 +107,8 @@ test('commentary text has a clear hierarchy', () => {
   const study = readFileSync('src/features/bible/VerseStudy.tsx', 'utf8');
   for (const piece of ["kind: 'section'", "kind: 'footnote'", 'Read more', 'Show less', 'Note on {referenceLabel(seeRef)}', 'aria-label="Commentary"']) assert.ok(study.includes(piece), piece);
 });
+
+test('Tags and Collections are gone from the Bible UI (Marius, Dec 10)', () => {
+  const reader = readFileSync('src/features/bible/BibleReader.tsx', 'utf8');
+  assert.doesNotMatch(reader, /<option value="collections">|Search notes, tags, collections|item\.collections \?\? \[\]\)\]\.some/);
+});

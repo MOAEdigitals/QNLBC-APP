@@ -52,7 +52,7 @@ function readStudy(key: string): Study {
 }
 
 /** Opens a Bible screen other than the reader, such as My Study filtered to saved verses (Profile's Verses number). */
-export type BibleModeRequest = { mode: 'My Study' | 'Topics' | 'Reading Plans'; filter?: 'collections' };
+export type BibleModeRequest = { mode: 'My Study' | 'Topics' | 'Reading Plans'; filter?: 'all' | 'highlights' | 'notes' };
 
 export default function BibleReader({ userId, readOnly = false, openRequest, onRequestHandled, modeRequest, onModeHandled, onExitTool, onInsertVerse }: {
   userId: string; isAdmin?: boolean; readOnly?: boolean; openRequest?: BibleOpenRequest | null; onRequestHandled?: () => void; modeRequest?: BibleModeRequest | null; onModeHandled?: () => void;
@@ -277,13 +277,13 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     }));
   }
   const displayedMarks = Object.values(reading.marks).filter(item => {
-    const searchable = [referenceLabel(item.ref), referenceLabel(item.ref, 'tl'), item.tags, item.note, ...(item.collections ?? [])].join(' ').toLowerCase();
+    // Tags and Collections are gone from the app (Marius, Dec 10); old ones stay in the data but are not shown.
+    const searchable = [referenceLabel(item.ref), referenceLabel(item.ref, 'tl'), item.note].join(' ').toLowerCase();
     if (!searchable.includes(collection.trim().toLowerCase())) return false;
     // Bookmark and highlight are one thing now (Marius, Dec 10): older bookmark-only verses count as highlights.
     if (filter === 'highlights' || filter === 'bookmarks') return item.color || item.bookmark;
     if (filter === 'notes') return item.note?.trim();
-    if (filter === 'collections') return item.collections?.length;
-    return item.bookmark || item.color || item.note?.trim() || item.tags?.trim() || item.collections?.length;
+    return item.bookmark || item.color || item.note?.trim();
   });
   // Back (Android, browser or the header link) closes the innermost Bible screen first:
   // verse tools, then search results, then the search box, then a Study/Topics/Plans screen.
@@ -325,7 +325,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const results = React.useMemo(() => bible && submitted ? searchBible(bible, submitted) : [], [bible, submitted]);
   useHeaderSearch(mode === 'Reader' ? { value: query, onChange: setQuery, placeholder: 'Juan 3:16 or keyword', label: 'Search Bible' }
     : mode === 'Topics' ? { value: topicQuery, onChange: setTopicQuery, placeholder: 'Search topics, e.g. faith, Abraham', label: 'Search topics' }
-    : mode === 'My Study' ? { value: collection, onChange: setCollection, placeholder: 'Search notes, tags, collections', label: 'Search My Study' }
+    : mode === 'My Study' ? { value: collection, onChange: setCollection, placeholder: 'Search notes or verses', label: 'Search My Study' }
     : null);
   const activeRef = referenceKey(ref);
   function highlightWith(position: VerseRef, color: Mark['color'] | undefined) {
@@ -433,14 +433,13 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
       <h2 className="text-lg font-bold">My Study</h2>
       <div className="grid gap-2">
         <select aria-label="Filter study entries" className={field} value={filter} onChange={event => setFilter(event.target.value)}>
-          <option value="all">All entries</option><option value="highlights">Highlights</option><option value="notes">Notes</option><option value="collections">Collections</option>
+          <option value="all">All entries</option><option value="highlights">Highlights</option><option value="notes">Notes</option>
         </select>
       </div>
       {displayedMarks.length === 0 && <p className="text-sm text-slate-500">No matching study entries.</p>}
       {displayedMarks.map(item => <button key={referenceKey(item.ref)} type="button" className="block w-full rounded-xl border border-slate-200 p-3 text-left dark:border-slate-700" onClick={() => showVerse(item.ref)}>
         <span className="block font-semibold">{referenceLabel(item.ref, version.language)}</span>
         {item.note && <span className="block whitespace-pre-wrap text-sm">{item.note}</span>}
-        {[item.tags, ...(item.collections ?? [])].some(Boolean) && <span className="block text-xs text-slate-500 dark:text-slate-400">{[item.tags, ...(item.collections ?? [])].filter(Boolean).join(' · ')}</span>}
       </button>)}
     </section>}</div>}
     {mode === 'Reader' && <>

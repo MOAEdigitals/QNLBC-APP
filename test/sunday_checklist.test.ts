@@ -56,7 +56,8 @@ test('bibleStreak counts reading days in a row ending today or yesterday', () =>
 });
 
 test('Profile counts marked verses and finished reading plans', () => {
-  assert.equal(markedVerseCount({ marks: { a: { bookmark: true }, b: { color: 'green' }, c: { note: ' ' }, d: { collections: ['Hope'] }, e: {} } }), 3);
+  // Tags and Collections were removed from the app (Marius, Dec 10): a verse with only an old collection doesn't count.
+  assert.equal(markedVerseCount({ marks: { a: { bookmark: true }, b: { color: 'green' }, c: { note: ' ' }, d: { collections: ['Hope'] }, e: {} } }), 2);
   assert.equal(markedVerseCount(null), 0);
   const plan = readingPlans[0];
   assert.equal(finishedPlans({ [plan.id]: plan.days.map((_, index) => index) }), 1);
