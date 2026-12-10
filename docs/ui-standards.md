@@ -14,7 +14,7 @@ The user restored the interface to `restore/qnlbc-before-ios-ui-2026-11-08` (`bc
 
 ## Navigation and gestures (December 10, 2026)
 
-Bottom bar: Setlists, Recognitions, Schedules, Songs, Profile. The Profile tab icon is the signed-in person's photo (their initial when there is none). Profile is a page of its own: photo, name, role, tappable numbers (Duties, Outlines, Saved verses), Edit profile and Notifications buttons, tool tiles (Bible, Outlines, Notepad) and My upcoming duties. Settings is not on that page; the header gear opens it as a separate page that keeps the existing plain Settings list and screens.
+Bottom bar (Dec 10 UX review, Option A): Schedules, Setlists, Songs, Celebrants, Profile. Schedules is first and is where the app opens. Each tab has its own icon (Schedules calendar, Setlists list of songs, Songs note, Celebrants cake); "Celebrants" is the bar and header name of the Recognitions tab. The Profile tab icon is the signed-in person's photo (their initial when there is none). Profile is a page of its own: photo, name, role, tappable numbers (Duties, Outlines, Verses; Verses opens the Bible's My Study filtered to Collections, the saved verses it counts), Edit profile and Notifications buttons, tool tiles (Bible, Outlines, Notepad) and My upcoming duties. Settings is not on that page; the header gear opens it as a separate page that keeps the existing plain Settings list and screens.
 
 Every new screen, sheet, search or open panel must register with `useBackLayer`, and every screen opened from another screen must be listed in `PARENT_SCREEN`, so Back always walks the real screen order (see docs/back-navigation.md). Never let Back skip to another tab.
 
@@ -24,6 +24,7 @@ Every new screen, sheet, search or open panel must register with `useBackLayer`,
 - **Tap** a verse: select it and show its tools (bookmark, copy, share, highlight, note, collections, study). Tap again or Back to close.
 - **Long-press**: native text selection for copying; it never navigates.
 - Elements that handle their own horizontal gestures set `data-no-swipe`.
+- Touch screens show a one-time tip on the bottom-bar tabs that swiping moves between sections and tabs (`SwipeTip`). "Got it" or the first successful swipe hides it for good.
 
 Notifications: one bell, top right of the header, with the unread count, on every bottom-bar tab and the Profile page. It is hidden on detail pages (the Bible/Sermons screens and the Settings page) and there is no second Notifications button anywhere. Notification preferences (sound, daily verse on/off, time and language) live in Settings → Notifications. Admins send a Bible verse from the Bible's tools (Send verse).
 

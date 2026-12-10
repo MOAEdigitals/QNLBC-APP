@@ -6,7 +6,7 @@ import { swipeDestination } from '../src/utils/swipeNavigation.ts';
 test('Profile is the last bottom tab, shows the person\'s photo, and keeps Bible tools on its own page',()=>{
  const nav=readFileSync('src/components/BottomNav.tsx','utf8');
  const ids=[...nav.matchAll(/id: '([a-z-]+)' as AppTab/g)].map(match=>match[1]);
- assert.deepEqual(ids,['home','recognitions','special-numbers','songs','settings']);
+ assert.deepEqual(ids,['special-numbers','home','songs','recognitions','settings']);
  assert.match(nav,/label: 'Profile'/);
  assert.match(nav,/tab\.id === 'settings' && activeTab === 'outlines'/);
  assert.match(nav,/data-profile-avatar/);
@@ -28,7 +28,7 @@ test('Profile is the last bottom tab, shows the person\'s photo, and keeps Bible
 test('Back walks Bible to Profile to Schedules, and swipes stay within the bottom-bar tabs',()=>{
  // Behaviour of the parent map is exercised in app_exit_guard.test.ts.
  assert.match(readFileSync('src/hooks/useAppExitGuard.ts','utf8'),/PARENT_SCREEN: Record<string, string> = \{ outlines: 'settings' \}/);
- assert.equal(swipeDestination('songs',undefined,1),null);
+ assert.equal(swipeDestination('recognitions','anniversaries',1),null);
  assert.equal(swipeDestination('outlines',undefined,-1),null);
  const reader=readFileSync('src/features/bible/BibleReader.tsx','utf8');
  for(const layer of ["useBackLayer(mode !== 'Reader'","useBackLayer(mode === 'Reader' && searchOpen","useBackLayer(mode === 'Reader' && !!submitted","useBackLayer(mode === 'Reader' && !!openVerse"]) assert.ok(reader.includes(layer),layer);
@@ -46,4 +46,19 @@ test('one notification bell: header only, hidden on Bible and Settings pages; re
  const reader=readFileSync('src/features/bible/BibleReader.tsx','utf8');
  assert.match(reader,/mode === 'Send verse' && isAdmin \? <BibleReminders [^\n]*show="send"/);
  assert.match(reader,/filter\(item => item !== 'Send verse' \|\| isAdmin\)/);
+});
+
+test('Verses opens saved verses, and a one-time swipe tip explains swiping',()=>{
+ const profile=readFileSync('src/components/ProfileHome.tsx','utf8');
+ assert.ok(profile.includes("['Verses', savedVerses, onOpenSavedVerses]"));
+ const app=readFileSync('src/App.tsx','utf8');
+ assert.match(app,/setBibleModeRequest\(\{ mode: 'My Study', filter: 'collections' \}\)/);
+ assert.match(app,/<SwipeTip tab=\{currentTab\} \/>/);
+ const reader=readFileSync('src/features/bible/BibleReader.tsx','utf8');
+ assert.match(reader,/if \(modeRequest\.filter\) \{ setFilter\(modeRequest\.filter\)/);
+ const swipe=readFileSync('src/components/SwipeNavigation.tsx','utf8');
+ assert.match(swipe,/markSwipeTipSeen\(\);/);
+ const nav=readFileSync('src/components/BottomNav.tsx','utf8');
+ assert.match(nav,/label: 'Celebrants'.*icon: Cake/);
+ assert.match(nav,/label: 'Setlists'.*icon: ListMusic/);
 });
