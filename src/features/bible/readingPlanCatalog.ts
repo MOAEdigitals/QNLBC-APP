@@ -1,4 +1,5 @@
 import extraReadingPlans from './extraReadingPlans.json' with { type: 'json' };
+import { referenceLabel } from './model.ts';
 
 type Reading = [title: string, book: string, chapter: number, first?: number, last?: number];
 export type PlanPassage = { book: string; startChapter: number; endChapter: number; startVerse?: number; endVerse?: number };
@@ -120,3 +121,29 @@ export function upgradePlanProgress(progress: Record<string, number[]>) {
   const matchingDays = [[0, 0], [1, 11], [4, 15], [5, 24]];
   return { ...progress, 'miracles-of-jesus': matchingDays.filter(([oldDay]) => progress.miracles.includes(oldDay)).map(([, newDay]) => newDay) };
 }
+
+/** The next unread day of the started plan with the most progress (Profile's Continue reading). */
+export function nextPlanReading(progress: Record<string, number[]>) {
+  const started = readingPlans
+    .map(plan => ({ plan, done: new Set(progress[plan.id] ?? []) }))
+    .filter(({ plan, done }) => done.size > 0 && done.size < plan.days.length)
+    .sort((a, b) => b.done.size - a.done.size);
+  const first = started[0];
+  if (!first) return null;
+  const dayIndex = first.plan.days.findIndex((_, index) => !first.done.has(index));
+  const day = first.plan.days[dayIndex];
+  return { planId: first.plan.id, planName: first.plan.name, dayIndex, title: day.title, passage: day.passages[0] };
+}
+
+export const readingPlanStorageKey = (userId: string) => `qnlbc-bible-plans:${userId}`;
+
+export function passageLabel({ book, startChapter, endChapter, startVerse, endVerse }: PlanPassage, language: string) {
+  const start = referenceLabel({ book, chapter: startChapter, verse: startVerse ?? 1 }, language);
+  if (startVerse === undefined && endVerse === undefined) {
+    const chapter = start.replace(/:1$/, '');
+    return startChapter === endChapter ? chapter : `${chapter}–${endChapter}`;
+  }
+  if (startChapter !== endChapter) return `${start}–${endChapter}${endVerse ? `:${endVerse}` : ''}`;
+  return endVerse && endVerse !== startVerse ? `${start}–${endVerse}` : start;
+}
+

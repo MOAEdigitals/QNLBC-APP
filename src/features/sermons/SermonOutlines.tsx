@@ -29,9 +29,11 @@ const primary = 'min-h-11 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm 
 interface OutlineEditor { input: SermonInput; original?: SermonOutline; newId: string }
 interface PendingFile { id: string; file: File }
 
-export default function SermonOutlines({ currentUser, collapseSignal, initialRows, onRowsChange, readOnly = false, onContentChanged, pendingVerse, onVerseHandled }: {
+export default function SermonOutlines({ currentUser, collapseSignal, initialRows, onRowsChange, readOnly = false, onContentChanged, pendingVerse, onVerseHandled, openId, onOpenHandled }: {
   currentUser: UserAccount | null; collapseSignal?: number; initialRows?: SermonOutline[]; onRowsChange?: (rows: SermonOutline[]) => void;
   readOnly?: boolean; onContentChanged?: () => void; pendingVerse?: string; onVerseHandled?: () => void;
+  /** Opens this outline in the reader once it is loaded (This Sunday card, Setlist link). */
+  openId?: string | null; onOpenHandled?: () => void;
 }) {
   const [rows, setRows] = useState<SermonOutline[]>(() => initialRows || []);
   const [loading, setLoading] = useState(true);
@@ -109,6 +111,13 @@ export default function SermonOutlines({ currentUser, collapseSignal, initialRow
     setSource(row.outline.trim() ? 'outline' : row.attachments?.[0]?.id || 'outline');
     setSelectedId(row.id); setCopyMessage('');
   }
+  useEffect(() => {
+    // Wait for the fresh list (a cached list may not hold a new outline yet).
+    if (!openId || !ready || (loading && !readOnly)) return;
+    const row = rows.find(item => item.id === openId);
+    if (row && !editor) openSermon(row);
+    onOpenHandled?.();
+  }, [openId, ready, loading, rows]);
   function closeReader() { setSelectedId(null); setCopyMessage(''); }
   async function closeEditor() {
     if (saveLock.current || checkingFiles || !editor) return;

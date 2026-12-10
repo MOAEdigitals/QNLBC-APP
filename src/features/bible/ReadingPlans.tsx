@@ -1,19 +1,9 @@
 import React, { useState } from 'react';
-import { referenceLabel, type VerseRef } from './model';
-import { readingPlans, upgradePlanProgress, type PlanPassage } from './readingPlanCatalog';
-
-function passageLabel({ book, startChapter, endChapter, startVerse, endVerse }: PlanPassage, language: string) {
-  const start = referenceLabel({ book, chapter: startChapter, verse: startVerse ?? 1 }, language);
-  if (startVerse === undefined && endVerse === undefined) {
-    const chapter = start.replace(/:1$/, '');
-    return startChapter === endChapter ? chapter : `${chapter}–${endChapter}`;
-  }
-  if (startChapter !== endChapter) return `${start}–${endChapter}${endVerse ? `:${endVerse}` : ''}`;
-  return endVerse && endVerse !== startVerse ? `${start}–${endVerse}` : start;
-}
+import type { VerseRef } from './model';
+import { passageLabel, readingPlanStorageKey, readingPlans, upgradePlanProgress, type PlanPassage } from './readingPlanCatalog';
 
 export default function ReadingPlans({ userId, language, onOpen }: { userId: string; language: string; onOpen: (ref: VerseRef, title: string) => void }) {
-  const key = `qnlbc-bible-plans:${userId}`;
+  const key = readingPlanStorageKey(userId);
   const [progress, setProgress] = useState<Record<string, number[]>>(() => {
     try { return upgradePlanProgress(JSON.parse(localStorage.getItem(key) ?? '{}')); }
     catch { return {}; }
