@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, BookMarked, CalendarCheck, CheckCircle2, ChevronRight, FileText, ListMusic, Mic2, NotebookPen, Tags, Users } from 'lucide-react';
+import { BookOpen, BookMarked, CalendarCheck, ChevronRight, FileText, ListMusic, Mic2, NotebookPen, Tags, Users } from 'lucide-react';
 import type { ChoirEntry, Setlist, Song, SpecialNumberEntry, UserAccount } from '../types';
 import type { SermonOutline } from '../features/sermons/model';
 import { finishedPlans, nextPlanReading, passageLabel, readingPlanStorageKey, upgradePlanProgress } from '../features/bible/readingPlanCatalog';
@@ -66,17 +66,18 @@ function readPlanProgress(userId: string): Record<string, number[]> {
 
 /** One tappable line of the This Sunday card. */
 const SundayLine: React.FC<{ icon: React.ElementType; label: string; detail: string; onOpen?: () => void }> = ({ icon: Icon, label, detail, onOpen }) => {
+  // One compact line per item: what to do, then the detail in grey, cut to fit.
   const body = <>
-    <Icon aria-hidden="true" className="size-5 shrink-0 text-[var(--ui-primary)] dark:text-[var(--ui-accent)]" />
-    <span className="min-w-0 flex-1">
-      <span className="block truncate text-sm font-semibold text-slate-900 dark:text-white">{label}</span>
-      <span className="line-clamp-2 text-xs text-slate-500 dark:text-slate-400">{detail}</span>
+    <Icon aria-hidden="true" className="size-4 shrink-0 text-[var(--ui-primary)] dark:text-[var(--ui-accent)]" />
+    <span className="min-w-0 flex-1 truncate text-sm">
+      <span className="font-semibold text-slate-900 dark:text-white">{label}</span>
+      {detail && <span className="text-xs text-slate-500 dark:text-slate-400"> · {detail}</span>}
     </span>
     {onOpen && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-slate-400" />}
   </>;
   return onOpen
-    ? <button type="button" onClick={onOpen} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60">{body}</button>
-    : <div className="flex min-h-14 w-full items-center gap-3 px-3 py-2">{body}</div>;
+    ? <button type="button" onClick={onOpen} className="flex min-h-11 w-full items-center gap-2.5 px-3 py-1.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60">{body}</button>
+    : <div className="flex min-h-11 w-full items-center gap-2.5 px-3 py-1.5">{body}</div>;
 };
 
 /** The Profile tab's own page: who is signed in, their numbers, personal tools and upcoming duties. Settings sits behind the header gear. */
@@ -171,18 +172,13 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
         <p className="text-sm text-slate-500 dark:text-slate-400">{role} · QNLBC Music Ministry</p>
       </div>
       {/* Notifications live in the header bell only; no second button here. */}
-      <section aria-label="Sunday checklist" className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        {visibleChecklist.length
-          ? <>
-            <h2 className="px-3 pt-3 text-sm font-bold text-slate-900 dark:text-white">Still to do for Sunday · {sundayFormat.format(new Date(`${sunday}T00:00:00Z`))}</h2>
-            <div className="divide-y divide-slate-200 dark:divide-slate-800">
-              {visibleChecklist.map(item => <SundayLine key={item.id} icon={itemIcon(item)} label={item.label} detail={item.detail} onOpen={() => openItem(item)} />)}
-            </div>
-          </>
-          : <p className="flex min-h-14 items-center gap-3 px-3 py-2 text-sm font-semibold text-slate-900 dark:text-white">
-            <CheckCircle2 aria-hidden="true" className="size-5 shrink-0 text-emerald-500" />All set for Sunday · {sundayFormat.format(new Date(`${sunday}T00:00:00Z`))}
-          </p>}
-      </section>
+      {/* Only what is still missing; once everything for that Sunday is done the card goes away (Marius, Dec 10). */}
+      {visibleChecklist.length > 0 && <section aria-label="Sunday checklist" className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="px-3 pt-2.5 text-sm font-bold text-slate-900 dark:text-white">For Sunday · {sundayFormat.format(new Date(`${sunday}T00:00:00Z`))}</h2>
+        <div className="divide-y divide-slate-200 dark:divide-slate-800">
+          {visibleChecklist.map(item => <SundayLine key={item.id} icon={itemIcon(item)} label={item.label} detail={item.detail} onOpen={() => openItem(item)} />)}
+        </div>
+      </section>}
       <nav aria-label="Bible tools" className="grid grid-cols-3 gap-2">
         {tools.map(([label, Icon, open]) => (
           <button key={label} type="button" onClick={open} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-2.5 text-center dark:border-slate-800 dark:bg-slate-900">

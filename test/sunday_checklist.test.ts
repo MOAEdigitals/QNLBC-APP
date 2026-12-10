@@ -35,11 +35,12 @@ test('missing setlist, special number and choir song are flagged; unloaded data 
   assert.deepEqual(sundayChecklist({ sunday: '2026-12-13', setlist: { ...setlist, sundaySchool: { songLeader: 'B', songs: [{ id: '1', songId: 'a', title: 'Amazing Grace' }] }, worshipService: { songLeader: 'C', songs: [] } }, songs, specialNumbers: null, choir: null, hasOutline: null, readBibleToday: true }), []);
 });
 
-test('Profile shows the checklist or All set, and the reader records the day read', () => {
+test('Profile shows the checklist only while something is missing, and the reader records the day read', () => {
   const profile = readFileSync('src/components/ProfileHome.tsx', 'utf8');
   assert.match(profile, /aria-label="Sunday checklist"/);
-  assert.match(profile, /Still to do for Sunday/);
-  assert.match(profile, /All set for Sunday/);
+  assert.match(profile, /For Sunday ·/);
+  assert.match(profile, /visibleChecklist\.length > 0 &&/);
+  assert.doesNotMatch(profile, /All set for Sunday/);
   assert.doesNotMatch(profile, /celebrant/i);
   const reader = readFileSync('src/features/bible/BibleReader.tsx', 'utf8');
   assert.match(reader, /localStorage\.setItem\(`qnlbc-bible-read:\$\{userId\}`/);
