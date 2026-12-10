@@ -6,6 +6,9 @@ import { installUnsavedFormWarning } from '../utils/unsavedForms';
 
 // Schedules is the landing/root screen; the route named "home" is Setlists.
 export const EXIT_HOME_TAB = 'special-numbers';
+// Screens opened from another screen rather than from the bottom bar. Back returns to the parent first.
+export const PARENT_SCREEN: Record<string, string> = { outlines: 'settings' };
+export const backTarget = (tab: string) => PARENT_SCREEN[tab] ?? EXIT_HOME_TAB;
 function dismissOpenActions() {
   const menu = document.querySelector('details.ui-actions[open], [data-song-actions] button[aria-expanded="true"], [data-attachment-actions] button[aria-expanded="true"], [data-setlist-actions] button[aria-expanded="true"], [data-birthday-actions] button[aria-expanded="true"], [data-activity-actions] button[aria-expanded="true"], button[aria-label="Track options"][aria-expanded="true"]');
   if (!menu) return false;
@@ -14,7 +17,7 @@ function dismissOpenActions() {
 }
 
 /** Central exit boundary, sharing the screen/picker stack with useBackLayer. */
-export function useAppExitGuard(tab: string, onHome: () => void) {
+export function useAppExitGuard(tab: string, onHome: (tab: string) => void) {
   const [isOpen, setOpen] = useState(false), [exiting, setExiting] = useState(false), [exitMessage, setExitMessage] = useState('');
   const latest = useRef({ tab, onHome, open: false, exiting: false });
   latest.current.tab = tab; latest.current.onHome = onHome;
@@ -27,9 +30,10 @@ export function useAppExitGuard(tab: string, onHome: () => void) {
   }, []);
   const ask = useCallback(() => { latest.current.open = true; setExitMessage(''); setOpen(true); }, []);
   const goHome = useCallback(() => {
-    latest.current.tab = EXIT_HOME_TAB;
-    window.history.replaceState({ tab: EXIT_HOME_TAB }, '', `#${EXIT_HOME_TAB}`);
-    latest.current.onHome();
+    const target = backTarget(latest.current.tab);
+    latest.current.tab = target;
+    window.history.replaceState({ tab: target }, '', `#${target}`);
+    latest.current.onHome(target);
   }, []);
   useLayoutEffect(() => {
     const arm = () => window.history.pushState({ tab: latest.current.tab }, '', `#${latest.current.tab}`);

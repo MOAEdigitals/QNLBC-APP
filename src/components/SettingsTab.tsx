@@ -75,6 +75,8 @@ import { exportChurchArchive } from '../services/backup';
 
 interface SettingsTabProps {
   onSectionOpenChange?: (open: boolean) => void;
+  /** Section to show first, such as 'account' from the Profile page's Edit profile. */
+  initialSection?: string | null;
   currentUser: UserAccount;
   onUpdateCurrentUser: (user: UserAccount) => void;
   users: UserAccount[];
@@ -109,6 +111,7 @@ interface SettingsTabProps {
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({
   onSectionOpenChange,
+  initialSection = null,
   currentUser,
   onUpdateCurrentUser,
   users,
@@ -129,7 +132,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   appData,
   collapseSignal,
 }) => {
-  const [settingsSection, setSettingsSection] = useState<string | null>(null);
+  const [settingsSection, setSettingsSection] = useState<string | null>(initialSection);
   const [peopleTab, setPeopleTab] = useState<'accounts' | 'directory'>('accounts');
   useLayoutEffect(() => {
     onSectionOpenChange?.(settingsSection !== null);

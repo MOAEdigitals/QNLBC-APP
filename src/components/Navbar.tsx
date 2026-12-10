@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { UserAccount, AppTab } from '../types';
-import { Search, X, NotebookPen } from 'lucide-react';
+import { Search, X, NotebookPen, Settings } from 'lucide-react';
 import { BellIcon } from './AnimatedIcons';
 import { useHeaderSearchContext } from './HeaderSearch';
 import { useBackLayer } from '../hooks/useBackLayer';
@@ -21,6 +21,8 @@ interface NavbarProps {
   onNavigateToSettings?: () => void;
   onOpenNotifications?: () => void;
   onOpenNotepad?: () => void;
+  onOpenSettings?: () => void;
+  title?: string;
   unreadNotifications?: number;
   online?: boolean;
 }
@@ -29,6 +31,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentTab,
   onOpenNotifications,
   onOpenNotepad,
+  onOpenSettings,
+  title,
   unreadNotifications = 0,
   online,
 }) => {
@@ -86,7 +90,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div>
             <div className="flex items-center space-x-2">
               <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-white leading-tight">
-                {TAB_LABELS[currentTab]}
+                {title ?? TAB_LABELS[currentTab]}
               </h1>
             </div>
           </div>
@@ -97,6 +101,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {currentTab === 'outlines' && onOpenNotepad && <button type="button" onClick={onOpenNotepad} aria-label="Notepad" title="Notepad" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"><NotebookPen className="h-5 w-5" /></button>}
           {onOpenNotifications && <button type="button" onClick={onOpenNotifications} aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ''}`} className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"><BellIcon className="h-5 w-5" trigger={bellPulse} />{unreadNotifications > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-indigo-600 px-1.5 text-[10px] font-bold text-white">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}</button>}
           {search && <button type="button" onClick={() => { focusRequestedRef.current = true; setIsSearching(true); }} aria-label="Search" title="Search" className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"><Search className="h-5 w-5" /></button>}
+          {onOpenSettings && <button type="button" onClick={onOpenSettings} aria-label="Settings" title="Settings" className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"><Settings className="h-5 w-5" /></button>}
           {online !== undefined && <span role="img" aria-label={online ? 'Online' : 'Offline'} title={online ? 'Online' : 'Offline'} className={`size-2.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-slate-400'}`} />}
         </div>}
       </div>

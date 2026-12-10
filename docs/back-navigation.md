@@ -8,9 +8,16 @@ existing internal route name for the Setlists tab, not the exit root.
 
 1. Native keyboard and open action menus dismiss first.
 2. The top registered screen/picker closes. Saving/discard guards can keep it open.
-3. Back from a main tab returns to Schedules without an exit dialog.
-4. Back at Schedules shows **Exit App?**. Back, Escape, Cancel or the backdrop
+3. Back from a screen opened from another screen returns to that parent
+   (`PARENT_SCREEN` in `useAppExitGuard`): Bible/Sermons (`outlines`) → Profile.
+4. Back from a bottom-bar tab returns to Schedules without an exit dialog.
+5. Back at Schedules shows **Exit App?**. Back, Escape, Cancel or the backdrop
    cancel it. Only the Exit button requests an exit.
+
+Examples: Bible verse tools open → Back closes them; Bible search results →
+Back returns to the chapter; Bible Study/Topics/Plans/Reminders → Back returns to
+the Reader; Reader → Back opens Profile; Profile Settings page → Back returns to
+the Profile page; Profile → Back goes to Schedules.
 
 ## Web
 

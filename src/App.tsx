@@ -185,19 +185,23 @@ export default function App() {
   // Active Tab & Browser Navigation (Preserved)
   const [currentTab, setCurrentTab] = useState<AppTab>(() => readSetlistShareId(window.location.href, window.location.href) ? 'home' : initialAppTab(window.location.hash));
 
-  const exitGuard = useAppExitGuard(currentTab, () => setCurrentTab('special-numbers'));
+  const exitGuard = useAppExitGuard(currentTab, tab => setCurrentTab(tab as AppTab));
   const [isSettingsSectionOpen, setIsSettingsSectionOpen] = useState(false);
   const [outlinesSection, setOutlinesSection] = useState<'sermons' | 'bible'>('bible');
   const [pendingOutlineVerse, setPendingOutlineVerse] = useState('');
   const [bibleRequest, setBibleRequest] = useState<BibleOpenRequest | null>(null);
   const hideMainHeader = currentTab === 'settings' && isSettingsSectionOpen;
+  // Profile tab: its own page first; Settings opens from the header gear as a separate page.
+  const [profileView, setProfileView] = useState<'home' | 'settings'>('home');
+  const [settingsStartSection, setSettingsStartSection] = useState<string | null>(null);
+  const openSettingsPage = useCallback((section: string | null = null) => { setSettingsStartSection(section); setProfileView('settings'); }, []);
+  useEffect(() => { if (currentTab !== 'settings') setProfileView('home'); }, [currentTab]);
 
   const tabHistoryRef = useRef<AppTab[]>([currentTab]);
-  // True while the Bible screen was opened from Profile, so its Back returns there through history.
-  const outlinesFromProfileRef = useRef(false);
-  useEffect(() => { if (currentTab !== 'outlines') outlinesFromProfileRef.current = false; }, [currentTab]);
   const hasActiveSubViewRef = useRef(false);
   const [collapseSignals, setCollapseSignals] = useState<Record<string, number>>({});
+  useEffect(() => { setProfileView('home'); }, [collapseSignals.settings]);
+  useBackLayer(currentTab === 'settings' && profileView === 'settings', () => setProfileView('home'));
   const [isPracticeDetailOpen, setIsPracticeDetailOpen] = useState(false);
   const [practiceCloseSignal, setPracticeCloseSignal] = useState(0);
 
@@ -1662,6 +1666,8 @@ export default function App() {
         <Navbar
           online={isAndroidOfflineLibrary() ? !offlineReadOnly : undefined}
           currentTab={currentTab}
+          title={currentTab === 'settings' && profileView === 'settings' ? 'Settings' : undefined}
+          onOpenSettings={currentTab === 'settings' && profileView === 'home' ? () => openSettingsPage() : undefined}
           onOpenNotifications={offlineReadOnly ? undefined : () => { setNotificationInboxOpen(true); void notifications.refresh(); }}
           onOpenNotepad={() => { setSupperRequest(0); setNotepadOpen(true); }}
           unreadNotifications={notifications.unreadCount}
@@ -1680,14 +1686,22 @@ export default function App() {
           <button type="button" className="ui-secondary" disabled={retryingSection !== null} onClick={() => void retrySection()}>
             {retryingSection === currentTab ? 'Retrying…' : 'Retry'}
           </button>
-          {!sectionReady && currentTab === 'settings' && <button type="button" className="ui-secondary" onClick={handleSignOut}>Sign out</button>}
+          {!sectionReady && currentTab === 'settings' && profileView === 'settings' && <button type="button" className="ui-secondary" onClick={handleSignOut}>Sign out</button>}
         </div>}
-        {currentTab === 'settings' && !isSettingsSectionOpen && <div className="mb-5"><ProfileHome
+        {currentTab === 'settings' && profileView === 'home' && <ProfileHome
           currentUser={currentUser}
-          onOpenBible={() => { outlinesFromProfileRef.current = true; handleNavigateTab('outlines'); }}
-          onOpenSermons={() => { outlinesFromProfileRef.current = true; handleNavigateTab('outlines'); setOutlinesSection('sermons'); }}
+          offline={offlineReadOnly}
+          notifications={notifications.items}
+          onOpenBible={() => { handleNavigateTab('outlines'); }}
+          onOpenSermons={() => { handleNavigateTab('outlines'); setOutlinesSection('sermons'); }}
           onOpenNotepad={() => { setSupperRequest(0); setNotepadOpen(true); }}
-        /></div>}
+          onEditProfile={() => openSettingsPage(offlineReadOnly ? null : 'account')}
+          onOpenNotifications={offlineReadOnly ? undefined : () => { setNotificationInboxOpen(true); void notifications.refresh(); }}
+          onOpenDuty={openNotificationItem}
+        />}
+        {currentTab === 'settings' && profileView === 'settings' && !isSettingsSectionOpen && <header className="mb-4">
+          <button type="button" className="ui-back" onClick={() => setProfileView('home')}>← Profile</button>
+        </header>}
         <Suspense fallback={<TabLoadingSkeleton />}>
         {(!sectionFailed || sectionReady) && <>
         {currentTab === 'home' && (isLoadingCoreData ? <TabLoadingSkeleton /> : (
@@ -1804,7 +1818,7 @@ export default function App() {
         ))}
 
         {currentTab === 'outlines' && <div key={currentUser.id} className="space-y-4">
-          <button type="button" className="ui-back" onClick={() => { if (outlinesFromProfileRef.current && window.history.state?.tab === 'outlines') window.history.back(); else handleNavigateTab('settings'); }}>← Profile</button>
+          <button type="button" className="ui-back" onClick={() => handleNavigateTab('settings')}>← Profile</button>
           <nav aria-label="Bible sections" className="app-subtabs app-subtabs-joined ui-revamp mx-auto flex w-full max-w-[640px]">
             <button type="button" className="ui-category-pill app-subtab" aria-pressed={outlinesSection === 'bible'} onClick={() => { setPendingOutlineVerse(''); setOutlinesSection('bible'); }}>Bible</button>
             <button type="button" className="ui-category-pill app-subtab" aria-pressed={outlinesSection === 'sermons'} onClick={() => setOutlinesSection('sermons')}>Sermons</button>
@@ -1818,10 +1832,11 @@ export default function App() {
               setOutlinesSection('sermons');
             } : undefined} />}
         </div>}
-        {currentTab === 'settings' && offlineReadOnly && <button type="button" className="ui-secondary" onClick={() => void handleSignOut()}>Sign out</button>}
-        {currentTab === 'settings' && !offlineReadOnly && (!loadedSectionsRef.current.has('settings') ? <TabLoadingSkeleton /> : (
+        {currentTab === 'settings' && profileView === 'settings' && offlineReadOnly && <button type="button" className="ui-secondary" onClick={() => void handleSignOut()}>Sign out</button>}
+        {currentTab === 'settings' && profileView === 'settings' && !offlineReadOnly && (!loadedSectionsRef.current.has('settings') ? <TabLoadingSkeleton /> : (
           <SettingsTab
             onSectionOpenChange={setIsSettingsSectionOpen}
+            initialSection={settingsStartSection}
             currentUser={currentUser}
             onUpdateCurrentUser={setCurrentUser}
             users={users}
@@ -1852,6 +1867,9 @@ export default function App() {
             }}
           />
         ))}
+        {currentTab === 'settings' && profileView === 'settings' && !offlineReadOnly && !isSettingsSectionOpen && loadedSectionsRef.current.has('settings') && <div className="ui-revamp mx-auto max-w-3xl border-t border-slate-200 dark:border-slate-800">
+          <button type="button" className="ui-settings-row text-rose-600 dark:text-rose-400" onClick={() => void handleSignOut()}>Sign out</button>
+        </div>}
         </>}
         </Suspense>
       </main>
@@ -1860,6 +1878,8 @@ export default function App() {
       <BottomNav
         activeTab={currentTab}
         onChangeTab={handleNavigateTab}
+        avatarUrl={currentUser.avatar || currentUser.avatarUrl}
+        name={currentUser.displayName || currentUser.username}
       />
 
       {/* Database Realtime Timestamps & Connection Status Modal */}
