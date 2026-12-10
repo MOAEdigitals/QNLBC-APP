@@ -185,7 +185,7 @@ test('the reader opens the exact notification verse, retains it on language swit
     await click('Highlight green');
     await act(() => new Promise(resolve => setTimeout(resolve, 900)));
     assert.deepEqual(uploads.map(({ userId, key, mark }) => [userId, key, mark?.color]), [['fixture', 'JHN.3.16', 'green']]);
-    assert.equal(dom.window.localStorage.getItem('qnlbc-bible-last-color'), 'green');
+    assert.equal(dom.window.localStorage.getItem('qnlbc-bible-last-color:fixture'), 'green');
     // Double-tap a verse toggles a highlight in the last colour used.
     const verse15 = document.getElementById('bible-verse-JHN.3.15')!.querySelector('button')!;
     await act(async () => { verse15.click(); verse15.click(); });

@@ -75,7 +75,12 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const [openVerse, setOpenVerse] = useState<string | null>(null);
   // Verse actions sheet (Marius, Dec 10): one-tap highlight dots and an icon grid; Note, Tags, Collection and Study open only when tapped.
   // Verse gestures (Marius, Dec 10): tap opens the actions sheet, double-tap toggles a highlight (last colour used), hold copies.
-  const lastColor = useRef<Mark['color']>((() => { try { return (localStorage.getItem('qnlbc-bible-last-color') as Mark['color']) || 'yellow'; } catch { return 'yellow'; } })());
+  // Last highlight colour is personal: kept per account, like the highlights themselves.
+  const lastColorKey = `qnlbc-bible-last-color:${userId}`;
+  const lastColor = useRef<Mark['color']>('yellow');
+  useEffect(() => {
+    try { lastColor.current = (localStorage.getItem(lastColorKey) as Mark['color']) || 'yellow'; } catch { lastColor.current = 'yellow'; }
+  }, [lastColorKey]);
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const press = useRef<{ x: number; y: number; held: boolean } | null>(null);
@@ -297,7 +302,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     : null);
   const activeRef = referenceKey(ref);
   function highlightWith(position: VerseRef, color: Mark['color'] | undefined) {
-    if (color) { lastColor.current = color; try { localStorage.setItem('qnlbc-bible-last-color', color); } catch { /* private mode */ } }
+    if (color) { lastColor.current = color; try { localStorage.setItem(lastColorKey, color); } catch { /* private mode */ } }
     mark(position, { color, bookmark: false });
   }
   const shownColor = (item?: Mark) => item?.color ?? (item?.bookmark ? 'yellow' : undefined);
