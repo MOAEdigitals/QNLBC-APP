@@ -19,7 +19,7 @@ import { useSearchResultsScroll } from '../hooks/useSearchResultsScroll';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useDeferredValue, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Song, Setlist, SongAttachment, AttachmentCategory, type ChoirEntry, type PracticeGroupEntry, type SpecialNumberEntry } from '../types';
+import { Song, Setlist, SongAttachment, AttachmentCategory, type PracticeGroupEntry, type SpecialNumberEntry } from '../types';
 import { upcomingSongAppearances, type SongAppearance } from '../utils/songUpcoming';
 import { isPastDate, formatDateStr, getTodayStr } from '../utils/dateUtils';
 import { formatDuplicateTitle } from '../utils/storage';
@@ -157,9 +157,8 @@ interface SongsTabProps {
   returnSetlistId?: string | null;
   onBackToSetlist?: () => void;
   onFinishReadinessRepair?: () => void;
-  /** "Coming up" in an open song: Song Numbers, Choir and Practice entries for it, and what opens each. */
+  /** "Coming up" in an open song: Song Numbers and Practice entries for it, and what opens each. */
   specialNumbers?: SpecialNumberEntry[];
-  choirEntries?: ChoirEntry[];
   practiceEntries?: PracticeGroupEntry[];
   onOpenAppearance?: (appearance: SongAppearance) => void;
 }
@@ -171,7 +170,6 @@ export const SongsTab: React.FC<SongsTabProps> = ({
   canManageCategories = false,
   setlists,
   specialNumbers,
-  choirEntries,
   practiceEntries,
   onOpenAppearance,
   onSaveSong,
@@ -1612,9 +1610,9 @@ if (isEditing && !savingSongRef.current) {
                       </div>
                     )}
 
-                    {/* Coming up: where this song is scheduled next (Setlists, Song Numbers, Choir, Practice) */}
+                    {/* Coming up: where this song is scheduled next (Setlists, Song Numbers, Practice) */}
                     {(() => {
-                      const appearances = upcomingSongAppearances(song, { setlists, specialNumbers, choir: choirEntries, practice: practiceEntries }, getTodayStr());
+                      const appearances = upcomingSongAppearances(song, { setlists, specialNumbers, practice: practiceEntries }, getTodayStr());
                       if (!appearances.length) return null;
                       return (
                         <section aria-label="Coming up" className="space-y-2" data-song-coming-up>

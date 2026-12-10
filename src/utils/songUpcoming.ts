@@ -1,15 +1,15 @@
-import type { ChoirEntry, PracticeGroupEntry, Setlist, Song, SpecialNumberEntry } from '../types';
+import type { PracticeGroupEntry, Setlist, Song, SpecialNumberEntry } from '../types';
 import { getUpcomingSongSchedule } from './songSchedule.ts';
 
-export type SongAppearanceKind = 'setlist' | 'song-number' | 'choir' | 'practice';
+export type SongAppearanceKind = 'setlist' | 'song-number' | 'practice';
 export interface SongAppearance { kind: SongAppearanceKind; id: string; date: string; label: string }
 
 const normalize = (value?: string) => value?.trim().toLocaleLowerCase() || '';
 
-/** Where a library song is coming up: the next setlist, plus upcoming Song Numbers, Choir and Practice entries, soonest first. */
+/** Where a library song is coming up: the next setlist, plus upcoming Song Numbers and Practice entries, soonest first. */
 export function upcomingSongAppearances(
   song: Song,
-  lists: { setlists: Setlist[]; specialNumbers?: SpecialNumberEntry[]; choir?: ChoirEntry[]; practice?: PracticeGroupEntry[] },
+  lists: { setlists: Setlist[]; specialNumbers?: SpecialNumberEntry[]; practice?: PracticeGroupEntry[] },
   today: string,
   limit = 4,
 ): SongAppearance[] {
@@ -24,10 +24,6 @@ export function upcomingSongAppearances(
   for (const entry of lists.specialNumbers ?? []) {
     const date = entry.scheduledDate || entry.scheduled_date || '';
     if (date >= today && entry.status !== 'cancelled' && matches(entry)) found.push({ kind: 'song-number', id: entry.id, date, label: `Song number · ${entry.performerName || entry.performer_name || 'TBA'}` });
-  }
-  for (const entry of lists.choir ?? []) {
-    const date = entry.date || entry.service_date || '';
-    if (date >= today && !(entry.isDone ?? entry.is_done) && matches(entry)) found.push({ kind: 'choir', id: entry.id, date, label: `Choir${(entry.choirGroup || entry.choir_group) ? ` · ${entry.choirGroup || entry.choir_group}` : ''}` });
   }
   for (const entry of lists.practice ?? []) {
     const date = entry.practiceDate || entry.practice_date || entry.targetDate || entry.target_date || '';

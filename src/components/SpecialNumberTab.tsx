@@ -112,7 +112,7 @@ interface SpecialNumberTabProps {
   songNumberRequest?: { id: string } | null;
   onSongNumberRequestHandled?: () => void;
   /** Opens one Choir or Practice entry (from a song's Coming up list). */
-  entryRequest?: { subtab: 'choir' | 'practice'; id: string } | null;
+  entryRequest?: { subtab: 'practice'; id: string } | null;
   onEntryRequestHandled?: () => void;
   readOnly?: boolean;
   offlineActivities?: ChurchActivity[];
@@ -248,13 +248,11 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
   useEffect(() => {
     if (!entryRequest) return;
     setActiveSubTab(entryRequest.subtab);
-    if (entryRequest.subtab === 'practice') setSelectedPracticeId(entryRequest.id);
-    else {
-      setSelectedChoirId(entryRequest.id);
-      window.setTimeout(() => document.getElementById(`choir-card-${entryRequest.id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120);
-    }
+    setSelectedPracticeId(entryRequest.id);
     onEntryRequestHandled?.();
   }, [entryRequest, setActiveSubTab, onEntryRequestHandled]);
+  // Choir was removed from Schedules (Dec 10 2026); choir lyrics now live in Songs. Old saved choir data stays in the database.
+  useEffect(() => { if (activeSubTab === 'choir') setActiveSubTab('activities'); }, [activeSubTab, setActiveSubTab]);
 
   useLayoutEffect(() => {
     onPracticeDetailChange?.(activeSubTab === 'practice' && Boolean(selectedPracticeId));
@@ -1859,7 +1857,6 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
         {([
           ['activities', 'Activities', Calendar],
           ['schedules', 'Song Numbers', Mic2],
-          ['choir', 'Choir', Users],
           ['practice', 'Practice', Play],
         ] as const).map(([key, label, Icon]) => (
           <button key={key} type="button" className="ui-category-pill app-subtab" aria-label={label} aria-pressed={activeSubTab === key} onClick={() => setActiveSubTab(key)}>
