@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { SaxesParser } from 'saxes';
 
-// Inputs: eBible.org eng-kjv2006 USFX and CrossWire raw ZIPs for MHCC, TSK,
+// Inputs: eBible.org eng-kjv2006 USFX and CrossWire raw ZIPs for Scofield (1917 Scofield Reference Notes), TSK,
 // StrongsGreek and StrongsHebrew, each extracted under the supplied directory.
 const [, , input] = process.argv;
 if (!input) throw new Error('Usage: node scripts/import-bible-study.mjs <extracted source directory>');
@@ -146,7 +146,7 @@ async function lexicons() {
 }
 
 const [commentary, crossRefs, xml] = await Promise.all([
-  commentaryModule('MHCC'), commentaryModule('TSK'), readFile(join(input, 'KJV/eng-kjv2006_usfx.xml'), 'utf8'),
+  commentaryModule('Scofield'), commentaryModule('TSK'), readFile(join(input, 'KJV/eng-kjv2006_usfx.xml'), 'utf8'),
 ]);
 const words = kjvWords(xml);
 await Promise.all(canon.map(async ([book]) => {
