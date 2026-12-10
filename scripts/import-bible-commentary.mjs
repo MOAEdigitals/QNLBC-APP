@@ -50,6 +50,7 @@ async function commentaryModule(name) {
 
 const commentary = await commentaryModule('Scofield');
 let withNotes = 0;
+const index = {}; // BOOK -> chapter -> verses with a note, for the reader's note markers.
 await Promise.all(canon.map(async ([book]) => {
   const file = new URL(`${book}.json`, output);
   const study = JSON.parse(await readFile(file, 'utf8'));
@@ -59,10 +60,11 @@ await Promise.all(canon.map(async ([book]) => {
     const note = plain(commentary[book][key] ?? '');
     if (note && !noteNumbers.has(note)) { noteNumbers.set(note, notes.length); notes.push(note); }
     entry[1] = noteNumbers.get(note) ?? null;
-    if (note) withNotes++;
+    if (note) { withNotes++; const [chapter, verse] = key.split('.'); ((index[book] ??= {})[chapter] ??= []).push(Number(verse)); }
   }
   study.notes = notes;
   await writeFile(file, JSON.stringify(study) + '\n');
 }));
 if (withNotes < 1000) throw new Error(`Unexpected Scofield coverage: ${withNotes} verses`);
+await writeFile(new URL('notes-index.json', output), JSON.stringify(index) + '\n');
 console.log(`Scofield notes on ${withNotes} verses`);

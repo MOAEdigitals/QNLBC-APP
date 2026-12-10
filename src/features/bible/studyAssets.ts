@@ -9,7 +9,7 @@ type Lexicon = Record<string, [headword: string, definition: string]>;
 // Bump when the per-book study files change, so devices that cached the old files fetch the new ones
 // (Dec 10, 2026: Matthew Henry commentary replaced by the 1917 Scofield Reference Notes).
 const BOOK_STUDY_VERSION = 'scofield-1';
-const isBookFile = (name: string) => bibleBooks.some(book => book.id === name);
+const isBookFile = (name: string) => name === 'notes-index' || bibleBooks.some(book => book.id === name);
 
 async function loadStudyAsset<T>(name: string): Promise<T> {
   const plainUrl = new URL(`${import.meta.env.BASE_URL}bible/study/${name}.json`, location.href).href;
@@ -39,6 +39,13 @@ function loadOnce<T>(requests: Map<string, Promise<T>>, file: string) {
   const pending = loadStudyAsset<T>(file).catch(error => { requests.delete(file); throw error; });
   requests.set(file, pending);
   return pending;
+}
+
+const noteIndexRequests = new Map<string, Promise<Record<string, Record<string, number[]>>>>();
+/** Verses of a chapter that have a Scofield note (small bundled index, so the reader can mark them). */
+export async function loadNotedVerses(book: string, chapter: number): Promise<Set<number>> {
+  const index = await loadOnce(noteIndexRequests, `notes-index`);
+  return new Set(index[book]?.[chapter] ?? []);
 }
 
 export async function loadVerseStudy(reference: string) {

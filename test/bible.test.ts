@@ -140,6 +140,7 @@ test('the reader opens the exact notification verse, retains it on language swit
     './BibleBookPicker': () => null,
     '../../components/BottomSheet': { BottomSheet: ({ open, title, children, onClose }: any) => open ? React.createElement('section', {}, React.createElement('button', { onClick: onClose }, `Close ${title}`), children) : null },
     './VerseStudy': {},
+    './studyAssets': { loadNotedVerses: async (book: string, chapter: number) => new Set(book === 'JHN' && chapter === 3 ? [16] : []) },
     '../../services/clipboard': {},
     '../../hooks/useBackLayer': { useBackLayer() {} },
     '../../components/HeaderSearch': { useHeaderSearch() {} },
@@ -174,6 +175,10 @@ test('the reader opens the exact notification verse, retains it on language swit
     })));
     assert.equal(activeVerse(), 'bible-verse-JHN.3.16');
     assert.match(document.getElementById('bible-verse-JHN.3.16')!.textContent!, /God so loved the world/i);
+    // Verses with a Scofield note carry a small marker.
+    await act(() => new Promise(resolve => setTimeout(resolve, 0)));
+    assert.ok(document.querySelector('#bible-verse-JHN\\.3\\.16 [aria-label="Has Scofield note"]'));
+    assert.equal(document.querySelector('#bible-verse-JHN\\.3\\.17 [aria-label="Has Scofield note"]'), null);
     assert.equal([...document.querySelectorAll('button')].some(button => button.textContent === 'Reading Plans'), false);
     await click('Reading settings');
     await click('Read in Tagalog');
