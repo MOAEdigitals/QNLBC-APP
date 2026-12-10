@@ -5,11 +5,16 @@ import { CalendarDays, Award, Music, UserRound } from 'lucide-react';
 interface BottomNavProps {
   activeTab: AppTab;
   onChangeTab: (tab: AppTab) => void;
+  /** Signed-in person's photo and name; the Profile tab shows the photo, or their initial. */
+  avatarUrl?: string;
+  name?: string;
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({
   activeTab,
   onChangeTab,
+  avatarUrl,
+  name,
 }) => {
   const navRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -84,7 +89,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     isActive ? 'scale-110 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' : ''
                   }`}
                 >
-                  <Icon className="w-5 h-5" />
+                  {tab.id === 'settings' && (avatarUrl || name) ? (
+                    <span data-profile-avatar className={`grid size-6 place-items-center overflow-hidden rounded-full bg-slate-200 text-[11px] font-bold text-slate-900 dark:bg-slate-700 dark:text-white ${isActive ? 'ring-2 ring-slate-900 dark:ring-white' : ''}`}>
+                      {avatarUrl ? <img src={avatarUrl} alt="" referrerPolicy="no-referrer" className="size-full object-cover" /> : name!.substring(0, 1).toUpperCase()}
+                    </span>
+                  ) : <Icon className="w-5 h-5" />}
                 </div>
               </div>
               <span className="app-nav-label w-full leading-tight mt-0.5 text-center whitespace-nowrap">

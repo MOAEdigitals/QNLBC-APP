@@ -127,6 +127,8 @@ test('the reader opens the exact notification verse, retains it on language swit
     '../../components/BottomSheet': { BottomSheet: ({ open, title, children, onClose }: any) => open ? React.createElement('section', {}, React.createElement('button', { onClick: onClose }, `Close ${title}`), children) : null },
     './VerseStudy': {},
     '../../services/clipboard': {},
+    '../../hooks/useBackLayer': { useBackLayer() {} },
+    '../../utils/swipeNavigation': { swipeDirection: () => null },
   };
   const uploads: { userId: string; key: string; mark: any }[] = [];
   const exports: any = {};

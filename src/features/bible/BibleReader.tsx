@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useBackLayer } from '../../hooks/useBackLayer';
+import { swipeDirection } from '../../utils/swipeNavigation';
 import { BookOpen, Bookmark, ChevronLeft, ChevronRight, Copy, LibraryBig, Search } from 'lucide-react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { copyWithFeedback } from '../../services/clipboard';
@@ -241,6 +243,13 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
     if (filter === 'collections') return item.collections?.length;
     return item.bookmark || item.color || item.note?.trim() || item.tags?.trim() || item.collections?.length;
   });
+  // Back (Android, browser or the header link) closes the innermost Bible screen first:
+  // verse tools, then search results, then the search box, then a Study/Topics/Plans/Reminders screen.
+  useBackLayer(mode !== 'Reader', () => setMode('Reader'));
+  useBackLayer(mode === 'Reader' && searchOpen, () => { setSearchOpen(false); setQuery(''); });
+  useBackLayer(mode === 'Reader' && !!submitted, () => setSubmitted(''));
+  useBackLayer(mode === 'Reader' && !!openVerse, () => setOpenVerse(null));
+  const chapterSwipe = useRef<{ x: number; y: number; time: number } | null>(null);
   const results = React.useMemo(() => bible && submitted ? searchBible(bible, submitted) : [], [bible, submitted]);
   const activeRef = referenceKey(ref);
   const chapterLabel = referenceLabel(ref, version.language).replace(/:\d+$/, '');
@@ -320,7 +329,18 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
           <strong>{referenceLabel(result.ref, version.language)}</strong><span className="block text-sm">{result.text}</span>
         </button>)}
         {results.length === 60 && <p className="text-sm">Showing the first 60 results. Refine your search for more specific matches.</p>}
-      </section> : bible && <section id="bible-chapter" className={`mx-auto max-w-3xl scroll-mt-16 rounded-xl px-2 pb-3 sm:px-6 ${theme}`}>
+      </section> : bible && <section id="bible-chapter" data-no-swipe onTouchStart={event => {
+        const touch = event.touches[0];
+        chapterSwipe.current = event.touches.length === 1 && !window.getSelection()?.toString() && !(event.target as Element).closest?.('input, textarea, select, form, details, [aria-label="Parallel translations"]') ? { x: touch.clientX, y: touch.clientY, time: performance.now() } : null;
+      }} onTouchEnd={event => {
+        const start = chapterSwipe.current; chapterSwipe.current = null;
+        const touch = event.changedTouches[0];
+        if (!start || !touch) return;
+        // Swipe left for the next chapter, right for the previous one, like a book.
+        const direction = swipeDirection(start.x, start.y, touch.clientX, touch.clientY, window.innerWidth, performance.now() - start.time);
+        const target = direction === 1 ? next : direction === -1 ? previous : null;
+        if (target) { event.preventDefault(); showVerse(target); }
+      }} className={`mx-auto max-w-3xl scroll-mt-16 rounded-xl px-2 pb-3 sm:px-6 ${theme}`}>
         <h2 className="px-2 pt-4 pb-3 font-serif text-2xl font-semibold">{passageTitle || chapterLabel}</h2>
         {!primaryText.has(ref.verse) && <p className="py-2 text-sm" role="status">{referenceLabel(ref, version.language)} is not in the main text of {version.shortLabel}.</p>}
         {reading.parallel && otherVersion && !books[otherVersion.id] && <p role="status">Parallel text is unavailable until {otherVersion.shortLabel} has loaded.</p>}

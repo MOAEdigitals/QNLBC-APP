@@ -1,20 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { swipeDestination } from '../src/utils/swipeNavigation.ts';
 
-test('Profile is the last bottom tab and holds Bible, outlines, notepad and settings',()=>{
+test('Profile is the last bottom tab, shows the person\'s photo, and keeps Bible tools on its own page',()=>{
  const nav=readFileSync('src/components/BottomNav.tsx','utf8');
- assert.doesNotMatch(nav,/id: 'outlines'/);
  const ids=[...nav.matchAll(/id: '([a-z-]+)' as AppTab/g)].map(match=>match[1]);
  assert.deepEqual(ids,['home','recognitions','special-numbers','songs','settings']);
  assert.match(nav,/label: 'Profile'/);
  assert.match(nav,/tab\.id === 'settings' && activeTab === 'outlines'/);
+ assert.match(nav,/data-profile-avatar/);
  const profile=readFileSync('src/components/ProfileHome.tsx','utf8');
- for(const label of ['Bible','Sermon outlines','Notepad']) assert.ok(profile.includes(`['${label}',`));
+ for(const label of ['Bible','Outlines','Notepad']) assert.ok(profile.includes(`['${label}', `));
+ for(const stat of ['Duties','Outlines','Verses']) assert.ok(profile.includes(`['${stat}', `));
+ assert.match(profile,/My upcoming duties/);
+ assert.doesNotMatch(profile,/Appearance|People & Accounts|Sign out/);
  const app=readFileSync('src/App.tsx','utf8');
- assert.match(app,/currentTab === 'settings' && !isSettingsSectionOpen && <div className="mb-5"><ProfileHome/);
- assert.match(app,/← Profile<\/button>/);
+ assert.match(app,/currentTab === 'settings' && profileView === 'home' && <ProfileHome/);
+ assert.match(app,/onOpenSettings=\{currentTab === 'settings' && profileView === 'home' \? \(\) => openSettingsPage\(\) : undefined\}/);
+ assert.match(app,/useBackLayer\(currentTab === 'settings' && profileView === 'settings', \(\) => setProfileView\('home'\)\)/);
+ assert.match(app,/currentTab === 'settings' && profileView === 'settings' && !offlineReadOnly && \(!loadedSectionsRef/);
  const header=readFileSync('src/components/Navbar.tsx','utf8');
- assert.match(header,/settings: 'Profile'/);
+ assert.match(header,/aria-label="Settings"/);
  assert.doesNotMatch(header,/User Profile & Settings/);
+});
+
+test('Back walks Bible to Profile to Schedules, and swipes stay within the bottom-bar tabs',()=>{
+ // Behaviour of the parent map is exercised in app_exit_guard.test.ts.
+ assert.match(readFileSync('src/hooks/useAppExitGuard.ts','utf8'),/PARENT_SCREEN: Record<string, string> = \{ outlines: 'settings' \}/);
+ assert.equal(swipeDestination('songs',undefined,1),null);
+ assert.equal(swipeDestination('outlines',undefined,-1),null);
+ const reader=readFileSync('src/features/bible/BibleReader.tsx','utf8');
+ for(const layer of ["useBackLayer(mode !== 'Reader'","useBackLayer(mode === 'Reader' && searchOpen","useBackLayer(mode === 'Reader' && !!submitted","useBackLayer(mode === 'Reader' && !!openVerse"]) assert.ok(reader.includes(layer),layer);
+ assert.match(reader,/id="bible-chapter" data-no-swipe onTouchStart/);
 });

@@ -11,3 +11,16 @@ The user restored the interface to `restore/qnlbc-before-ios-ui-2026-11-08` (`bc
 - Dark colors: background `#0a0f1d`, surface `#131c31`, field `#0d1527`, border `#1f2d4a`, primary `#1d63ed`, white text, muted `#8e9bb0`. Use the shared CSS variables and existing primary/secondary button classes.
 - Fields have labels above them and rounded, recessed surfaces. Sheet controls have at least 44px touch targets and respect safe areas, keyboard viewport height and reduced motion.
 - Full-screen editors and action overflow menus remain distinct from selection fields. Preserve existing permissions, validation and save behavior when changing presentation.
+
+## Navigation and gestures (December 10, 2026)
+
+Bottom bar: Setlists, Recognitions, Schedules, Songs, Profile. The Profile tab icon is the signed-in person's photo (their initial when there is none). Profile is a page of its own: photo, name, role, tappable numbers (Duties, Outlines, Saved verses), Edit profile and Notifications buttons, tool tiles (Bible, Outlines, Notepad) and My upcoming duties. Settings is not on that page; the header gear opens it as a separate page that keeps the existing plain Settings list and screens.
+
+Every new screen, sheet, search or open panel must register with `useBackLayer`, and every screen opened from another screen must be listed in `PARENT_SCREEN`, so Back always walks the real screen order (see docs/back-navigation.md). Never let Back skip to another tab.
+
+- **Back** (Android button, edge gesture, browser Back, on-screen ← link): close the innermost thing first; then the parent screen; then Schedules; then ask Exit App?.
+- **Swipe left/right** on a bottom-bar tab: next/previous sub-tab, then the next/previous tab. It does not wrap and never swipes into or out of Profile or the Bible. Swipes that start within 32px of a screen edge belong to the system Back gesture.
+- **Swipe left/right in the Bible reader**: next/previous chapter.
+- **Tap** a verse: select it and show its tools (bookmark, copy, share, highlight, note, collections, study). Tap again or Back to close.
+- **Long-press**: native text selection for copying; it never navigates.
+- Elements that handle their own horizontal gestures set `data-no-swipe`.

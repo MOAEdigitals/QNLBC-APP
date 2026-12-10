@@ -1,5 +1,6 @@
-export type SwipeTab = 'home' | 'recognitions' | 'special-numbers' | 'songs' | 'outlines';
-export const swipeTabs: SwipeTab[] = ['home', 'recognitions', 'special-numbers', 'songs', 'outlines'];
+// Only the bottom-bar tabs. Profile and the Bible opened from it are not swiped into or out of.
+export type SwipeTab = 'home' | 'recognitions' | 'special-numbers' | 'songs';
+export const swipeTabs: SwipeTab[] = ['home', 'recognitions', 'special-numbers', 'songs'];
 export const swipeSubtabs: Partial<Record<SwipeTab, string[]>> = { recognitions: ['birthdays', 'anniversaries'], 'special-numbers': ['activities', 'schedules', 'choir', 'practice'] };
 export function swipeDestination(tab: string, subtab: string | undefined, direction: 1 | -1): { tab: SwipeTab; subtab?: string } | null {
   const index = swipeTabs.indexOf(tab as SwipeTab);

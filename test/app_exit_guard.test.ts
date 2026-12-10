@@ -29,7 +29,7 @@ async function fixture(tab: string, native: boolean, run: (get: () => any, back:
   let ui: any;
   function Fixture() {
     const [current, setTab] = React.useState(tab), [layer, setLayer] = React.useState(false);
-    const guard = exports.useAppExitGuard(current, () => setTab('special-numbers'));
+    const guard = exports.useAppExitGuard(current, (next: string) => setTab(next));
     useBackLayer(layer, () => setLayer(false));
     ui = { ...guard, current, setTab, setLayer, layer };
     return React.createElement(exports.ExitConfirmation, { open: guard.isOpen, busy: guard.exiting, message: guard.exitMessage, onCancel: guard.cancel, onExit: () => void guard.confirmExit() });
@@ -42,7 +42,24 @@ async function fixture(tab: string, native: boolean, run: (get: () => any, back:
   } finally { await act(async () => root.unmount()); await wait(); assert.equal(nativeListeners, 0, 'native listeners must be removed on unmount'); dom.window.close(); keys.forEach((key, i) => { if (old[i]) Object.defineProperty(globalThis, key, old[i]!); else delete (globalThis as any)[key]; }); }
 }
 
-for (const tab of ['home', 'recognitions', 'songs', 'outlines', 'settings']) test(`Back from ${tab} goes to Schedules first, then asks at the root`, async () => {
+test('Back from the Bible returns to Profile, then Schedules, then asks, on web and Android', async () => {
+  await fixture('outlines', false, async (get, _, dom) => {
+    await act(async () => { dom.window.history.back(); await wait(); });
+    assert.equal(get().current, 'settings'); assert.equal(get().isOpen, false);
+    await act(async () => { dom.window.history.back(); await wait(); });
+    assert.equal(get().current, 'special-numbers'); assert.equal(get().isOpen, false);
+    await act(async () => { dom.window.history.back(); await wait(); });
+    assert.equal(get().isOpen, true);
+  });
+  await fixture('outlines', true, async (get, back) => {
+    await act(async () => { back(true); await wait(); });
+    assert.equal(get().current, 'settings');
+    await act(async () => { back(true); await wait(); });
+    assert.equal(get().current, 'special-numbers'); assert.equal(get().isOpen, false);
+  });
+});
+
+for (const tab of ['home', 'recognitions', 'songs', 'settings']) test(`Back from ${tab} goes to Schedules first, then asks at the root`, async () => {
   await fixture(tab, false, async (get, _, dom) => {
     await act(async () => { dom.window.history.back(); await wait(); });
     assert.equal(get().current, 'special-numbers'); assert.equal(get().isOpen, false);
@@ -144,6 +161,6 @@ test('Escape cancels and only the Exit button invokes native exitApp', async () 
 test('exit UI covers signed-in, signed-out and loading states; predictive Back remains enabled', () => {
   const source = readFileSync('src/App.tsx', 'utf8');
   assert.equal((source.match(/<ExitConfirmation /g) || []).length, 3);
-  assert.match(source, /useAppExitGuard\(currentTab, \(\) => setCurrentTab\('special-numbers'\)\)/);
+  assert.match(source, /useAppExitGuard\(currentTab, tab => setCurrentTab\(tab as AppTab\)\)/);
   assert.match(readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8'), /android:enableOnBackInvokedCallback="true"/);
 });
