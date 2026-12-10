@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, BookMarked, CalendarCheck, CheckCircle2, ChevronRight, FileText, ListMusic, Mic2, NotebookPen, Send, Tags, Users } from 'lucide-react';
+import { BookOpen, BookMarked, CalendarCheck, CheckCircle2, ChevronRight, FileText, ListMusic, Mic2, NotebookPen, Tags, Users } from 'lucide-react';
 import type { ChoirEntry, Setlist, Song, SpecialNumberEntry, UserAccount } from '../types';
 import type { SermonOutline } from '../features/sermons/model';
 import { nextPlanReading, passageLabel, readingPlanStorageKey, upgradePlanProgress } from '../features/bible/readingPlanCatalog';
@@ -55,8 +55,8 @@ interface ProfileHomeProps {
   onOpenSongNumbers: () => void;
   onOpenSongNumber: (id: string) => void;
   onOpenVerse: (ref: VerseRef, title: string) => void;
-  /** Bible tools as Profile tiles; Send verse is for admins. */
-  onOpenBibleTool: (mode: 'My Study' | 'Topics' | 'Reading Plans' | 'Send verse') => void;
+  /** Bible tools as Profile tiles. */
+  onOpenBibleTool: (mode: 'My Study' | 'Topics' | 'Reading Plans') => void;
 }
 
 const sundayFormat = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
@@ -138,7 +138,6 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
     ['My Study', BookMarked, () => onOpenBibleTool('My Study')],
     ['Topics', Tags, () => onOpenBibleTool('Topics')],
     ['Reading Plans', CalendarCheck, () => onOpenBibleTool('Reading Plans')],
-    ...(currentUser.role === 'admin' ? [['Send verse', Send, () => onOpenBibleTool('Send verse')] as [string, React.ElementType, () => void]] : []),
   ];
   return (
     <section aria-label="Profile" className="ui-revamp profile-page max-w-3xl mx-auto space-y-5 pb-6">
@@ -182,7 +181,7 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
           </button>
         ))}
       </nav>
-      <nav aria-label="Bible tools" className={`grid gap-2 ${bibleTools.length === 4 ? 'grid-cols-4' : 'grid-cols-3'}`}>
+      <nav aria-label="Bible tools" className="grid grid-cols-3 gap-2">
         {bibleTools.map(([label, Icon, open]) => (
           <button key={label} type="button" onClick={open} className="flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-white p-2 text-center dark:border-slate-800 dark:bg-slate-900">
             <Icon aria-hidden="true" className="size-5 text-[var(--ui-primary)] dark:text-[var(--ui-accent)]" />

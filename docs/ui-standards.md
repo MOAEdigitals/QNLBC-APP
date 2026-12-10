@@ -26,7 +26,7 @@ Every new screen, sheet, search or open panel must register with `useBackLayer`,
 - Elements that handle their own horizontal gestures set `data-no-swipe`.
 - Touch screens show a one-time tip on the bottom-bar tabs that swiping moves between sections and tabs (`SwipeTip`). "Got it" or the first successful swipe hides it for good.
 
-Notifications: one bell, top right of the header, with the unread count, on every bottom-bar tab and the Profile page. It is hidden on detail pages (the Bible/Sermons screens and the Settings page) and there is no second Notifications button anywhere. Notification preferences (sound, daily verse on/off, time and language) live in Settings → Notifications. Admins send a Bible verse from Profile's Send verse tile.
+Notifications: one bell, top right of the header, with the unread count, on every bottom-bar tab and the Profile page. It is hidden on detail pages (the Bible/Sermons screens and the Settings page) and there is no second Notifications button anywhere. Notification preferences (sound, daily verse on/off, time and language) live in Settings → Notifications. There is no Send verse tool (removed Dec 10, 2026, so every member sees the same Bible tools); the daily verse notification still runs.
 
 A Sunday setlist, when expanded, shows a **Sermon outline** button when Pastor posted an outline for that date (opens it in the reader; Back and the ← link return to Setlists) and a **Celebrants this week** box for the presider (that Sunday's Thursday to Wednesday window; tap opens Celebrants).
 

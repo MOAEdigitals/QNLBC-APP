@@ -44,10 +44,9 @@ test('one notification bell: header only, hidden on Bible and Settings pages; re
  assert.match(settings,/\['account', 'notifications', 'appearance'/);
  assert.match(settings,/settingsSection === 'notifications'[\s\S]*?<NotificationSoundSettings[\s\S]*?<BibleReminders [^\n]*show="daily"/);
  const reader=readFileSync('src/features/bible/BibleReader.tsx','utf8');
- assert.match(reader,/mode === 'Send verse' && isAdmin \? <BibleReminders [^\n]*show="send"/);
- // Send verse is a Profile tile for admins only, and the reader refuses it for others.
- assert.match(reader,/if \(modeRequest\.mode === 'Send verse' && !isAdmin\)/);
- assert.match(profile,/currentUser\.role === 'admin' \? \[\['Send verse', Send/);
+ // Send verse was removed so everyone sees the same Bible tools.
+ assert.doesNotMatch(reader,/Send verse|BibleReminders/);
+ assert.doesNotMatch(profile,/Send verse/);
 });
 
 test('Verses opens saved verses, and a one-time swipe tip explains swiping',()=>{
