@@ -42,13 +42,9 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
     {error && <p role="status" className="text-sm">Connect to load study sources for this book. <button className={action} type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>}
     {!data && !error && <p role="status" className="text-sm">Loading study sources…</p>}
     {data && <>
-      {!!data.refs.length && <section className="space-y-2">
-        <h4 className="font-semibold">Cross-references</h4>
-        <div className="flex flex-wrap gap-2">{data.refs.slice(0, 12).map(target => <StudyReference key={target} value={target} open={open} />)}</div>
-        {data.refs.length > 12 && <details><summary className="cursor-pointer py-2 text-sm">More cross-references</summary><div className="flex flex-wrap gap-2">{data.refs.slice(12).map(target => <StudyReference key={target} value={target} open={open} />)}</div></details>}
-      </section>}
       {data.words.some(Array.isArray) && <section className="space-y-2">
-        <h4 className="font-semibold">Strong’s lookup <span className="text-sm font-normal">(KJV)</span></h4>
+        <h4 className="font-semibold">Original word</h4>
+        <p className="text-xs text-slate-500 dark:text-slate-400">Tap a word to see its Hebrew/Greek meaning.</p>
         <p className="leading-relaxed">{data.words.map((word, index) => typeof word === 'string' ? word.replace(/\s+/g, ' ') :
           <button key={index} type="button" className="min-h-9 underline decoration-dotted underline-offset-4" aria-pressed={selected?.index === index} onClick={() => setSelected({ index, numbers: word.slice(1) })}>{word[0]}</button>)}</p>
         {selected && <div aria-live="polite">
@@ -59,6 +55,12 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
         </div>}
       </section>}
       {data.commentary && <details><summary className="cursor-pointer py-2 font-semibold">Matthew Henry’s Concise Commentary</summary><p className="whitespace-pre-wrap text-sm">{data.commentary}</p></details>}
+      {/* Cross-references come last (Marius, Dec 10). */}
+      {!!data.refs.length && <section className="space-y-2">
+        <h4 className="font-semibold">Cross-references</h4>
+        <div className="flex flex-wrap gap-2">{data.refs.slice(0, 12).map(target => <StudyReference key={target} value={target} open={open} />)}</div>
+        {data.refs.length > 12 && <details><summary className="cursor-pointer py-2 text-sm">More cross-references</summary><div className="flex flex-wrap gap-2">{data.refs.slice(12).map(target => <StudyReference key={target} value={target} open={open} />)}</div></details>}
+      </section>}
     </>}
   </div>;
 }

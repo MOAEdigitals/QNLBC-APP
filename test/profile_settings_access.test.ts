@@ -88,5 +88,7 @@ test('Back from a verse opened in a Bible tool returns to that tool, and Profile
   const picker = readFileSync('src/features/bible/BibleBookPicker.tsx', 'utf8');
   assert.doesNotMatch(picker, /Jump within/);
   assert.match(picker, /'Old Testament'\], \['new', 'New Testament'\]/);
-  assert.doesNotMatch(readFileSync('src/features/bible/VerseStudy.tsx', 'utf8'), /Source: /);
+  const study = readFileSync('src/features/bible/VerseStudy.tsx', 'utf8');
+  assert.doesNotMatch(study, /Source: |Strong’s lookup/);
+  assert.ok(study.indexOf('Original word') < study.indexOf('Concise Commentary') && study.indexOf('Concise Commentary') < study.indexOf('Cross-references</h4>'), 'Original word, then commentary, then cross-references');
 });
