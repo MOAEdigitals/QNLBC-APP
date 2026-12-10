@@ -284,12 +284,6 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
           <label className="grid text-sm">Theme <select className={field} value={reading.theme} onChange={event => setReading(current => ({ ...current, theme: event.target.value as Study['theme'] }))}><option value="app">Follow app</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
         </div>
       </section>
-      <section className="mt-4 space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700">
-        <h3 className="font-semibold">Bible PDF</h3>
-        <div className="flex flex-wrap gap-2">
-          <a className={action} href={`https://ebible.org/pdf/eng-kjv2006/eng-kjv2006_${ref.book}.pdf`} target="_blank" rel="noreferrer">KJV book PDF</a>
-        </div>
-      </section>
     </BottomSheet>
     <BottomSheet open={panel === 'books'} title="Books" onClose={() => setPanel(null)}>
       {panel === 'books' && canonical && <BibleBookPicker bible={canonical} position={ref} language={version.language} onOpen={position => { setPanel(null); showVerse(position); }} />}
