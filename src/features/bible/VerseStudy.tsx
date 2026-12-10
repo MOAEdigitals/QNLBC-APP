@@ -75,9 +75,15 @@ function TopicReferences({ values, language, open }: { values: string[]; languag
   </>;
 }
 
-export function BibleTopics({ open, language = 'en' }: { open: (ref: VerseRef) => void; language?: string }) {
-  const [query, setQuery] = useState('');
-  const [submitted, setSubmitted] = useState('');
+/** Topics search. With query/onQueryChange the search box lives in the app's top bar and results follow typing. */
+export function BibleTopics({ open, language = 'en', query: controlledQuery, onQueryChange }: { open: (ref: VerseRef) => void; language?: string; query?: string; onQueryChange?: (value: string) => void }) {
+  const [ownQuery, setOwnQuery] = useState('');
+  const [ownSubmitted, setSubmitted] = useState('');
+  const controlled = onQueryChange !== undefined;
+  const query = controlled ? controlledQuery ?? '' : ownQuery;
+  const setQuery = controlled ? onQueryChange : setOwnQuery;
+  const deferred = React.useDeferredValue(query).trim();
+  const submitted = controlled ? (deferred.length >= 2 ? deferred : '') : ownSubmitted;
   const [topics, setTopics] = useState<Topic[] | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -90,14 +96,14 @@ export function BibleTopics({ open, language = 'en' }: { open: (ref: VerseRef) =
   const results = useMemo(() => topics && submitted ? searchTopics(topics, submitted) : [], [topics, submitted]);
   const find = (value: string) => { setQuery(value); setSubmitted(value.trim()); };
   return <div className="space-y-3">
-    <form className="flex gap-2" onSubmit={event => { event.preventDefault(); find(query); }}>
+    {!controlled && <form className="flex gap-2" onSubmit={event => { event.preventDefault(); find(query); }}>
       <input className="ui-input min-h-11 min-w-0 flex-1" aria-label="Search topical index" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search topics, e.g. faith, prayer, Abraham" />
       <button className={action}>Find</button>
-    </form>
+    </form>}
     {error ? <p role="status">Connect once to download the topical index. <button type="button" className={action} onClick={() => setAttempt(value => value + 1)}>Retry</button></p>
       : topics === null ? <p role="status">Loading topics…</p>
       : !submitted ? <div className="space-y-2">
-        <p className="text-sm">Search {topics.length.toLocaleString('en')} topics from Nave’s Topical Bible.</p>
+        <p className="text-sm">{controlled ? `Tap the search icon above to search ${topics.length.toLocaleString('en')} topics, or pick one:` : `Search ${topics.length.toLocaleString('en')} topics from Nave’s Topical Bible.`}</p>
         <div className="flex flex-wrap gap-2">{suggestedTopics.map(name => <button key={name} type="button" className={action} onClick={() => find(name)}>{name}</button>)}</div>
       </div>
       : results.length === 0 ? <p>No topics match “{submitted}”.</p>

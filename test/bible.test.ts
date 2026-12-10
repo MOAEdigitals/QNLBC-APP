@@ -128,6 +128,7 @@ test('the reader opens the exact notification verse, retains it on language swit
     './VerseStudy': {},
     '../../services/clipboard': {},
     '../../hooks/useBackLayer': { useBackLayer() {} },
+    '../../components/HeaderSearch': { useHeaderSearch() {} },
     '../../utils/swipeNavigation': { swipeDirection: () => null },
   };
   const uploads: { userId: string; key: string; mark: any }[] = [];

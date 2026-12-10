@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 export interface HeaderSearchConfig {
   value: string;
@@ -39,7 +39,8 @@ export function useHeaderSearch(config: HeaderSearchConfig | null) {
   const context = useContext(HeaderSearchContext);
   const register = context?.register;
   const key = useRef(Symbol('header-search'));
-  useEffect(() => {
+  // Layout effect: the top bar gets each typed letter before the next key press, so fast typing never drops letters.
+  useLayoutEffect(() => {
     if (!register) return;
     register(key.current, config);
   }, [register, config?.value, config?.onChange, config?.placeholder, config?.label, config?.beforeSearch, config?.onOpen]);

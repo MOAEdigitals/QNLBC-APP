@@ -136,16 +136,14 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
     ['Outlines', outlines, onOpenSermons],
     ['Verses', savedVerses, onOpenSavedVerses],
   ];
-  const tools: Array<[string, string, React.ElementType, () => void]> = [
-    ['Bible', 'Read', BookOpen, onOpenBible],
-    ['Outlines', 'Sermons', FileText, onOpenSermons],
-    ['Notepad', 'My notes', NotebookPen, onOpenNotepad],
-  ];
-  // Bible tools open straight to that screen; Back returns here.
-  const bibleTools: Array<[string, React.ElementType, () => void]> = [
-    ['My Study', BookMarked, () => onOpenBibleTool('My Study')],
-    ['Topics', Tags, () => onOpenBibleTool('Topics')],
+  // One grid of same-size rectangle tiles (icon and name, no caption). Order (Marius, Dec 10): Bible, Reading Plans, Topics / My Study, Notes (Notepad), Outlines.
+  const tools: Array<[string, React.ElementType, () => void]> = [
+    ['Bible', BookOpen, onOpenBible],
     ['Reading Plans', CalendarCheck, () => onOpenBibleTool('Reading Plans')],
+    ['Topics', Tags, () => onOpenBibleTool('Topics')],
+    ['My Study', BookMarked, () => onOpenBibleTool('My Study')],
+    ['Notes', NotebookPen, onOpenNotepad],
+    ['Outlines', FileText, onOpenSermons],
   ];
   return (
     <section aria-label="Profile" className="ui-revamp profile-page max-w-3xl mx-auto space-y-5 pb-6">
@@ -179,20 +177,11 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
             <CheckCircle2 aria-hidden="true" className="size-5 shrink-0 text-emerald-500" />All set for Sunday · {sundayFormat.format(new Date(`${sunday}T00:00:00Z`))}
           </p>}
       </section>
-      <nav aria-label="My tools" className="grid grid-cols-3 gap-2">
-        {tools.map(([label, hint, Icon, open]) => (
-          <button key={label} type="button" onClick={open} className="flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-white p-3 text-center dark:border-slate-800 dark:bg-slate-900">
-            <Icon aria-hidden="true" className="size-6 text-[var(--ui-primary)] dark:text-[var(--ui-accent)]" />
-            <span className="text-sm font-semibold text-slate-900 dark:text-white">{label}</span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">{hint}</span>
-          </button>
-        ))}
-      </nav>
       <nav aria-label="Bible tools" className="grid grid-cols-3 gap-2">
-        {bibleTools.map(([label, Icon, open]) => (
-          <button key={label} type="button" onClick={open} className="flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-white p-2 text-center dark:border-slate-800 dark:bg-slate-900">
+        {tools.map(([label, Icon, open]) => (
+          <button key={label} type="button" onClick={open} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-2.5 text-center dark:border-slate-800 dark:bg-slate-900">
             <Icon aria-hidden="true" className="size-5 text-[var(--ui-primary)] dark:text-[var(--ui-accent)]" />
-            <span className="text-xs font-semibold leading-tight text-slate-900 dark:text-white">{label}</span>
+            <span className="text-sm font-semibold leading-tight text-slate-900 dark:text-white">{label}</span>
           </button>
         ))}
       </nav>
