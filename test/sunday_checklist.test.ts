@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sundayChecklist } from '../src/utils/sundayChecklist.ts';
-import { bibleStreak } from '../src/utils/sundayChecklist.ts';
+import { bibleStreak, markedVerseCount } from '../src/utils/sundayChecklist.ts';
+import { finishedPlans, readingPlans } from '../src/features/bible/readingPlanCatalog.ts';
 
 const withTrack = (id: string, title: string, lyrics = 'la la') => ({ id, title, lyrics, attachments: [{ id: `${id}-t`, type: 'audio', category: 'minus_one', url: 'https://x/a.mp3' }] }) as any;
 const bare = (id: string, title: string, lyrics = 'la la') => ({ id, title, lyrics, attachments: [] }) as any;
@@ -52,4 +53,12 @@ test('bibleStreak counts reading days in a row ending today or yesterday', () =>
   assert.equal(bibleStreak(['2026-12-07', '2026-12-09'], '2026-12-10'), 1);
   assert.equal(bibleStreak(['2026-12-01'], '2026-12-10'), 0);
   assert.equal(bibleStreak(['2026-11-30', '2026-12-01'], '2026-12-01'), 2);
+});
+
+test('Profile counts marked verses and finished reading plans', () => {
+  assert.equal(markedVerseCount({ marks: { a: { bookmark: true }, b: { color: 'green' }, c: { note: ' ' }, d: { collections: ['Hope'] }, e: {} } }), 3);
+  assert.equal(markedVerseCount(null), 0);
+  const plan = readingPlans[0];
+  assert.equal(finishedPlans({ [plan.id]: plan.days.map((_, index) => index) }), 1);
+  assert.equal(finishedPlans({ [plan.id]: [0] }), 0);
 });

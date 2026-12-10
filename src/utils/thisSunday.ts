@@ -43,15 +43,6 @@ export function setlistDuties(setlists: Setlist[], names: Array<string | undefin
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** How many setlists this calendar year, up to today, had the person as presider or song leader. */
-export function servedThisYear(setlists: Setlist[], names: Array<string | undefined>, today: string): number {
-  const year = today.slice(0, 4);
-  return setlists.filter(setlist => {
-    const date = setlist.date || setlist.service_date || '';
-    return date.startsWith(year) && date <= today && setlistRoles(setlist, names).length > 0;
-  }).length;
-}
-
 /** Birthdays and anniversaries recognized this Sunday (the same Thursday to Wednesday window as Celebrants). */
 export function weekCelebrants(birthdays: BirthdayCelebrant[], anniversaries: AnniversaryCelebrant[], now = new Date()) {
   return {

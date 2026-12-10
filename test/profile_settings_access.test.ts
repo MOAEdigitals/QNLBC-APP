@@ -12,7 +12,7 @@ test('Profile is the last bottom tab, shows the person\'s photo, and keeps Bible
  assert.match(nav,/data-profile-avatar/);
  const profile=readFileSync('src/components/ProfileHome.tsx','utf8');
  for(const label of ['Bible','Reading Plans','Topics','My Study','Notes','Outlines']) assert.ok(profile.includes(`['${label}', `),label);
- for(const stat of ['Served','Streak','Plan']) assert.ok(profile.includes(`['${stat}', `));
+ for(const stat of ['Verses','Plans','Duties','Streak']) assert.ok(profile.includes(`['${stat}', `));
  assert.match(profile,/My upcoming duties/);
  assert.doesNotMatch(profile,/Appearance|People & Accounts|Sign out/);
  const app=readFileSync('src/App.tsx','utf8');
@@ -51,9 +51,9 @@ test('one notification bell: header only, hidden on Bible and Settings pages; re
  assert.doesNotMatch(profile,/Send verse/);
 });
 
-test('Profile numbers are personal (Served, Streak, Plan), and a one-time swipe tip explains swiping',()=>{
+test('Profile numbers are personal (Verses, Plans, Duties, Streak), and a one-time swipe tip explains swiping',()=>{
  const profile=readFileSync('src/components/ProfileHome.tsx','utf8');
- assert.doesNotMatch(profile,/\['(Duties|Verses)', |\['Outlines', outlines/);
+ assert.doesNotMatch(profile,/\['Outlines', outlines|savedVerses/);
  const app=readFileSync('src/App.tsx','utf8');
  assert.match(app,/<SwipeTip tab=\{currentTab\} \/>/);
  const reader=readFileSync('src/features/bible/BibleReader.tsx','utf8');
