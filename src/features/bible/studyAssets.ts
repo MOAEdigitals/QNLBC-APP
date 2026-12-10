@@ -44,7 +44,9 @@ function loadOnce<T>(requests: Map<string, Promise<T>>, file: string) {
 /** Commentaries Marius chose (Dec 10, 2026), public domain, from CrossWire. Barnes covers the NT (Adam Clarke removed, Marius).
  *  A new one added here shows up in Settings > Bible commentary and verse study by itself. */
 export const commentaries = [
-  { id: 'barnes', name: 'Barnes', title: 'Barnes’ Notes', newTestamentOnly: true },
+  { id: 'barnes', name: 'Barnes', title: 'Barnes’ Notes', newTestamentOnly: true, perChapter: false },
+  // J. N. Darby's Synopsis (NT, from CCEL), written per chapter: one note covers the whole chapter.
+  { id: 'darby', name: 'Darby', title: 'Darby’s Synopsis', newTestamentOnly: true, perChapter: true },
 ] as const;
 export type CommentaryId = typeof commentaries[number]['id'];
 const COMMENTARY_VERSION = '1';
@@ -69,7 +71,7 @@ const isNewTestament = (book: string) => bibleBooks.findIndex(item => item.id ==
 /** Commentaries that cover this book at all. */
 export const commentariesFor = (book: string) => commentaries.filter(item => !item.newTestamentOnly || isNewTestament(book));
 
-export type CommentaryNote = { intro: string; text: string; range: number | null };
+export type CommentaryNote = { intro: string; text: string; range: number | null; wholeChapter?: boolean };
 /** One commentary's note on a verse. A note written on a range of verses ("Verses 2-16") is shown on each verse of
  *  the range, with range set to its first verse. Verse 1 also carries the chapter introduction, if the work has one.
  *  A chapter the commentary is silent on resolves to an empty note; a network failure rejects. */
@@ -80,6 +82,7 @@ export async function loadCommentary(id: CommentaryId, book: string, chapter: nu
     if (error instanceof Error && error.message === 'Study source unavailable') return { intro: '', text: '', range: null };
     throw error;
   }
+  if (commentaries.find(item => item.id === id)?.perChapter) return { intro: '', text: notes[0] ?? '', range: null, wholeChapter: true };
   const own = notes[verse] ?? '';
   const range = own.startsWith('@') ? Number(own.slice(1)) : null;
   return { intro: verse === 1 ? notes[0] ?? '' : '', text: range === null ? own : notes[range] ?? '', range };

@@ -25,6 +25,10 @@ test('bundled study assets connect known verses to the right commentary, referen
   // Commentary Marius chose (Dec 10): Barnes (NT), one file per chapter. Adam Clarke removed.
   const commentary = (id: string, book: string, chapter: number) => JSON.parse(readFileSync(new URL(`../public/bible/commentary/${id}/${book}/${chapter}.json`, import.meta.url), 'utf8'));
   assert.ok(!existsSync(new URL('../public/bible/commentary/clarke', import.meta.url)));
+  // Darby's Synopsis (NT, CCEL): one chapter-wide note per chapter; Matthew 1 opens with his introduction.
+  assert.match(commentary('darby', 'MAT', 1)['0'], /^Introduction\nLet us now consider the Gospel by Matthew/);
+  assert.match(commentary('darby', 'PHM', 1)['0'], /Epistle to Philemon/);
+  assert.ok(!existsSync(new URL('../public/bible/commentary/darby/GEN', import.meta.url)));
   assert.match(commentary('barnes', 'JHN', 3)['16'], /^For God so loved/);
   // A range note is stored once and pointed to from the rest of its verses.
   assert.match(commentary('barnes', 'MAT', 1)['2'], /genealogy/);

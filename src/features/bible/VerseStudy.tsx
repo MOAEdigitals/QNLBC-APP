@@ -25,7 +25,7 @@ export function commentaryBlocks(text: string, kind: CommentaryId): Block[] {
     if (/^[A-Z][A-Z ,.'’()-]{3,80}$/.test(line)) return { kind: 'section', text: line.replace(/\.$/, '') };
     if (line.length <= 60 && !/[.:;,]$/.test(line) && !/ - /.test(line)) return { kind: 'head', text: line };
     if (kind === 'barnes' && /^\([a-z]\) /.test(line)) return { kind: 'footnote', text: line };
-    const lead = /^([^.?!()]{2,60}[^.?!()\s])\. (.+)$/u.exec(line);
+    const lead = kind === 'barnes' ? /^([^.?!()]{2,60}[^.?!()\s])\. (.+)$/u.exec(line) : null;
     return lead ? { kind: 'para', label: lead[1], text: lead[2] } : { kind: 'para', text: line };
   });
 }
@@ -140,7 +140,7 @@ function Commentaries({ reference, open, userId }: { reference: string; open: (r
   if (!found.length) return null;
   const shown = found.find(item => item.id === choice) ?? found[0];
   const pick = (id: CommentaryId) => { setChoice(id); try { localStorage.setItem(choiceKey(userId), id); } catch { /* private mode */ } };
-  const { intro, text, range } = shown.note;
+  const { intro, text, range, wholeChapter } = shown.note;
   return <section className="space-y-2">
     <h4 className={sectionHeading}>Commentary</h4>
     {found.length > 1 && <div role="group" aria-label="Commentary" className="flex flex-wrap gap-2">
@@ -151,6 +151,7 @@ function Commentaries({ reference, open, userId }: { reference: string; open: (r
     {intro && <details className="rounded-xl border border-slate-300/60 px-3 dark:border-slate-700" open={!!view.expanded?.includes(`intro:${shown.id}`)}
       onToggle={event => { const key = `intro:${shown.id}`; view.expanded = [...(view.expanded ?? []).filter(item => item !== key), ...(event.currentTarget.open ? [key] : [])]; }}>
       <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Chapter {chapter} introduction</summary><div className="pb-3"><CommentaryBody key={`i${shown.id}${reference}`} viewKey={`i:${shown.id}`} text={intro} kind={shown.id} book={book} open={open} /></div></details>}
+    {wholeChapter && <p className="text-xs text-slate-500 dark:text-slate-400">{shown.name} writes on the whole chapter.</p>}
     {range !== null && <p className="text-xs text-slate-500 dark:text-slate-400">This note covers a passage starting at verse {range}.</p>}
     {text && <CommentaryBody key={`${shown.id}${reference}`} viewKey={`n:${shown.id}`} text={text} kind={shown.id} book={book} open={open} />}
   </section>;
