@@ -273,3 +273,10 @@ test('the bundled topical index is searchable and every reference opens a bundle
   assert.equal(topicReference('GEN.1.26-2.3', 'tl')!.label, 'Genesis 1:26–2:3');
   assert.equal(topicReference('PSA.23')!.label, 'Psalms 23');
 });
+
+test('the Bible screens keep members inside the app: no links to outside sites', () => {
+  for (const file of ['BibleReader.tsx', 'VerseStudy.tsx', 'ReadingPlans.tsx', 'BibleBookPicker.tsx', 'BibleReminders.tsx']) {
+    const source = readFileSync(new URL(`../src/features/bible/${file}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /<a\b|href=|target="_blank"|window\.open|https?:\/\//, file);
+  }
+});

@@ -46,7 +46,7 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
         <h4 className="font-semibold">Cross-references</h4>
         <div className="flex flex-wrap gap-2">{data.refs.slice(0, 12).map(target => <StudyReference key={target} value={target} open={open} />)}</div>
         {data.refs.length > 12 && <details><summary className="cursor-pointer py-2 text-sm">More cross-references</summary><div className="flex flex-wrap gap-2">{data.refs.slice(12).map(target => <StudyReference key={target} value={target} open={open} />)}</div></details>}
-        <a href="https://crosswire.org/sword/modules/ModInfo.jsp?modName=TSK" target="_blank" rel="noreferrer" className="text-xs underline">Treasury of Scripture Knowledge</a>
+        <p className="text-xs">Source: Treasury of Scripture Knowledge</p>
       </section>}
       {data.words.some(Array.isArray) && <section className="space-y-2">
         <h4 className="font-semibold">Strong’s lookup <span className="text-sm font-normal">(KJV)</span></h4>
@@ -59,9 +59,8 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
             : definitions.map(({ number, details: [headword, definition] }) => <div key={number} className="mb-2 rounded-xl border border-slate-300/60 p-3 text-sm"><strong>{number} · {headword}</strong><p className="mt-1">{definition.replace(/\n/g, ' ')}</p></div>)}
         </div>}
       </section>}
-      {data.commentary && <details><summary className="cursor-pointer py-2 font-semibold">Matthew Henry’s Concise Commentary</summary><p className="whitespace-pre-wrap text-sm">{data.commentary}</p><a href="https://crosswire.org/sword/modules/ModInfo.jsp?modName=MHCC" target="_blank" rel="noreferrer" className="inline-block py-2 text-xs underline">Source on CrossWire</a></details>}
+      {data.commentary && <details><summary className="cursor-pointer py-2 font-semibold">Matthew Henry’s Concise Commentary</summary><p className="whitespace-pre-wrap text-sm">{data.commentary}</p></details>}
     </>}
-    <a className="inline-block py-2 text-sm underline" href="https://www.blueletterbible.org/commentaries/tbs/" target="_blank" rel="noreferrer">Browse The Bible Says commentary online</a>
   </div>;
 }
 const suggestedTopics = ['Faith', 'Prayer', 'Love', 'Grace Of God', 'Hope', 'Forgiveness', 'Salvation', 'Holy Spirit'];
@@ -116,6 +115,6 @@ export function BibleTopics({ open, language = 'en' }: { open: (ref: VerseRef) =
           </details>
         </li>)}
       </ul>}
-    <a href="https://crosswire.org/sword/modules/ModInfo.jsp?modName=Nave" target="_blank" rel="noreferrer" className="inline-block py-2 text-xs underline">Nave’s Topical Bible on CrossWire</a>
+    <p className="py-2 text-xs">Source: Nave’s Topical Bible</p>
   </div>;
 }
