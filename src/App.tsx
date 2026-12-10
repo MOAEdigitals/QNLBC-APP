@@ -749,7 +749,7 @@ export default function App() {
     }
   }, []);
   const clearSongNumberRequest = useCallback(() => setSongNumberRequest(null), []);
-  const [scheduleEntryRequest, setScheduleEntryRequest] = useState<{ subtab: 'practice'; id: string } | null>(null);
+  const [scheduleEntryRequest, setScheduleEntryRequest] = useState<{ subtab: 'choir' | 'practice'; id: string } | null>(null);
   const clearScheduleEntryRequest = useCallback(() => setScheduleEntryRequest(null), []);
   useEffect(() => { clearSongNumberRequest(); clearActivityRequest(); }, [currentUser?.id, clearSongNumberRequest, clearActivityRequest]);
   const [isNotepadOpen, setNotepadOpen] = useState(false);
@@ -1848,6 +1848,7 @@ export default function App() {
             songs={songs}
             setlists={linkedSetlists}
             specialNumbers={linkedSpecialNumbers}
+            choirEntries={linkedChoirEntries}
             practiceEntries={linkedPracticeEntries}
             onOpenAppearance={item => {
               if (item.kind === 'setlist') openAssignedSetlist(item.id);
