@@ -45,6 +45,18 @@ test('Tagalog and English references share verse coordinates and search the bund
   assert.deepEqual(parseReference('Juan 3:16'), { book: 'JHN', chapter: 3, verse: 16 });
   assert.deepEqual(parseReference('John3:16'), parseReference('Juan 3:16'));
   assert.deepEqual(parseReference('1 Mga Taga Corinto 13:4'), parseReference('1 Cor 13:4'));
+  // Forgiving forms: spaces, dots, case, abbreviations, Tagalog names and verse ranges.
+  for (const typed of ['john 3 16', 'JOHN 3:16', 'jn 3 16', 'juan 3.16', 'Juan  3 : 16', 'john 3:16-18', 'joh 3 16']) assert.deepEqual(parseReference(typed), { book: 'JHN', chapter: 3, verse: 16 }, typed);
+  assert.deepEqual(parseReference('1 john 4 8'), { book: '1JN', chapter: 4, verse: 8 });
+  assert.deepEqual(parseReference('rom 8 28'), { book: 'ROM', chapter: 8, verse: 28 });
+  assert.deepEqual(parseReference('psalm 23'), { book: 'PSA', chapter: 23, verse: 1 });
+  assert.equal(parseReference('jo 3 16'), null);
+  // Hard-to-spell books: typos and Tagalog short names still find the book.
+  for (const [typed, book] of [['ecclesiates 3 1', 'ECC'], ['habakuk 2 4', 'HAB'], ['deutoronomy 6 4', 'DEU'], ['filipos 4 13', 'PHP'], ['habb 2 4', 'HAB'], ['zeph 3 17', 'ZEP'], ['revelations 21 4', 'REV'], ['mathew 5 3', 'MAT']] as const) assert.equal(parseReference(typed)?.book, book, typed);
+  // While typing, books are suggested to tap instead of spelling them out.
+  assert.deepEqual(model.suggestBooks('jo').map(hint => hint.book).slice(0, 3), ['JOS', 'JOB', 'JOL']);
+  assert.deepEqual(model.suggestBooks('eclesi 3').map(({ book, chapter, label }) => [book, chapter, label])[0], ['ECC', 3, 'chapter']);
+  assert.equal(model.suggestBooks('philipians 4:13')[0].book, 'PHP');
   assert.equal(parseReference('John 0:1'), null);
   const kjv = readBible('kjv');
   assert.equal(Object.keys(kjv.books).length, 66);

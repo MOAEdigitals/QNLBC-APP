@@ -14,7 +14,7 @@ import { bilingualVerse, loadBibleMarks, syncBibleMark, syncSavedBibleVerse, typ
 import { isEmptyMark, mergeRemoteMarks, type DirtyMarks, type LocalMark } from './markSync';
 import {
   adjacentChapter, bibleVersions, chapterVerses, firstVerse, parseReference, referenceKey,
-  referenceLabel, searchBible, type BibleText, type VerseRef,
+  referenceLabel, searchBible, suggestBooks, bookName, type BibleText, type VerseRef,
 } from './model';
 
 const field = 'min-h-11 min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900';
@@ -293,6 +293,8 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const typed = React.useDeferredValue(query).trim();
   const typedRef = typed ? parseReference(typed) : null;
   const typedRefFound = !!typedRef && chapterVerses(canonical, typedRef).some(([number]) => number === typedRef.verse);
+  // Book suggestions while typing, so hard-to-spell books can be tapped instead of spelled (Marius, Dec 10).
+  const bookHints = mode === 'Reader' && typed && !typedRefFound ? suggestBooks(typed).filter(hint => canonical?.books[hint.book]?.[hint.chapter]) : [];
   // Keyword results show as you type (2+ letters); a reference like "Juan 3:16" offers to open it instead.
   const submitted = mode === 'Reader' && !typedRef && typed.length >= 2 ? typed : '';
   const results = React.useMemo(() => bible && submitted ? searchBible(bible, submitted) : [], [bible, submitted]);
@@ -414,7 +416,10 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
       </button>)}
     </section>}</div>}
     {mode === 'Reader' && <>
-      {typedRef && (typedRefFound
+      {!!bookHints.length && <nav aria-label="Book suggestions" className="flex flex-wrap gap-2">
+        {bookHints.map(hint => <button key={hint.book} type="button" className={action} onClick={() => { setQuery(''); showVerse(hint); }}>{hint.label === 'verse' ? referenceLabel(hint, version.language) : hint.label === 'chapter' ? referenceLabel(hint, version.language).replace(/:\d+$/, '') : bookName(hint.book, version.language)}</button>)}
+      </nav>}
+      {typedRef && !bookHints.length && (typedRefFound
         ? <button type="button" className="ui-primary w-full" onClick={() => showVerse(typedRef)}>Open {referenceLabel(typedRef, version.language)}</button>
         : <p role="status" className="text-sm">That verse could not be found. Check the book, chapter, and verse.</p>)}
       {notice && <p role="status" className="text-sm">{notice}</p>}
