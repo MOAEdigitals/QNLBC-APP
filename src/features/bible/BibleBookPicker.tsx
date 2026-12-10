@@ -18,7 +18,7 @@ export default function BibleBookPicker({ bible, position, language, onOpen }: {
         // One scroll with a header before Genesis and before Matthew (Marius, Dec 10).
         const testament = book.id === 'GEN' ? 'Old Testament' : book.id === 'MAT' ? 'New Testament' : '';
         return <li key={book.id}>
-          {testament && <h3 className="sticky top-0 z-10 bg-[var(--ui-surface)] px-3 pb-1 pt-3 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{testament}</h3>}
+          {testament && <h3 className={`sticky top-0 z-10 bg-[var(--ui-surface)] px-3 pb-1 ${book.id === 'MAT' ? 'mt-6 pt-4' : 'pt-3'} text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400`}>{testament}</h3>}
           <button ref={selected ? currentBook : undefined} type="button" aria-expanded={expanded} aria-current={selected ? 'location' : undefined} className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 text-left ${selected ? 'bg-blue-100 font-semibold text-blue-900 dark:bg-blue-950 dark:text-blue-100' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`} onClick={() => setExpandedBook(expanded ? '' : book.id)}>
             {name}<ChevronDown aria-hidden="true" className={`size-4 ${expanded ? 'rotate-180' : ''}`} />
           </button>
