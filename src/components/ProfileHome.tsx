@@ -2,14 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, BookMarked, CalendarCheck, CheckCircle2, ChevronRight, FileText, ListMusic, Mic2, NotebookPen, Tags, Users } from 'lucide-react';
 import type { ChoirEntry, Setlist, Song, SpecialNumberEntry, UserAccount } from '../types';
 import type { SermonOutline } from '../features/sermons/model';
-import { nextPlanReading, passageLabel, readingPlanStorageKey, upgradePlanProgress } from '../features/bible/readingPlanCatalog';
+import { finishedPlans, nextPlanReading, passageLabel, readingPlanStorageKey, upgradePlanProgress } from '../features/bible/readingPlanCatalog';
 import type { VerseRef } from '../features/bible/model';
 import { philippineDate } from '../utils/serviceCompletion';
 import { setlistDuties, sundaySetlist, upcomingSunday } from '../utils/thisSunday';
-import { bibleReadKey, sundayChecklist, type ChecklistItem } from '../utils/sundayChecklist';
+import { bibleDaysKey, bibleReadKey, bibleStreak, markedVerseCount, sundayChecklist, type ChecklistItem } from '../utils/sundayChecklist';
 import type { AssignmentNotification } from '../services/assignmentNotifications';
 import { notificationCopy, notificationDone } from '../utils/notificationPresentation';
-import { supabase, isSupabaseConfigured } from '../supabase';
+import { isSupabaseConfigured } from '../supabase';
 import { loadSermons } from '../features/sermons/data';
 
 const DUTY_KINDS = new Set<AssignmentNotification['kind']>(['assigned', 'updated', 'practice']);
@@ -37,8 +37,6 @@ interface ProfileHomeProps {
   offline?: boolean;
   notifications: AssignmentNotification[];
   onOpenBible: () => void;
-  /** Opens the Bible's My Study list filtered to saved (collection) verses. */
-  onOpenSavedVerses: () => void;
   onOpenSermons: () => void;
   onOpenNotepad: () => void;
   onOpenNotifications?: () => void;
@@ -84,7 +82,7 @@ const SundayLine: React.FC<{ icon: React.ElementType; label: string; detail: str
 /** The Profile tab's own page: who is signed in, their numbers, personal tools and upcoming duties. Settings sits behind the header gear. */
 const lastSeen: { userId: string; sermons: SermonOutline[] | null; specialNumbers: SpecialNumberEntry[] | null; choir: ChoirEntry[] | null } = { userId: '', sermons: null, specialNumbers: null, choir: null };
 
-export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSavedVerses, onOpenSermons, onOpenNotepad, onOpenNotifications, onOpenDuty, setlists, songs, specialNumbers, choirEntries, onOpenChoir, onOpenSetlist, onOpenSetlists, onOpenSongNumbers, onOpenSongNumber, onOpenVerse, onOpenBibleTool }) => {
+export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSermons, onOpenNotepad, onOpenNotifications, onOpenDuty, setlists, songs, specialNumbers, choirEntries, onOpenChoir, onOpenSetlist, onOpenSetlists, onOpenSongNumbers, onOpenSongNumber, onOpenVerse, onOpenBibleTool }) => {
   const name = currentUser.displayName || currentUser.username;
   const avatar = currentUser.avatar || currentUser.avatarUrl;
   const role = currentUser.role === 'admin' ? 'Admin' : 'Member';
@@ -93,14 +91,10 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   const duties = useMemo(() => setlistDuties(setlists, [currentUser.displayName, currentUser.username], todayDate), [setlists, currentUser.displayName, currentUser.username, todayDate]);
   // Keep the last loaded data while Profile reloads, so checklist items don't blink away when you come back.
   const [sermons, setSermons] = useState<SermonOutline[] | null>(() => lastSeen.userId === currentUser.id ? lastSeen.sermons : null);
-  const outlines = sermons ? sermons.filter(row => row.author_id === currentUser.id).length : null;
-  const [savedVerses, setSavedVerses] = useState<number | null>(null);
   useEffect(() => {
     if (offline || !isSupabaseConfigured()) return;
     let active = true;
     loadSermons().then(rows => { if (active) { setSermons(rows); lastSeen.userId = currentUser.id; lastSeen.sermons = rows; } }).catch(() => {});
-    void Promise.resolve(supabase.from('bible_saved_verses').select('*', { count: 'exact', head: true }).eq('user_id', currentUser.id))
-      .then(({ count, error }) => { if (active && !error) setSavedVerses(count ?? 0); }).catch(() => {});
     return () => { active = false; };
   }, [currentUser.id, offline]);
 
@@ -108,6 +102,9 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   const sunday = upcomingSunday(today);
   const setlist = sundaySetlist(setlists, sunday);
   const reading = useMemo(() => nextPlanReading(readPlanProgress(currentUser.id)), [currentUser.id]);
+  const verses = useMemo(() => { try { return markedVerseCount(JSON.parse(localStorage.getItem(`qnlbc-bible-study:${currentUser.id}`) || 'null')); } catch { return 0; } }, [currentUser.id]);
+  const plansDone = useMemo(() => finishedPlans(readPlanProgress(currentUser.id)), [currentUser.id]);
+  const streak = useMemo(() => { try { return bibleStreak(JSON.parse(localStorage.getItem(bibleDaysKey(currentUser.id)) || '[]'), today); } catch { return 0; } }, [currentUser.id, today]);
   const readBibleToday = useMemo(() => { try { return localStorage.getItem(bibleReadKey(currentUser.id)) === today; } catch { return false; } }, [currentUser.id, today]);
   if (lastSeen.userId !== currentUser.id) { lastSeen.userId = currentUser.id; lastSeen.sermons = null; lastSeen.specialNumbers = null; lastSeen.choir = null; }
   if (specialNumbers) lastSeen.specialNumbers = specialNumbers;
@@ -131,10 +128,12 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   };
   const itemIcon = (item: ChecklistItem) => item.id === 'bible' ? BookOpen : item.id === 'outline' ? FileText : item.id.startsWith('choir') ? Users : item.id.startsWith('sn') || item.id === 'special-number' ? Mic2 : ListMusic;
 
-  const stats: Array<[string, number | null, () => void]> = [
+  const stats: Array<[string, number | string | null, () => void]> = [
+    // Personal numbers (Marius, Dec 10): marked verses, finished reading plans, upcoming duties, Bible reading streak.
+    ['Verses', verses, () => onOpenBibleTool('My Study')],
+    ['Plans', plansDone, () => onOpenBibleTool('Reading Plans')],
     ['Duties', duties.length, () => document.getElementById('profile-duties')?.scrollIntoView({ behavior: 'smooth', block: 'center' })],
-    ['Outlines', outlines, onOpenSermons],
-    ['Verses', savedVerses, onOpenSavedVerses],
+    ['Streak', streak, onOpenBible],
   ];
   // One grid of same-size rectangle tiles (icon and name, no caption). Order (Marius, Dec 10): Bible, Reading Plans, Topics / My Study, Notes (Notepad), Outlines.
   const tools: Array<[string, React.ElementType, () => void]> = [
@@ -151,7 +150,7 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
         <div className="size-20 shrink-0 overflow-hidden rounded-full bg-[var(--ui-primary)] text-white grid place-items-center text-3xl font-bold ring-2 ring-[var(--ui-primary)] ring-offset-2 ring-offset-white dark:ring-offset-[#0a0f1d]">
           {avatar ? <img src={avatar} alt="" referrerPolicy="no-referrer" className="size-full object-cover" /> : <span>{name.substring(0, 1).toUpperCase()}</span>}
         </div>
-        <div className="grid flex-1 grid-cols-3 text-center">
+        <div className="grid flex-1 grid-cols-4 text-center">
           {stats.map(([label, value, open]) => (
             <button key={label} type="button" onClick={open} aria-label={`${label}: ${value ?? 'not loaded'}`} className="flex min-h-11 flex-col items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">
               <span className="text-lg font-bold text-slate-900 dark:text-white">{value ?? '–'}</span>

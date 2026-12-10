@@ -68,3 +68,21 @@ export function sundayChecklist(input: {
 
 /** Device record of the last day the person opened a Bible chapter (Manila date). */
 export const bibleReadKey = (userId: string) => `qnlbc-bible-read:${userId}`;
+
+/** Device record of the days (Manila dates) the person read the Bible, newest last. */
+export const bibleDaysKey = (userId: string) => `qnlbc-bible-days:${userId}`;
+
+/** Days in a row with Bible reading, ending today (or yesterday, so the streak holds until today's reading). */
+export function bibleStreak(days: string[], today: string): number {
+  const read = new Set(days);
+  const step = (date: string) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+  let day = read.has(today) ? today : step(today);
+  let count = 0;
+  while (read.has(day)) { count += 1; day = step(day); }
+  return count;
+}
+
+/** Verses the person marked in the Bible (bookmark, highlight, note, tag or collection), from this device's synced study data. */
+export function markedVerseCount(study: { marks?: Record<string, { bookmark?: boolean; color?: string; note?: string; tags?: string; collections?: string[] }> } | null): number {
+  return Object.values(study?.marks ?? {}).filter(item => item.bookmark || item.color || item.note?.trim() || item.tags?.trim() || item.collections?.length).length;
+}

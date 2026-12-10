@@ -102,7 +102,13 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   useEffect(() => {
     if (mode !== 'Reader' || !bible) return;
     const timer = setTimeout(() => {
-      try { localStorage.setItem(`qnlbc-bible-read:${userId}`, new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date())); } catch { /* storage unavailable */ }
+      try {
+        const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
+        localStorage.setItem(`qnlbc-bible-read:${userId}`, day);
+        // Reading days for Profile's Streak (kept to the last 400).
+        const days: string[] = JSON.parse(localStorage.getItem(`qnlbc-bible-days:${userId}`) || '[]');
+        if (days.at(-1) !== day) localStorage.setItem(`qnlbc-bible-days:${userId}`, JSON.stringify([...days, day].slice(-400)));
+      } catch { /* storage unavailable */ }
     }, 60_000);
     return () => clearTimeout(timer);
   }, [mode, bible, userId]);

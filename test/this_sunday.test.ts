@@ -67,3 +67,4 @@ test('setlistDuties lists every future presider and song leader assignment, soon
     ['jan', 'Worship song leader', 'Sunday service'],
   ]);
 });
+

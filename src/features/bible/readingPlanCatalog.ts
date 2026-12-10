@@ -132,7 +132,12 @@ export function nextPlanReading(progress: Record<string, number[]>) {
   if (!first) return null;
   const dayIndex = first.plan.days.findIndex((_, index) => !first.done.has(index));
   const day = first.plan.days[dayIndex];
-  return { planId: first.plan.id, planName: first.plan.name, dayIndex, title: day.title, passage: day.passages[0] };
+  return { planId: first.plan.id, planName: first.plan.name, dayIndex, title: day.title, passage: day.passages[0], done: first.done.size, total: first.plan.days.length };
+}
+
+/** How many reading plans have every day checked. */
+export function finishedPlans(progress: Record<string, number[]>) {
+  return readingPlans.filter(plan => new Set(progress[plan.id] ?? []).size >= plan.days.length).length;
 }
 
 export const readingPlanStorageKey = (userId: string) => `qnlbc-bible-plans:${userId}`;

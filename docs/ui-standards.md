@@ -43,3 +43,5 @@ Profile "My upcoming duties" lists every future setlist where the person is pres
 Profile tiles (Dec 10, 2026, Marius): one 3-column grid of same-size rectangle tiles, icon and name only, in this order: Bible, Reading Plans, Topics / My Study, Notes (Notepad), Outlines.
 
 Search on Bible screens uses the app's top bar search (magnifier by the bell), like every tab: Bible text (a reference such as "Juan 3:16" offers "Open John 3:16"; 2+ letters list keyword results as you type), Topics (results as you type), My Study (notes, tags, collections). Reading Plans has no search. The top bar search registers in a layout effect so fast typing never drops letters.
+
+Profile numbers (Dec 10, 2026, Marius): four personal counts. Verses = verses marked in the Bible (bookmark, highlight, note, tag or collection; same as My Study, synced), tap opens My Study. Plans = reading plans with every day checked, tap opens Reading Plans. Duties = upcoming setlist assignments, tap scrolls to them. Streak = days in a row with a Bible chapter read for a minute (this device), tap opens the Bible.
