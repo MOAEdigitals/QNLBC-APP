@@ -42,6 +42,8 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
     {error && <p role="status" className="text-sm">Connect to load study sources for this book. <button className={action} type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>}
     {!data && !error && <p role="status" className="text-sm">Loading study sources…</p>}
     {data && <>
+      {/* Order (Marius, Dec 10): Scofield notes on top and open, then Original word, then Cross-references collapsed. */}
+      {data.commentary && <section className="space-y-1"><h4 className="font-semibold">Scofield notes</h4><p className="whitespace-pre-wrap text-sm">{data.commentary}</p></section>}
       {data.words.some(Array.isArray) && <section className="space-y-2">
         <h4 className="font-semibold">Original word</h4>
         <p className="text-xs text-slate-500 dark:text-slate-400">Tap a word to see its Hebrew/Greek meaning.</p>
@@ -54,13 +56,11 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
             : definitions.map(({ number, details: [headword, definition] }) => <div key={number} className="mb-2 rounded-xl border border-slate-300/60 p-3 text-sm"><strong>{number} · {headword}</strong><p className="mt-1">{definition.replace(/\n/g, ' ')}</p></div>)}
         </div>}
       </section>}
-      {data.commentary && <details><summary className="cursor-pointer py-2 font-semibold">Scofield notes</summary><p className="whitespace-pre-wrap text-sm">{data.commentary}</p></details>}
-      {/* Cross-references come last (Marius, Dec 10). */}
-      {!!data.refs.length && <section className="space-y-2">
-        <h4 className="font-semibold">Cross-references</h4>
+      {!!data.refs.length && <details className="space-y-2">
+        <summary className="cursor-pointer py-2 font-semibold">Cross-references <span className="text-sm font-normal text-slate-500 dark:text-slate-400">({data.refs.length})</span></summary>
         <div className="flex flex-wrap gap-2">{data.refs.slice(0, 12).map(target => <StudyReference key={target} value={target} open={open} />)}</div>
         {data.refs.length > 12 && <details><summary className="cursor-pointer py-2 text-sm">More cross-references</summary><div className="flex flex-wrap gap-2">{data.refs.slice(12).map(target => <StudyReference key={target} value={target} open={open} />)}</div></details>}
-      </section>}
+      </details>}
     </>}
   </div>;
 }
