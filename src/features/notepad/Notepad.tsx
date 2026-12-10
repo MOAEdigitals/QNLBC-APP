@@ -130,11 +130,18 @@ export default function Notepad({ userId, onClose, offlineNotes, onContentChange
     }
   }}>
     <header className={'shrink-0 pt-[var(--app-safe-top)] ' + (editor ? '' : 'border-b border-slate-200 dark:border-slate-800')}><div className="max-w-4xl mx-auto flex items-center gap-2 px-3 py-2">
+      {/* Search replaces the header row, like the app's top bar search. */}
+      {!editor && (searchOpen || !!query) ? <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950">
+        <Search className="h-4 w-4 shrink-0 text-slate-400" />
+        <input ref={searchInput} type="search" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} aria-label="Find notes" value={query} onChange={e => setQuery(e.target.value)} placeholder={trash ? 'Search deleted notes' : 'Search notes'} className="min-h-11 min-w-0 flex-1 bg-transparent text-base text-slate-900 outline-none placeholder:text-slate-400 dark:text-white [&::-webkit-search-cancel-button]:hidden" />
+        <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { if (query) { setQuery(''); searchInput.current?.focus(); } else closeSearch(); }} aria-label={query ? 'Clear search' : 'Close note search'} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><X className="h-4 w-4" /></button>
+      </div> : <>
       <button ref={closeButton} className={button} aria-label={editor || trash ? 'Back to notes' : 'Close notepad'} disabled={busy} onClick={() => editor ? closeEditor() : trash ? closeTrash() : onClose()}><ArrowLeft className="w-5 h-5" /></button>
       <h2 className={editor ? "sr-only" : "text-lg font-semibold flex-1"}>{editor ? offlineNotes ? 'Note' : 'Edit note' : trash ? 'Recently deleted' : 'Notepad'}</h2>
       {editor && <span className="flex-1" />}{editor ? !offlineNotes && <><button className={button} disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button></> : <>
         <button className={button} aria-label="Search notes" onClick={() => { setSearchOpen(true); requestAnimationFrame(() => searchInput.current?.focus()); }}><Search className="w-5 h-5" /></button>
         {!offlineNotes && (trash ? notes.some(note => note.deleted_at) && <details className="relative"><summary aria-label="Recently deleted options" className={button + ' cursor-pointer list-none'}><MoreVertical className="size-5" /></summary><div className="absolute right-0 z-10 w-max rounded-lg bg-white p-1 shadow-lg dark:bg-slate-800"><button className={button + ' text-rose-600 dark:text-rose-400'} disabled={busy} onClick={() => void permanentlyDelete()}>Delete all</button></div></details> : <button className={button} aria-label="Recently deleted" onClick={() => { closeSearch(); setTrash(true); }}><History className="w-5 h-5" /></button>)}
+      </>}
       </>}
     </div></header>
     {error && <p role="alert" className="max-w-4xl mx-auto w-full p-3 text-sm text-rose-600">{error}{supperRequest > handledSupper.current ? <button className="ml-3 underline" onClick={() => setRetry(v => v + 1)}>Retry</button> : !editor && <button className="ml-3 underline" onClick={() => void refresh()}>Retry</button>}</p>}
@@ -152,7 +159,6 @@ export default function Notepad({ userId, onClose, offlineNotes, onContentChange
         <button ref={menuButton} aria-label="Note options" aria-expanded={menuOpen} className={button} disabled={busy} onClick={() => setMenuOpen(value => !value)}><MoreVertical className="size-5" /></button>
       </div>}
     </div> : <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28"><div className="max-w-4xl mx-auto">
-      {searchOpen && <div className="flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 px-3 my-3"><input ref={searchInput} type="search" aria-label="Find notes" value={query} onChange={e => setQuery(e.target.value)} className="flex-1 min-w-0 bg-transparent min-h-11 outline-none" placeholder="Search notes" /><button className={button} aria-label="Close note search" onClick={closeSearch}><X className="w-4 h-4" /></button></div>}
       {trash && source.some(note => note.deleted_at) && <p className="pt-3 text-sm text-slate-500 dark:text-slate-400">Notes are permanently deleted after 30 days.</p>}
       {!offline && loading && <p role="status" className="py-4 text-sm text-slate-500">Loading notes…</p>}
       {(offline || !loading) && !visible.length && <p className="py-12 text-center text-slate-500">{query ? 'No matching notes.' : trash ? 'No deleted notes.' : 'No notes yet.'}</p>}
