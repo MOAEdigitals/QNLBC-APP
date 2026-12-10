@@ -19,13 +19,13 @@ type Block = { kind: 'head' | 'section' | 'para' | 'footnote'; text: string; lab
 
 // Commentary text comes as plain lines. Turn it into blocks with a clear hierarchy (Marius, Dec 10: "masyadong halo halo"):
 // short headings ("Introduction", "Preface to the Book of Genesis", "INTRODUCTION."), each note led by the bold phrase
-// of the verse it explains (Clarke: "Phrase - note", Barnes: "Phrase. Note"), and Barnes' "(a)" cross-reference lines small.
+// of the verse it explains (Barnes: "Phrase. Note"), and Barnes' "(a)" cross-reference lines small.
 export function commentaryBlocks(text: string, kind: CommentaryId): Block[] {
   return text.split('\n').map(line => line.trim()).filter(Boolean).map((line): Block => {
     if (/^[A-Z][A-Z ,.'’()-]{3,80}$/.test(line)) return { kind: 'section', text: line.replace(/\.$/, '') };
     if (line.length <= 60 && !/[.:;,]$/.test(line) && !/ - /.test(line)) return { kind: 'head', text: line };
     if (kind === 'barnes' && /^\([a-z]\) /.test(line)) return { kind: 'footnote', text: line };
-    const lead = kind === 'clarke' ? /^(.{2,90}?) - (.+)$/u.exec(line) : /^([^.?!()]{2,60}[^.?!()\s])\. (.+)$/u.exec(line);
+    const lead = /^([^.?!()]{2,60}[^.?!()\s])\. (.+)$/u.exec(line);
     return lead ? { kind: 'para', label: lead[1], text: lead[2] } : { kind: 'para', text: line };
   });
 }
@@ -122,7 +122,7 @@ function Commentaries({ reference, open, userId }: { reference: string; open: (r
   const [book, chapter, verse] = reference.split('.');
   const [found, setFound] = useState<LoadedCommentary[] | 'error' | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [choice, setChoice] = useState<string>(() => { try { return localStorage.getItem(choiceKey(userId)) ?? 'clarke'; } catch { return 'clarke'; } });
+  const [choice, setChoice] = useState<string>(() => { try { return localStorage.getItem(choiceKey(userId)) ?? 'barnes'; } catch { return 'barnes'; } });
   useEffect(() => {
     let active = true;
     setFound(null);
