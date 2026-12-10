@@ -31,3 +31,7 @@ Notifications: one bell, top right of the header, with the unread count, on ever
 A Sunday setlist, when expanded, shows a **Sermon outline** button when Pastor posted an outline for that date (opens it in the reader; Back and the ← link return to Setlists) and a **Celebrants this week** box for the presider (that Sunday's Thursday to Wednesday window; tap opens Celebrants).
 
 Profile opens Bible and Sermon outlines as separate screens, so those screens have no Bible/Sermons switch; "Insert in outline" from a verse still jumps straight to Sermons.
+
+Sermon outline reader: the **Project** button (presentation icon) opens a full-screen, black projection for the AVP laptop. The title slide comes first; headings start a slide, blank lines or rules end one, and long slides are cut into six blocks. Pasted sizes, fonts, backgrounds and dark text colors are dropped so text stays readable on the TV. Next: tap the right two-thirds, →, ↓, Space, Enter or Page Down. Previous: tap the left third, ←, ↑ or Page Up. Esc or Back closes it.
+
+Songs: an open song shows **Coming up**, up to four places it is scheduled next (setlist, Song Number, Choir, Practice), soonest first. Each opens that entry: the setlist, the Song Number, or the Choir card or Practice detail in Schedules.

@@ -453,6 +453,8 @@ export default function App() {
   useEffect(() => {
     if (!currentUser || offlineReadOnly || isLoadingInitialData) return;
     if ((currentTab === 'settings' && profileView === 'home') || currentTab === 'home') void loadTabData('recognitions');
+    // A song's Coming up list includes Song Numbers, Choir and Practice.
+    if (currentTab === 'songs') void loadTabData('special-numbers');
     if (currentTab !== 'home') return;
     let active = true;
     loadSermons().then(rows => { if (active) setOutlineIdByDate(Object.fromEntries(rows.map(row => [row.service_date, row.id]))); }).catch(() => {});
@@ -747,6 +749,8 @@ export default function App() {
     }
   }, []);
   const clearSongNumberRequest = useCallback(() => setSongNumberRequest(null), []);
+  const [scheduleEntryRequest, setScheduleEntryRequest] = useState<{ subtab: 'choir' | 'practice'; id: string } | null>(null);
+  const clearScheduleEntryRequest = useCallback(() => setScheduleEntryRequest(null), []);
   useEffect(() => { clearSongNumberRequest(); clearActivityRequest(); }, [currentUser?.id, clearSongNumberRequest, clearActivityRequest]);
   const [isNotepadOpen, setNotepadOpen] = useState(false);
   useEffect(() => { setNotepadOpen(false); }, [currentUser?.id]);
@@ -1796,6 +1800,8 @@ export default function App() {
             activityRequest={activityRequest}
             onActivityRequestHandled={clearActivityRequest}
             songNumberRequest={songNumberRequest}
+            entryRequest={scheduleEntryRequest}
+            onEntryRequestHandled={clearScheduleEntryRequest}
             onSongNumberRequestHandled={clearSongNumberRequest}
             offlineActivities={offlineReadOnly ? offlineLibrary?.activities ?? [] : undefined}
             onActivitiesChanged={scheduleOfflineSync}
@@ -1840,6 +1846,17 @@ export default function App() {
               canManageCategories={currentUser?.role === 'admin'}
             songs={songs}
             setlists={linkedSetlists}
+            specialNumbers={linkedSpecialNumbers}
+            choirEntries={linkedChoirEntries}
+            practiceEntries={linkedPracticeEntries}
+            onOpenAppearance={item => {
+              if (item.kind === 'setlist') openAssignedSetlist(item.id);
+              else if (item.kind === 'song-number') openSongNumberNotification(item.id);
+              else {
+                setScheduleEntryRequest({ subtab: item.kind, id: item.id });
+                handleNavigateTab('special-numbers');
+              }
+            }}
             onSaveSong={handleSaveSong}
             onBatchSaveSongs={handleBatchSaveSongs}
             onDeleteSong={handleDeleteSong}
