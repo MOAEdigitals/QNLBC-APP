@@ -3,7 +3,7 @@ import { usePullToRefresh, refreshLocalScreens } from './hooks/usePullToRefresh'
 import { PullToRefreshIndicator } from './components/PullToRefreshIndicator';
 import { songTitleCase } from './utils/songTitleCase';
 import { showAppMessage } from './services/appDialogs';
-import { useAppExitGuard } from './hooks/useAppExitGuard';
+import { setParentOverride, useAppExitGuard } from './hooks/useAppExitGuard';
 import { ExitConfirmation } from './components/ExitConfirmation';
 import { useAssignmentNotifications } from './hooks/useAssignmentNotifications';
 import { useDirectoryAvatars } from './hooks/useDirectoryAvatars';
@@ -18,6 +18,7 @@ import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { App as NativeApp } from '@capacitor/app';
 import { SplashScreen } from '@capacitor/splash-screen';
 import type { SermonOutline } from './features/sermons/model';
+import { loadSermons } from './features/sermons/data';
 import { parseReference } from './features/bible/model';
 import type { BibleOpenRequest } from './features/bible/notifications';
 import type { BibleModeRequest } from './features/bible/BibleReader';
@@ -193,6 +194,8 @@ export default function App() {
   const [bibleRequest, setBibleRequest] = useState<BibleOpenRequest | null>(null);
   const [bibleModeRequest, setBibleModeRequest] = useState<BibleModeRequest | null>(null);
   const [outlineOpenId, setOutlineOpenId] = useState<string | null>(null);
+  // An outline opened from a Setlist returns to Setlists on Back, not to Profile.
+  const [outlineFromSetlists, setOutlineFromSetlists] = useState(false);
   const hideMainHeader = currentTab === 'settings' && isSettingsSectionOpen;
   // One notification bell, top right on every bottom-bar tab and the Profile page; hidden on detail pages (Bible, Settings).
   // Profile tab: its own page first; Settings opens from the header gear as a separate page.
@@ -200,6 +203,8 @@ export default function App() {
   const [settingsStartSection, setSettingsStartSection] = useState<string | null>(null);
   const openSettingsPage = useCallback((section: string | null = null) => { setSettingsStartSection(section); setProfileView('settings'); }, []);
   useEffect(() => { if (currentTab !== 'settings') setProfileView('home'); }, [currentTab]);
+  useEffect(() => { if (currentTab !== 'outlines') setOutlineFromSetlists(false); }, [currentTab]);
+  useEffect(() => { setParentOverride('outlines', outlineFromSetlists ? 'home' : null); }, [outlineFromSetlists]);
 
   const tabHistoryRef = useRef<AppTab[]>([currentTab]);
   const hasActiveSubViewRef = useRef(false);
@@ -443,9 +448,15 @@ export default function App() {
   }, [captureAccountScope]);
 
   const loadCalendarBirthdays = useCallback(() => loadTabData('recognitions'), [loadTabData]);
-  // The This Sunday card on Profile lists this week's celebrants.
+  // Profile's This Sunday card and Sunday setlists list that week's celebrants; setlists also link Pastor's outline.
+  const [outlineIdByDate, setOutlineIdByDate] = useState<Record<string, string>>({});
   useEffect(() => {
-    if (currentTab === 'settings' && profileView === 'home' && currentUser && !offlineReadOnly && !isLoadingInitialData) void loadTabData('recognitions');
+    if (!currentUser || offlineReadOnly || isLoadingInitialData) return;
+    if ((currentTab === 'settings' && profileView === 'home') || currentTab === 'home') void loadTabData('recognitions');
+    if (currentTab !== 'home') return;
+    let active = true;
+    loadSermons().then(rows => { if (active) setOutlineIdByDate(Object.fromEntries(rows.map(row => [row.service_date, row.id]))); }).catch(() => {});
+    return () => { active = false; };
   }, [currentTab, profileView, currentUser?.id, offlineReadOnly, isLoadingInitialData, loadTabData]);
 
   // 4. Initial Authoritative Load and Session Management
@@ -754,8 +765,9 @@ export default function App() {
     });
   }, [captureAccountScope]);
   /** Opens one sermon outline in the reader (This Sunday card, Setlist link). Back returns to where it was opened. */
-  const openOutline = useCallback((id: string) => {
+  const openOutline = useCallback((id: string, fromSetlists = false) => {
     setOutlineOpenId(id);
+    setOutlineFromSetlists(fromSetlists);
     setOutlinesSection('sermons');
     setIsPracticeDetailOpen(false);
     if (window.location.hash !== '#outlines') window.history.pushState({ tab: 'outlines' }, '', '#outlines');
@@ -1747,6 +1759,11 @@ export default function App() {
             onSubViewChange={(hasActive) => {
               hasActiveSubViewRef.current = hasActive;
             }}
+            outlineIdByDate={outlineIdByDate}
+            birthdays={birthdays}
+            anniversaries={anniversaries}
+            onOpenOutline={offlineReadOnly ? undefined : id => openOutline(id, true)}
+            onOpenCelebrants={() => openCalendarNotification('birthday')}
             initialSelectedSetlistId={rememberedSetlists.current ? rememberedSetlists.current.ids.at(-1) || null : initialSelectedSetlistId || returnSetlistIdRef.current || savedSetlistScrollPosRef.current?.setlistId || setlistJourney?.setlistId}
             initialExpandedSetlistIds={rememberedSetlists.current?.ids}
             initialReadinessId={returnReadinessId}
@@ -1844,7 +1861,9 @@ export default function App() {
         ))}
 
         {currentTab === 'outlines' && <div key={currentUser.id} className="space-y-4">
-          <button type="button" className="ui-back" onClick={() => handleNavigateTab('settings')}>← Profile</button>
+          {outlineFromSetlists
+            ? <button type="button" className="ui-back" onClick={() => handleNavigateTab('home')}>← Setlists</button>
+            : <button type="button" className="ui-back" onClick={() => handleNavigateTab('settings')}>← Profile</button>}
           {outlinesSection === 'sermons' ? <SermonOutlines key={offlineReadOnly ? (offlineLibrary ? 'offline' : 'restoring') : 'online'} readOnly={offlineReadOnly} currentUser={currentUser} collapseSignal={collapseSignals.outlines}
             initialRows={offlineReadOnly ? offlineText?.outlines ?? [] : outlineCache.current?.userId === currentUser.id ? outlineCache.current.rows : undefined}
             onRowsChange={offlineReadOnly ? undefined : rows => { outlineCache.current = { userId: currentUser.id, rows }; }}
