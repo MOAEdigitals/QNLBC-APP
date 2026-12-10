@@ -11,7 +11,7 @@ test('Profile is the last bottom tab, shows the person\'s photo, and keeps Bible
  assert.match(nav,/tab\.id === 'settings' && activeTab === 'outlines'/);
  assert.match(nav,/data-profile-avatar/);
  const profile=readFileSync('src/components/ProfileHome.tsx','utf8');
- for(const label of ['Bible','Outlines','Notepad']) assert.ok(profile.includes(`['${label}', `));
+ for(const label of ['Bible','Reading Plans','Topics','My Study','Notes','Outlines']) assert.ok(profile.includes(`['${label}', `),label);
  for(const stat of ['Duties','Outlines','Verses']) assert.ok(profile.includes(`['${stat}', `));
  assert.match(profile,/My upcoming duties/);
  assert.doesNotMatch(profile,/Appearance|People & Accounts|Sign out/);
@@ -31,7 +31,9 @@ test('Back walks Bible to Profile to Schedules, and swipes stay within the botto
  assert.equal(swipeDestination('recognitions','anniversaries',1),null);
  assert.equal(swipeDestination('outlines',undefined,-1),null);
  const reader=readFileSync('src/features/bible/BibleReader.tsx','utf8');
- for(const layer of ["useBackLayer(mode !== 'Reader'","useBackLayer(mode === 'Reader' && searchOpen","useBackLayer(mode === 'Reader' && !!submitted","useBackLayer(mode === 'Reader' && !!openVerse"]) assert.ok(reader.includes(layer),layer);
+ for(const layer of ["useBackLayer(mode !== 'Reader'","useBackLayer(mode === 'Reader' && !!openVerse"]) assert.ok(reader.includes(layer),layer);
+ // Bible search is the app's top bar search, whose own Back layer closes and clears it.
+ assert.match(reader,/useHeaderSearch\(mode === 'Reader' \? \{ value: query/);
  assert.match(reader,/id="bible-chapter" data-no-swipe onTouchStart/);
 });
 

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useBackLayer } from '../../hooks/useBackLayer';
+import { useHeaderSearch } from '../../components/HeaderSearch';
 import { swipeDirection } from '../../utils/swipeNavigation';
-import { BookOpen, Bookmark, ChevronLeft, ChevronRight, Copy, LibraryBig, Search } from 'lucide-react';
+import { BookOpen, Bookmark, ChevronLeft, ChevronRight, Copy, LibraryBig } from 'lucide-react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { copyWithFeedback } from '../../services/clipboard';
 import { loadBible } from './data';
@@ -65,10 +66,10 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const [returnTo, setReturnTo] = useState<Exclude<typeof modes[number], 'Reader'> | null>(null);
   const toolScroll = useRef(0);
   const [panel, setPanel] = useState<'tools' | 'books' | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [passageTitle, setPassageTitle] = useState('');
   const [query, setQuery] = useState('');
-  const [submitted, setSubmitted] = useState('');
+  // Search lives in the top bar (the app's one search bar), per screen: Bible text, Topics, or My Study.
+  const [topicQuery, setTopicQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [collection, setCollection] = useState('');
   const [openVerse, setOpenVerse] = useState<string | null>(null);
@@ -119,8 +120,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   function showVerse(position: VerseRef, title = '') {
     if (mode !== 'Reader') { setReturnTo(mode); toolScroll.current = window.scrollY; }
     setReading(current => ({ ...current, position }));
-    setSubmitted('');
-    setSearchOpen(false);
+    setQuery('');
     setPassageTitle(title);
     setOpenVerse(null);
     setMode('Reader');
@@ -141,8 +141,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     if (!openRequest) return;
     setReading(current => ({ ...current, position: openRequest.ref, version: openRequest.language === 'tl' ? 'adb1905' : 'kjv', parallel: openRequest.language === 'both', parallelVersion: openRequest.language === 'both' ? 'adb1905' : current.parallelVersion }));
     setOpenVerse(null);
-    setSubmitted('');
-    setSearchOpen(false);
+    setQuery('');
     setPassageTitle('');
     setReturnTo(null);
     setMode('Reader');
@@ -238,17 +237,6 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     return () => cancelAnimationFrame(frame);
   }, [jump, bible, mode]);
 
-  function search(value: string) {
-    setNotice('');
-    setMode('Reader');
-    const target = parseReference(value);
-    if (!target) { setSubmitted(value.trim()); return; }
-    if (!chapterVerses(canonical, target).some(([number]) => number === target.verse)) {
-      setNotice('That verse could not be found. Check the book, chapter, and verse.');
-      return;
-    }
-    showVerse(target);
-  }
 
   function mark(position: VerseRef, changes: Partial<Mark>) {
     const id = referenceKey(position);
@@ -276,15 +264,22 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   function backToTool() {
     if (!returnTo) return;
     const top = toolScroll.current;
-    setMode(returnTo); setReturnTo(null); setOpenVerse(null); setSubmitted(''); setSearchOpen(false);
+    setMode(returnTo); setReturnTo(null); setOpenVerse(null); setQuery('');
     requestAnimationFrame(() => window.scrollTo({ top }));
   }
   useBackLayer(mode === 'Reader' && !!returnTo, backToTool);
-  useBackLayer(mode === 'Reader' && searchOpen, () => { setSearchOpen(false); setQuery(''); });
-  useBackLayer(mode === 'Reader' && !!submitted, () => setSubmitted(''));
   useBackLayer(mode === 'Reader' && !!openVerse, () => setOpenVerse(null));
   const chapterSwipe = useRef<{ x: number; y: number; time: number } | null>(null);
+  const typed = React.useDeferredValue(query).trim();
+  const typedRef = typed ? parseReference(typed) : null;
+  const typedRefFound = !!typedRef && chapterVerses(canonical, typedRef).some(([number]) => number === typedRef.verse);
+  // Keyword results show as you type (2+ letters); a reference like "Juan 3:16" offers to open it instead.
+  const submitted = mode === 'Reader' && !typedRef && typed.length >= 2 ? typed : '';
   const results = React.useMemo(() => bible && submitted ? searchBible(bible, submitted) : [], [bible, submitted]);
+  useHeaderSearch(mode === 'Reader' ? { value: query, onChange: setQuery, placeholder: 'Juan 3:16 or keyword', label: 'Search Bible' }
+    : mode === 'Topics' ? { value: topicQuery, onChange: setTopicQuery, placeholder: 'Search topics, e.g. faith, Abraham', label: 'Search topics' }
+    : mode === 'My Study' ? { value: collection, onChange: setCollection, placeholder: 'Search notes, tags, collections', label: 'Search My Study' }
+    : null);
   const activeRef = referenceKey(ref);
   const toolMode = mode !== 'Reader' ? mode : returnTo;
   const chapterLabel = referenceLabel(ref, version.language).replace(/:\d+$/, '');
@@ -296,7 +291,6 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
       {/* Back lives in the top bar (a chevron by the title). It returns to the tool a verse came from, then to Profile. */}
       {!onExitTool && mode !== 'Reader' && <button type="button" className="ui-back" onClick={() => setMode('Reader')}>← Reader</button>}
       <div className="ml-auto flex min-w-0 items-center gap-1.5">
-        {mode === 'Reader' && <button type="button" className={action} aria-label="Search Bible" aria-expanded={searchOpen} onClick={() => setSearchOpen(open => !open)}><Search aria-hidden="true" className="size-4" /></button>}
         {mode === 'Reader' && <button type="button" className={action} aria-label="Reading settings" aria-haspopup="dialog" onClick={() => setPanel('tools')}><LibraryBig aria-hidden="true" className="size-4" /></button>}
         {mode === 'Reader' && <select className={versionChip} aria-label="Translation" title={version.label} value={version.id} onChange={event => setReading(current => ({ ...current, version: event.target.value }))}>
           {bibleVersions.map(item => <option key={item.id} value={item.id} aria-label={item.label}>{item.shortLabel}</option>)}
@@ -324,14 +318,13 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     {syncError && <p role="status" className="text-sm">{syncError} <button type="button" className={action} onClick={() => setSyncAttempt(count => count + 1)}>Retry sync</button></p>}
     {markSyncError && <p role="status" className="text-sm">{markSyncError} <button type="button" className={action} onClick={() => setMarkAttempt(count => count + 1)}>Retry sync</button></p>}
     {toolMode && <div hidden={mode === 'Reader'}>{toolMode === 'Reading Plans' ? <section><h2 className="mb-3 text-lg font-bold">Reading Plans</h2><ReadingPlans userId={userId} language={version.language} onOpen={showVerse} /></section>
-      : toolMode === 'Topics' ? <BibleTopics open={showVerse} language={version.language} />
+      : toolMode === 'Topics' ? <BibleTopics open={showVerse} language={version.language} query={topicQuery} onQueryChange={setTopicQuery} />
       : <section className="space-y-3">
       <h2 className="text-lg font-bold">My Study</h2>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid gap-2">
         <select aria-label="Filter study entries" className={field} value={filter} onChange={event => setFilter(event.target.value)}>
           <option value="all">All entries</option><option value="bookmarks">Bookmarks</option><option value="highlights">Highlights</option><option value="notes">Notes</option><option value="collections">Collections</option>
         </select>
-        <input className={field} aria-label="Find collection, tag, or note" placeholder="Collection, tag, or note" value={collection} onChange={event => setCollection(event.target.value)} />
       </div>
       {displayedMarks.length === 0 && <p className="text-sm text-slate-500">No matching study entries.</p>}
       {displayedMarks.map(item => <button key={referenceKey(item.ref)} type="button" className="block w-full rounded-xl border border-slate-200 p-3 text-left dark:border-slate-700" onClick={() => showVerse(item.ref)}>
@@ -341,16 +334,14 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
       </button>)}
     </section>}</div>}
     {mode === 'Reader' && <>
-      {searchOpen && <form className="flex gap-2" onSubmit={event => { event.preventDefault(); search(query); }}>
-        <input autoFocus className={`${field} flex-1`} aria-label="Verse reference or keyword" value={query} onChange={event => setQuery(event.target.value)} placeholder="Juan 3:16 or keyword" />
-        <button className={action} disabled={!canonical || !query.trim()}>Find</button>
-      </form>}
+      {typedRef && (typedRefFound
+        ? <button type="button" className="ui-primary w-full" onClick={() => showVerse(typedRef)}>Open {referenceLabel(typedRef, version.language)}</button>
+        : <p role="status" className="text-sm">That verse could not be found. Check the book, chapter, and verse.</p>)}
       {notice && <p role="status" className="text-sm">{notice}</p>}
       {loadError && <div role="alert"><p>{loadError}</p><button className={action} type="button" onClick={() => setRetry(count => count + 1)}>Retry</button></div>}
       {!bible && !loadError && <p role="status">Loading Bible text…</p>}
       {submitted ? <section className="space-y-2">
         <h2 className="font-bold">Search results for “{submitted}”</h2>
-        <button type="button" className={action} onClick={() => setSubmitted('')}>Back to chapter</button>
         {!results.length && <p>No matching verses.</p>}
         {results.map(result => <button key={referenceKey(result.ref)} type="button" className="block w-full rounded-xl border border-slate-200 p-3 text-left dark:border-slate-700" onClick={() => showVerse(result.ref)}>
           <strong>{referenceLabel(result.ref, version.language)}</strong><span className="block text-sm">{result.text}</span>
