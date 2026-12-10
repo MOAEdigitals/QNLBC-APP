@@ -19,8 +19,9 @@ import { useSearchResultsScroll } from '../hooks/useSearchResultsScroll';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useDeferredValue, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Song, Setlist, SongAttachment, AttachmentCategory } from '../types';
-import { isPastDate, formatDateStr } from '../utils/dateUtils';
+import { Song, Setlist, SongAttachment, AttachmentCategory, type ChoirEntry, type PracticeGroupEntry, type SpecialNumberEntry } from '../types';
+import { upcomingSongAppearances, type SongAppearance } from '../utils/songUpcoming';
+import { isPastDate, formatDateStr, getTodayStr } from '../utils/dateUtils';
 import { formatDuplicateTitle } from '../utils/storage';
 import { uploadMediaToCloudStorage } from '../services/cloudMediaStorage';
 import { useTrackUpload } from '../hooks/useTrackUpload';
@@ -156,6 +157,11 @@ interface SongsTabProps {
   returnSetlistId?: string | null;
   onBackToSetlist?: () => void;
   onFinishReadinessRepair?: () => void;
+  /** "Coming up" in an open song: Song Numbers, Choir and Practice entries for it, and what opens each. */
+  specialNumbers?: SpecialNumberEntry[];
+  choirEntries?: ChoirEntry[];
+  practiceEntries?: PracticeGroupEntry[];
+  onOpenAppearance?: (appearance: SongAppearance) => void;
 }
 
 export const SongsTab: React.FC<SongsTabProps> = ({
@@ -164,6 +170,10 @@ export const SongsTab: React.FC<SongsTabProps> = ({
   songs: persistedSongs,
   canManageCategories = false,
   setlists,
+  specialNumbers,
+  choirEntries,
+  practiceEntries,
+  onOpenAppearance,
   onSaveSong,
   onBatchSaveSongs,
   onDeleteSong,
@@ -1601,6 +1611,26 @@ if (isEditing && !savingSongRef.current) {
                         })()}
                       </div>
                     )}
+
+                    {/* Coming up: where this song is scheduled next (Setlists, Song Numbers, Choir, Practice) */}
+                    {(() => {
+                      const appearances = upcomingSongAppearances(song, { setlists, specialNumbers, choir: choirEntries, practice: practiceEntries }, getTodayStr());
+                      if (!appearances.length) return null;
+                      return (
+                        <section aria-label="Coming up" className="space-y-2" data-song-coming-up>
+                          <h5 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Coming up</h5>
+                          <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                            {appearances.map(item => (
+                              <button key={`${item.kind}-${item.id}`} type="button" disabled={!onOpenAppearance} onClick={(event) => { event.stopPropagation(); onOpenAppearance?.(item); }}
+                                className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                                <span className="min-w-0 truncate font-medium text-slate-900 dark:text-white">{item.label}</span>
+                                <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{formatDateStr(item.date)}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </section>
+                      );
+                    })()}
 
                     {/* Categorized Attachments (Plus One & Minus One) */}
                     {hasAttachments && !readOnly && (

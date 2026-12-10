@@ -111,6 +111,9 @@ interface SpecialNumberTabProps {
   onActivityRequestHandled?: () => void;
   songNumberRequest?: { id: string } | null;
   onSongNumberRequestHandled?: () => void;
+  /** Opens one Choir or Practice entry (from a song's Coming up list). */
+  entryRequest?: { subtab: 'choir' | 'practice'; id: string } | null;
+  onEntryRequestHandled?: () => void;
   readOnly?: boolean;
   offlineActivities?: ChurchActivity[];
   birthdays?: BirthdayCelebrant[];
@@ -196,6 +199,8 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
   onActivityRequestHandled,
   songNumberRequest,
   onSongNumberRequestHandled,
+  entryRequest,
+  onEntryRequestHandled,
 }) => {
   // Schedules subtabs: Song Numbers (default), Practice, Choir, Outlines, Activities.
   // Keep the existing schedules key so saved selections and song data stay compatible.
@@ -240,6 +245,16 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
 
   // Practice state
   const [selectedPracticeId, setSelectedPracticeId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!entryRequest) return;
+    setActiveSubTab(entryRequest.subtab);
+    if (entryRequest.subtab === 'practice') setSelectedPracticeId(entryRequest.id);
+    else {
+      setSelectedChoirId(entryRequest.id);
+      window.setTimeout(() => document.getElementById(`choir-card-${entryRequest.id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120);
+    }
+    onEntryRequestHandled?.();
+  }, [entryRequest, setActiveSubTab, onEntryRequestHandled]);
 
   useLayoutEffect(() => {
     onPracticeDetailChange?.(activeSubTab === 'practice' && Boolean(selectedPracticeId));
