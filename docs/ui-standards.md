@@ -24,3 +24,7 @@ Every new screen, sheet, search or open panel must register with `useBackLayer`,
 - **Tap** a verse: select it and show its tools (bookmark, copy, share, highlight, note, collections, study). Tap again or Back to close.
 - **Long-press**: native text selection for copying; it never navigates.
 - Elements that handle their own horizontal gestures set `data-no-swipe`.
+
+Notifications: one bell, top right of the header, with the unread count, on every bottom-bar tab and the Profile page. It is hidden on detail pages (the Bible/Sermons screens and the Settings page) and there is no second Notifications button anywhere. Notification preferences (sound, daily verse on/off, time and language) live in Settings → Notifications. Admins send a Bible verse from the Bible's tools (Send verse).
+
+Profile opens Bible and Sermon outlines as separate screens, so those screens have no Bible/Sermons switch; "Insert in outline" from a verse still jumps straight to Sermons.

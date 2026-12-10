@@ -13,7 +13,8 @@ function Language({ value, change }: { value: BibleLanguage; change: (language: 
   </select></label>;
 }
 
-export default function BibleReminders({ userId, isAdmin, books }: { userId: string; isAdmin: boolean; books: Record<string, BibleText> }) {
+/** `daily`: the person's own daily-verse settings (shown in Settings → Notifications). `send`: the admin verse sender (shown in the Bible). */
+export default function BibleReminders({ userId, isAdmin, books, show = 'all' }: { userId: string; isAdmin: boolean; books: Record<string, BibleText>; show?: 'all' | 'daily' | 'send' }) {
   const [settings, setSettings] = useState<BibleReminder>(defaultBibleReminder);
   const [ready, setReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -35,11 +36,11 @@ export default function BibleReminders({ userId, isAdmin, books }: { userId: str
     void loadBibleReminder(userId).then(value => {
       if (live) { setSettings(value); setReady(true); setMessage(''); }
     }, () => { if (live) { setReady(false); setMessage('Settings are unavailable. Connect and retry.'); } });
-    if (isAdmin) void loadBibleRecipients().then(value => {
+    if (isAdmin && show !== 'daily') void loadBibleRecipients().then(value => {
       if (live) { setRecipients(value); setRecipientError(false); }
     }, () => { if (live) setRecipientError(true); });
     return () => { live = false; };
-  }, [userId, isAdmin, attempt]);
+  }, [userId, isAdmin, attempt, show]);
 
   const ref = parseReference(verse);
   const preview = ref ? bilingualVerse(books, ref) : null;
@@ -60,7 +61,7 @@ export default function BibleReminders({ userId, isAdmin, books }: { userId: str
   }
 
   return <div className="space-y-5">
-    <form className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-800" onSubmit={async event => {
+    {show !== 'send' && <form className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-800" onSubmit={async event => {
       event.preventDefault();
       if (!ready || busy) return;
       setBusy(true);
@@ -77,8 +78,8 @@ export default function BibleReminders({ userId, isAdmin, books }: { userId: str
       </div>
       {message && <p role="status" className="text-sm">{message}</p>}
       {ready ? <button className={action} disabled={busy}>Save reminders</button> : <button type="button" className={action} onClick={() => setAttempt(value => value + 1)}>Retry loading</button>}
-    </form>
-    {isAdmin && <form className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-800" onSubmit={send}>
+    </form>}
+    {isAdmin && show !== 'daily' && <form className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-800" onSubmit={send}>
       <h2 className="font-bold">Send a Bible verse</h2>
       <label className="grid gap-1 text-sm">Verse reference<input className={field} placeholder="Juan 3:16" value={verse} onChange={event => setVerse(event.target.value)} required /></label>
       <Language value={language} change={setLanguage} />

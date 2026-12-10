@@ -191,6 +191,7 @@ export default function App() {
   const [pendingOutlineVerse, setPendingOutlineVerse] = useState('');
   const [bibleRequest, setBibleRequest] = useState<BibleOpenRequest | null>(null);
   const hideMainHeader = currentTab === 'settings' && isSettingsSectionOpen;
+  // One notification bell, top right on every bottom-bar tab and the Profile page; hidden on detail pages (Bible, Settings).
   // Profile tab: its own page first; Settings opens from the header gear as a separate page.
   const [profileView, setProfileView] = useState<'home' | 'settings'>('home');
   const [settingsStartSection, setSettingsStartSection] = useState<string | null>(null);
@@ -1666,9 +1667,9 @@ export default function App() {
         <Navbar
           online={isAndroidOfflineLibrary() ? !offlineReadOnly : undefined}
           currentTab={currentTab}
-          title={currentTab === 'settings' && profileView === 'settings' ? 'Settings' : undefined}
+          title={currentTab === 'settings' && profileView === 'settings' ? 'Settings' : currentTab === 'outlines' && outlinesSection === 'sermons' ? 'Sermon outlines' : undefined}
           onOpenSettings={currentTab === 'settings' && profileView === 'home' ? () => openSettingsPage() : undefined}
-          onOpenNotifications={offlineReadOnly ? undefined : () => { setNotificationInboxOpen(true); void notifications.refresh(); }}
+          onOpenNotifications={offlineReadOnly || currentTab === 'outlines' || (currentTab === 'settings' && profileView === 'settings') ? undefined : () => { setNotificationInboxOpen(true); void notifications.refresh(); }}
           onOpenNotepad={() => { setSupperRequest(0); setNotepadOpen(true); }}
           unreadNotifications={notifications.unreadCount}
         />
@@ -1819,10 +1820,6 @@ export default function App() {
 
         {currentTab === 'outlines' && <div key={currentUser.id} className="space-y-4">
           <button type="button" className="ui-back" onClick={() => handleNavigateTab('settings')}>← Profile</button>
-          <nav aria-label="Bible sections" className="app-subtabs app-subtabs-joined ui-revamp mx-auto flex w-full max-w-[640px]">
-            <button type="button" className="ui-category-pill app-subtab" aria-pressed={outlinesSection === 'bible'} onClick={() => { setPendingOutlineVerse(''); setOutlinesSection('bible'); }}>Bible</button>
-            <button type="button" className="ui-category-pill app-subtab" aria-pressed={outlinesSection === 'sermons'} onClick={() => setOutlinesSection('sermons')}>Sermons</button>
-          </nav>
           {outlinesSection === 'sermons' ? <SermonOutlines key={offlineReadOnly ? (offlineLibrary ? 'offline' : 'restoring') : 'online'} readOnly={offlineReadOnly} currentUser={currentUser} collapseSignal={collapseSignals.outlines}
             initialRows={offlineReadOnly ? offlineText?.outlines ?? [] : outlineCache.current?.userId === currentUser.id ? outlineCache.current.rows : undefined}
             onRowsChange={offlineReadOnly ? undefined : rows => { outlineCache.current = { userId: currentUser.id, rows }; }}
