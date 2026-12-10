@@ -176,12 +176,20 @@ test('the reader opens the exact notification verse, retains it on language swit
       comparison.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
     });
     assert.match(verse.textContent!, /believeth on him/i);
+    // One tap opens the verse actions sheet (after the double-tap window).
     await act(async () => verse.querySelector('button')!.click());
+    await act(() => new Promise(resolve => setTimeout(resolve, 300)));
     await click('Insert in outline');
     assert.match(inserted, /Juan 3:16 \(ADB\)/);
-    await click('Bookmark');
+    // Bookmark and highlight are one: a colour dot in the sheet saves the verse.
+    await click('Highlight green');
     await act(() => new Promise(resolve => setTimeout(resolve, 900)));
-    assert.deepEqual(uploads.map(({ userId, key, mark }) => [userId, key, mark?.bookmark]), [['fixture', 'JHN.3.16', true]]);
+    assert.deepEqual(uploads.map(({ userId, key, mark }) => [userId, key, mark?.color]), [['fixture', 'JHN.3.16', 'green']]);
+    assert.equal(dom.window.localStorage.getItem('qnlbc-bible-last-color'), 'green');
+    // Double-tap a verse toggles a highlight in the last colour used.
+    const verse15 = document.getElementById('bible-verse-JHN.3.15')!.querySelector('button')!;
+    await act(async () => { verse15.click(); verse15.click(); });
+    assert.match(document.getElementById('bible-verse-JHN.3.15')!.className, /emerald/);
     assert.match(document.getElementById('bible-verse-JHN.3.17')!.className, /emerald/);
     // Bible tools open from Profile tiles (modeRequest); the reader has no tool list of its own.
     await act(async () => root.render(React.createElement(exports.default, { userId: 'fixture', modeRequest: { mode: 'Reading Plans' }, onModeHandled() {}, onExitTool() {} })));
@@ -201,7 +209,7 @@ test('the reader opens the exact notification verse, retains it on language swit
     await act(async () => root.render(React.createElement(exports.default, { key: 'another-account', userId: 'another-account', modeRequest: { mode: 'Reading Plans' }, onModeHandled() {} })));
     assert.equal(firstDay().checked, false);
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('qnlbc-bible-study:another-account')!).marks, {});
-    assert.equal(JSON.parse(dom.window.localStorage.getItem('qnlbc-bible-study:fixture')!).marks['JHN.3.16'].bookmark, true);
+    assert.equal(JSON.parse(dom.window.localStorage.getItem('qnlbc-bible-study:fixture')!).marks['JHN.3.16'].color, 'green');
   } finally {
     await act(() => root.unmount());
     dom.window.close();

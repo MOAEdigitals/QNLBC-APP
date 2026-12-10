@@ -4,9 +4,11 @@ import { X } from 'lucide-react';
 import { useBackLayer } from '../hooks/useBackLayer';
 import { isTopModal, useModalFocus } from '../hooks/useModalFocus';
 
-export function BottomSheet({ open, title, children, onClose, onBack, role = 'dialog', dismissible = true }: {
+export function BottomSheet({ open, title, children, onClose, onBack, role = 'dialog', dismissible = true, light = false }: {
   open: boolean; title: string; children: React.ReactNode; onClose: () => void;
   onBack?: () => void; role?: 'dialog' | 'alertdialog'; dismissible?: boolean;
+  /** Lighter backdrop so the page behind (e.g. the Bible text) stays readable. */
+  light?: boolean;
 }) {
   const id = useId();
   const sheet = useRef<HTMLDivElement>(null);
@@ -58,7 +60,7 @@ export function BottomSheet({ open, title, children, onClose, onBack, role = 'di
     };
   }, [open]);
   if (!open && (!present || reduceMotion)) return null;
-  return createPortal(<div className="ui-bottom-sheet-backdrop" inert={!open} data-leaving={leaving || undefined} data-no-swipe onPointerDown={event => { if (event.target === event.currentTarget) close(); }}>
+  return createPortal(<div className="ui-bottom-sheet-backdrop" data-light={light || undefined} inert={!open} data-leaving={leaving || undefined} data-no-swipe onPointerDown={event => { if (event.target === event.currentTarget) close(); }}>
     <div ref={sheet} role={role} aria-modal="true" aria-labelledby={id} tabIndex={-1} className="ui-bottom-sheet" data-leaving={leaving || undefined} style={offset ? { transform: `translateY(${offset}px)` } : undefined}>
       <header className="ui-sheet-header" onPointerDown={event => {
         if (event.button !== 0 || (event.target as Element).closest('button')) return;

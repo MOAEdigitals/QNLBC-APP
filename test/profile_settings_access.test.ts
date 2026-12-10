@@ -31,7 +31,7 @@ test('Back walks Bible to Profile to Schedules, and swipes stay within the botto
  assert.equal(swipeDestination('recognitions','anniversaries',1),null);
  assert.equal(swipeDestination('outlines',undefined,-1),null);
  const reader=readFileSync('src/features/bible/BibleReader.tsx','utf8');
- for(const layer of ["useBackLayer(mode !== 'Reader'","useBackLayer(mode === 'Reader' && !!openVerse"]) assert.ok(reader.includes(layer),layer);
+ for(const layer of ["useBackLayer(mode !== 'Reader'","<BottomSheet open={!!sheetPosition}"]) assert.ok(reader.includes(layer),layer); // the verse actions sheet owns its Back layer
  // Bible search is the app's top bar search, whose own Back layer closes and clears it.
  assert.match(reader,/useHeaderSearch\(mode === 'Reader' \? \{ value: query/);
  assert.match(reader,/id="bible-chapter" data-no-swipe onTouchStart/);
