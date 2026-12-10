@@ -129,10 +129,9 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   const itemIcon = (item: ChecklistItem) => item.id === 'bible' ? BookOpen : item.id === 'outline' ? FileText : item.id.startsWith('choir') ? Users : item.id.startsWith('sn') || item.id === 'special-number' ? Mic2 : ListMusic;
 
   const stats: Array<[string, number | string | null, () => void]> = [
-    // Personal numbers (Marius, Dec 10): marked verses, finished reading plans, upcoming duties, Bible reading streak.
+    // Personal numbers (Marius, Dec 10): marked verses, finished reading plans, Bible reading streak (no Duties count; the timeline below shows them).
     ['Verses', verses, () => onOpenBibleTool('My Study')],
     ['Plans', plansDone, () => onOpenBibleTool('Reading Plans')],
-    ['Duties', duties.length, () => document.getElementById('profile-duties')?.scrollIntoView({ behavior: 'smooth', block: 'center' })],
     ['Streak', streak, onOpenBible],
   ];
   // One grid of same-size rectangle tiles (icon and name, no caption). Order (Marius, Dec 10): Bible, Reading Plans, Topics / My Study, Notes (Notepad), Outlines.
@@ -150,7 +149,7 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
         <div className="size-20 shrink-0 overflow-hidden rounded-full bg-[var(--ui-primary)] text-white grid place-items-center text-3xl font-bold ring-2 ring-[var(--ui-primary)] ring-offset-2 ring-offset-white dark:ring-offset-[#0a0f1d]">
           {avatar ? <img src={avatar} alt="" referrerPolicy="no-referrer" className="size-full object-cover" /> : <span>{name.substring(0, 1).toUpperCase()}</span>}
         </div>
-        <div className="grid flex-1 grid-cols-4 text-center">
+        <div className="grid flex-1 grid-cols-3 text-center">
           {stats.map(([label, value, open]) => (
             <button key={label} type="button" onClick={open} aria-label={`${label}: ${value ?? 'not loaded'}`} className="flex min-h-11 flex-col items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">
               <span className="text-lg font-bold text-slate-900 dark:text-white">{value ?? '–'}</span>
