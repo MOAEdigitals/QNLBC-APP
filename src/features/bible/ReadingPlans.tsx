@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { VerseRef } from './model';
-import { passageLabel, readingPlanStorageKey, readingPlans, upgradePlanProgress, type PlanPassage } from './readingPlanCatalog';
+import { passageLabel, readingPlanStorageKey, readingPlans, setPlanDay, upgradePlanProgress, type PlanPassage } from './readingPlanCatalog';
 
 export default function ReadingPlans({ userId, language, onOpen }: { userId: string; language: string; onOpen: (ref: VerseRef, title: string) => void }) {
   const key = readingPlanStorageKey(userId);
@@ -10,8 +10,7 @@ export default function ReadingPlans({ userId, language, onOpen }: { userId: str
   });
   const [notice, setNotice] = useState('');
   function toggle(id: string, index: number) {
-    const previous = progress[id] ?? [];
-    const next = { ...progress, [id]: previous.includes(index) ? previous.filter(day => day !== index) : [...previous, index] };
+    const next = setPlanDay(progress, id, index, !progress[id]?.includes(index));
     setProgress(next);
     try { localStorage.setItem(key, JSON.stringify(next)); setNotice(''); }
     catch { setNotice('This device could not save your reading progress.'); }

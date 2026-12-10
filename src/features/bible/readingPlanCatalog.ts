@@ -115,7 +115,42 @@ export const readingPlans: Plan[] = [
   ...extraReadingPlans,
 ];
 
+// The same reading can sit in more than one plan (Ruth in Major Figures and Women of the Bible, Isaiah in both prophet
+// plans...). Plans stay separate, but a day checked in one is checked in every plan with exactly the same passages
+// (Marius, Dec 10). Matching on passages, not names, keeps different people with one name (the two Josephs) apart.
+const passageKey = (passages: PlanPassage[]) => passages.map(({ book, startChapter, endChapter, startVerse, endVerse }) =>
+  `${book}.${startChapter}.${startVerse ?? ''}-${endChapter}.${endVerse ?? ''}`).join(';');
+const daysByPassage = new Map<string, [planId: string, day: number][]>();
+for (const plan of readingPlans) plan.days.forEach((day, index) => {
+  const key = passageKey(day.passages);
+  daysByPassage.set(key, [...daysByPassage.get(key) ?? [], [plan.id, index]]);
+});
+/** Every plan day with the same passages as this one, itself included. */
+export function linkedPlanDays(planId: string, day: number): [planId: string, day: number][] {
+  const plan = readingPlans.find(item => item.id === planId);
+  return plan?.days[day] ? daysByPassage.get(passageKey(plan.days[day].passages)) ?? [[planId, day]] : [[planId, day]];
+}
+/** Check or uncheck a day, and the same reading in every other plan. */
+export function setPlanDay(progress: Record<string, number[]>, planId: string, day: number, done: boolean) {
+  const next = { ...progress };
+  for (const [id, index] of linkedPlanDays(planId, day)) {
+    const days = (next[id] ?? []).filter(item => item !== index);
+    next[id] = done ? [...days, index] : days;
+  }
+  return next;
+}
+function shareLinkedDays(progress: Record<string, number[]>) {
+  let next = progress;
+  for (const [id, days] of Object.entries(progress)) for (const day of days) {
+    if (linkedPlanDays(id, day).some(([other, index]) => !next[other]?.includes(index))) next = setPlanDay(next, id, day, true);
+  }
+  return next;
+}
+
 export function upgradePlanProgress(progress: Record<string, number[]>) {
+  return shareLinkedDays(upgradeMiracles(progress));
+}
+function upgradeMiracles(progress: Record<string, number[]>) {
   if (progress['miracles-of-jesus'] || !Array.isArray(progress.miracles)) return progress;
   // Only transfer days whose full passage matches the old reading.
   const matchingDays = [[0, 0], [1, 11], [4, 15], [5, 24]];

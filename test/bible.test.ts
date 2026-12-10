@@ -8,7 +8,7 @@ import ts from 'typescript';
 import { parseBibleXml } from '../scripts/import-bible.mjs';
 import * as model from '../src/features/bible/model.ts';
 import { dailyBibleVerses, selectDailyVerse } from '../src/features/bible/daily.ts';
-import { passageLabel, readingPlanStorageKey, readingPlans, upgradePlanProgress } from '../src/features/bible/readingPlanCatalog.ts';
+import { linkedPlanDays, passageLabel, readingPlanStorageKey, readingPlans, setPlanDay, upgradePlanProgress } from '../src/features/bible/readingPlanCatalog.ts';
 import * as markSync from '../src/features/bible/markSync.ts';
 import { searchTopics, topicReference, type Topic } from '../src/features/bible/topics.ts';
 const { adjacentChapter, bibleVersions, parseReference, referenceKey, searchBible } = model;
@@ -158,7 +158,7 @@ test('the reader opens the exact notification verse, retains it on language swit
   const planSource = readFileSync('src/features/bible/ReadingPlans.tsx', 'utf8');
   const compilerOptions = { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true };
   runInNewContext(ts.transpileModule(planSource, { compilerOptions }).outputText, {
-    exports: planExports, require: (name: string) => name === './readingPlanCatalog' ? { passageLabel, readingPlanStorageKey, readingPlans, upgradePlanProgress } : mocks[name], localStorage: dom.window.localStorage,
+    exports: planExports, require: (name: string) => name === './readingPlanCatalog' ? { passageLabel, readingPlanStorageKey, readingPlans, setPlanDay, upgradePlanProgress } : mocks[name], localStorage: dom.window.localStorage,
   });
   mocks['./ReadingPlans'] = planExports;
   const buffer = readFileSync('src/features/bible/BibleReader.tsx', 'utf8');
@@ -320,4 +320,17 @@ test('the Bible screens keep members inside the app: no links to outside sites',
     const source = readFileSync(new URL(`../src/features/bible/${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /<a\b|href=|target="_blank"|window\.open|https?:\/\//, file);
   }
+});
+
+test('the same reading in two plans is checked in both (Marius, Dec 10)', () => {
+  const day = (planId: string, title: string) => readingPlans.find(plan => plan.id === planId)!.days.findIndex(item => item.title === title);
+  const ruth = day('characters-major', 'Ruth');
+  assert.deepEqual(linkedPlanDays('characters-major', ruth), [['characters-major', ruth], ['women-of-the-bible', day('women-of-the-bible', 'Ruth and Naomi')]]);
+  const checked = setPlanDay({}, 'characters-major', ruth, true);
+  assert.ok(checked['women-of-the-bible'].includes(day('women-of-the-bible', 'Ruth and Naomi')));
+  assert.deepEqual(setPlanDay(checked, 'women-of-the-bible', day('women-of-the-bible', 'Ruth and Naomi'), false), { 'characters-major': [], 'women-of-the-bible': [] });
+  // Matched by passages, not names: the two Josephs stay apart.
+  assert.equal(linkedPlanDays('characters-major', day('characters-major', 'Joseph')).length, 1);
+  // Progress saved before linking is shared when loaded.
+  assert.ok(upgradePlanProgress({ 'characters-minor': [day('characters-minor', 'Hagar')] })['women-of-the-bible'].includes(day('women-of-the-bible', 'Hagar')));
 });
