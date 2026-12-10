@@ -82,7 +82,7 @@ export function bibleStreak(days: string[], today: string): number {
   return count;
 }
 
-/** Verses the person marked in the Bible (bookmark, highlight, note, tag or collection), from this device's synced study data. */
+/** Verses the person marked in the Bible (highlight or note; Tags and Collections removed Dec 10), from this device's synced study data. */
 export function markedVerseCount(study: { marks?: Record<string, { bookmark?: boolean; color?: string; note?: string; tags?: string; collections?: string[] }> } | null): number {
-  return Object.values(study?.marks ?? {}).filter(item => item.bookmark || item.color || item.note?.trim() || item.tags?.trim() || item.collections?.length).length;
+  return Object.values(study?.marks ?? {}).filter(item => item.bookmark || item.color || item.note?.trim()).length;
 }

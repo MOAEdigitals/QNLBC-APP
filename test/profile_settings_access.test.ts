@@ -92,7 +92,9 @@ test('Back from a verse opened in a Bible tool returns to that tool, and Profile
   const study = readFileSync('src/features/bible/VerseStudy.tsx', 'utf8');
   assert.doesNotMatch(study, /Source: |Strong’s lookup|Matthew Henry/);
   assert.doesNotMatch(study, /Scofield|Robertson|Spurgeon/);
-  assert.ok(study.indexOf('<Commentaries reference') < study.indexOf('Original word</h4>') && study.indexOf('Original word</h4>') < study.indexOf('Cross-references <span'), 'Commentary, then Original word, then cross-references');
+  assert.ok(study.indexOf('<Commentaries reference') < study.indexOf('>Hebrew/Greek meaning</summary>') && study.indexOf('>Hebrew/Greek meaning</summary>') < study.indexOf('Cross-references <span'), 'Commentary, then Hebrew/Greek meaning, then cross-references');
+  // Hebrew/Greek meaning (was "Original word") stays collapsed until opened (Marius, Dec 10).
+  assert.match(study, /<details className="space-y-2" open=\{view.words\}[\s\S]{0,120}?<summary[^>]*>Hebrew\/Greek meaning/);
   assert.match(study, /<details className="space-y-2" open=\{view.crossRefs\}[\s\S]{0,120}?<summary[^>]*>Cross-references/);
   // Back from a verse opened in Study returns to that verse with Study open as it was (Marius, Dec 10).
   assert.match(reader, /useBackLayer\(mode === 'Reader' && studyDepth > 0, backToStudy\)/);
@@ -106,4 +108,9 @@ test('Back from a verse opened in a Bible tool returns to that tool, and Profile
 test('commentary text has a clear hierarchy', () => {
   const study = readFileSync('src/features/bible/VerseStudy.tsx', 'utf8');
   for (const piece of ["kind: 'section'", "kind: 'footnote'", 'Read more', 'Show less', 'Note on {referenceLabel(seeRef)}', 'aria-label="Commentary"']) assert.ok(study.includes(piece), piece);
+});
+
+test('Tags and Collections are gone from the Bible UI (Marius, Dec 10)', () => {
+  const reader = readFileSync('src/features/bible/BibleReader.tsx', 'utf8');
+  assert.doesNotMatch(reader, /<option value="collections">|Search notes, tags, collections|item\.collections \?\? \[\]\)\]\.some/);
 });
