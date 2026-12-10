@@ -1740,6 +1740,7 @@ export default function App() {
           onOpenOutline={openOutline}
           onOpenVerse={ref => { setBibleRequest({ notificationId: '', ref, language: 'both' }); handleNavigateTab('outlines'); }}
           onOpenReadingPlans={() => { handleNavigateTab('outlines'); setBibleModeRequest({ mode: 'Reading Plans' }); }}
+          onOpenBibleTool={mode => { handleNavigateTab('outlines'); setBibleModeRequest({ mode }); }}
         />}
         {currentTab === 'settings' && profileView === 'settings' && !isSettingsSectionOpen && <header className="mb-4">
           <button type="button" className="ui-back" onClick={() => setProfileView('home')}>← Profile</button>
@@ -1885,7 +1886,7 @@ export default function App() {
             initialRows={offlineReadOnly ? offlineText?.outlines ?? [] : outlineCache.current?.userId === currentUser.id ? outlineCache.current.rows : undefined}
             onRowsChange={offlineReadOnly ? undefined : rows => { outlineCache.current = { userId: currentUser.id, rows }; }}
             pendingVerse={pendingOutlineVerse} onVerseHandled={() => setPendingOutlineVerse('')} openId={outlineOpenId} onOpenHandled={() => setOutlineOpenId(null)} onContentChanged={scheduleOfflineSync} />
-            : <BibleReader userId={currentUser.id} isAdmin={currentUser.role === 'admin'} readOnly={offlineReadOnly} openRequest={bibleRequest} onRequestHandled={() => setBibleRequest(null)} modeRequest={bibleModeRequest} onModeHandled={() => setBibleModeRequest(null)} onInsertVerse={!offlineReadOnly && currentUser.active && (currentUser.role === 'admin' || currentUser.permissions?.canAdd || currentUser.permissions?.canEdit) ? text => {
+            : <BibleReader userId={currentUser.id} isAdmin={currentUser.role === 'admin'} readOnly={offlineReadOnly} openRequest={bibleRequest} onRequestHandled={() => setBibleRequest(null)} modeRequest={bibleModeRequest} onModeHandled={() => setBibleModeRequest(null)} onExitTool={() => handleNavigateTab('settings')} onInsertVerse={!offlineReadOnly && currentUser.active && (currentUser.role === 'admin' || currentUser.permissions?.canAdd || currentUser.permissions?.canEdit) ? text => {
               setPendingOutlineVerse(text);
               setOutlinesSection('sermons');
             } : undefined} />}

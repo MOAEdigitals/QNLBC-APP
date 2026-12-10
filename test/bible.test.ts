@@ -160,13 +160,13 @@ test('the reader opens the exact notification verse, retains it on language swit
     assert.equal(activeVerse(), 'bible-verse-JHN.3.16');
     assert.match(document.getElementById('bible-verse-JHN.3.16')!.textContent!, /God so loved the world/i);
     assert.equal([...document.querySelectorAll('button')].some(button => button.textContent === 'Reading Plans'), false);
-    await click('Bible tools');
+    await click('Reading settings');
     await click('Read in Tagalog');
     assert.equal(activeVerse(), 'bible-verse-JHN.3.16');
     const verse = document.getElementById('bible-verse-JHN.3.16')!;
     assert.match(verse.textContent!, /Dios/i);
     await click('Parallel');
-    await click('Close Bible tools');
+    await click('Close Reading settings');
     assert.match(verse.textContent!, /God so loved the world/i);
     assert.doesNotMatch(verse.textContent!, /\b(?:ADB|KJV)\b/);
     const comparison = document.querySelector<HTMLSelectElement>('select[aria-label="Compare with"]')!;
@@ -182,8 +182,9 @@ test('the reader opens the exact notification verse, retains it on language swit
     await act(() => new Promise(resolve => setTimeout(resolve, 900)));
     assert.deepEqual(uploads.map(({ userId, key, mark }) => [userId, key, mark?.bookmark]), [['fixture', 'JHN.3.16', true]]);
     assert.match(document.getElementById('bible-verse-JHN.3.17')!.className, /emerald/);
-    await click('Bible tools');
-    await click('Reading Plans');
+    // Bible tools open from Profile tiles (modeRequest); the reader has no tool list of its own.
+    await act(async () => root.render(React.createElement(exports.default, { userId: 'fixture', modeRequest: { mode: 'Reading Plans' }, onModeHandled() {}, onExitTool() {} })));
+    assert.ok([...document.querySelectorAll('button')].some(button => button.textContent === 'Profile'), 'a tool opened from Profile offers ← Profile');
     const firstDay = () => document.querySelector<HTMLInputElement>('input[aria-label="Complete day 1: The Word Became Flesh"]')!;
     await act(async () => firstDay().click());
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('qnlbc-bible-plans:fixture')!).john, [0]);
@@ -194,8 +195,7 @@ test('the reader opens the exact notification verse, retains it on language swit
     assert.equal(document.querySelector<HTMLSelectElement>('select[aria-label="Translation"]')!.value, 'kjv');
     assert.equal(document.querySelector<HTMLSelectElement>('select[aria-label="Compare with"]')!.value, 'adb1905');
     assert.equal(activeVerse(), 'bible-verse-JHN.3.16');
-    await click('Bible tools');
-    await click('Reading Plans');
+    await act(async () => root.render(React.createElement(exports.default, { key: 'another-account', userId: 'another-account', modeRequest: { mode: 'Reading Plans' }, onModeHandled() {} })));
     assert.equal(firstDay().checked, false);
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('qnlbc-bible-study:another-account')!).marks, {});
     assert.equal(JSON.parse(dom.window.localStorage.getItem('qnlbc-bible-study:fixture')!).marks['JHN.3.16'].bookmark, true);

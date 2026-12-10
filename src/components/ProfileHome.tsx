@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Cake, ChevronRight, FileText, ListMusic, NotebookPen } from 'lucide-react';
+import { BookOpen, BookMarked, CalendarCheck, Cake, ChevronRight, FileText, ListMusic, NotebookPen, Send, Tags } from 'lucide-react';
 import type { AnniversaryCelebrant, BirthdayCelebrant, Setlist, UserAccount } from '../types';
 import type { SermonOutline } from '../features/sermons/model';
 import { nextPlanReading, passageLabel, readingPlanStorageKey, upgradePlanProgress } from '../features/bible/readingPlanCatalog';
@@ -51,6 +51,8 @@ interface ProfileHomeProps {
   onOpenOutline: (id: string) => void;
   onOpenVerse: (ref: VerseRef, title: string) => void;
   onOpenReadingPlans: () => void;
+  /** Bible tools as Profile tiles; Send verse is for admins. */
+  onOpenBibleTool: (mode: 'My Study' | 'Topics' | 'Reading Plans' | 'Send verse') => void;
 }
 
 const sundayFormat = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
@@ -76,7 +78,7 @@ const SundayLine: React.FC<{ icon: React.ElementType; label: string; detail: str
 };
 
 /** The Profile tab's own page: who is signed in, their numbers, personal tools and upcoming duties. Settings sits behind the header gear. */
-export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSavedVerses, onOpenSermons, onOpenNotepad, onEditProfile, onOpenNotifications, onOpenDuty, setlists, birthdays, anniversaries, onOpenSetlist, onOpenCelebrants, onOpenOutline, onOpenVerse, onOpenReadingPlans }) => {
+export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSavedVerses, onOpenSermons, onOpenNotepad, onEditProfile, onOpenNotifications, onOpenDuty, setlists, birthdays, anniversaries, onOpenSetlist, onOpenCelebrants, onOpenOutline, onOpenVerse, onOpenReadingPlans, onOpenBibleTool }) => {
   const name = currentUser.displayName || currentUser.username;
   const avatar = currentUser.avatar || currentUser.avatarUrl;
   const role = currentUser.role === 'admin' ? 'Admin' : 'Member';
@@ -112,6 +114,13 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
     ['Bible', 'Read', BookOpen, onOpenBible],
     ['Outlines', 'Sermons', FileText, onOpenSermons],
     ['Notepad', 'My notes', NotebookPen, onOpenNotepad],
+  ];
+  // Bible tools open straight to that screen; Back returns here.
+  const bibleTools: Array<[string, React.ElementType, () => void]> = [
+    ['My Study', BookMarked, () => onOpenBibleTool('My Study')],
+    ['Topics', Tags, () => onOpenBibleTool('Topics')],
+    ['Reading Plans', CalendarCheck, () => onOpenBibleTool('Reading Plans')],
+    ...(currentUser.role === 'admin' ? [['Send verse', Send, () => onOpenBibleTool('Send verse')] as [string, React.ElementType, () => void]] : []),
   ];
   return (
     <section aria-label="Profile" className="ui-revamp profile-page max-w-3xl mx-auto space-y-5 pb-6">
@@ -158,6 +167,14 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
             <Icon aria-hidden="true" className="size-6 text-[var(--ui-primary)] dark:text-[var(--ui-accent)]" />
             <span className="text-sm font-semibold text-slate-900 dark:text-white">{label}</span>
             <span className="text-xs text-slate-500 dark:text-slate-400">{hint}</span>
+          </button>
+        ))}
+      </nav>
+      <nav aria-label="Bible tools" className={`grid gap-2 ${bibleTools.length === 4 ? 'grid-cols-4' : 'grid-cols-3'}`}>
+        {bibleTools.map(([label, Icon, open]) => (
+          <button key={label} type="button" onClick={open} className="flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-white p-2 text-center dark:border-slate-800 dark:bg-slate-900">
+            <Icon aria-hidden="true" className="size-5 text-[var(--ui-primary)] dark:text-[var(--ui-accent)]" />
+            <span className="text-xs font-semibold leading-tight text-slate-900 dark:text-white">{label}</span>
           </button>
         ))}
       </nav>
