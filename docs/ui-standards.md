@@ -34,4 +34,4 @@ Profile opens Bible and Sermon outlines as separate screens, so those screens ha
 
 Sermon outline reader: the **Project** button (presentation icon) opens a full-screen, black projection for the AVP laptop. The title slide comes first; headings start a slide, blank lines or rules end one, and long slides are cut into six blocks. Pasted sizes, fonts, backgrounds and dark text colors are dropped so text stays readable on the TV. Next: tap the right two-thirds, →, ↓, Space, Enter or Page Down. Previous: tap the left third, ←, ↑ or Page Up. Esc or Back closes it.
 
-Songs: an open song shows **Coming up**, up to four places it is scheduled next (setlist, Song Number, Choir, Practice), soonest first. Each opens that entry: the setlist, the Song Number, or the Choir card or Practice detail in Schedules.
+Songs: an open song has no Coming up list (removed Dec 10, 2026 at Marius's request); the song list row still shows "Currently scheduled" with the next setlist date.

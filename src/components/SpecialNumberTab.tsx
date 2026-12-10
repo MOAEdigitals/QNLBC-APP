@@ -111,7 +111,7 @@ interface SpecialNumberTabProps {
   onActivityRequestHandled?: () => void;
   songNumberRequest?: { id: string } | null;
   onSongNumberRequestHandled?: () => void;
-  /** Opens one Choir or Practice entry (from a song's Coming up list). */
+  /** Opens a sub-tab, or one Choir or Practice entry (from Profile's Sunday checklist). */
   entryRequest?: { subtab: 'choir' | 'practice' | 'schedules'; id?: string } | null;
   onEntryRequestHandled?: () => void;
   readOnly?: boolean;
