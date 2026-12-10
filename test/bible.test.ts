@@ -8,7 +8,7 @@ import ts from 'typescript';
 import { parseBibleXml } from '../scripts/import-bible.mjs';
 import * as model from '../src/features/bible/model.ts';
 import { dailyBibleVerses, selectDailyVerse } from '../src/features/bible/daily.ts';
-import { readingPlans, upgradePlanProgress } from '../src/features/bible/readingPlanCatalog.ts';
+import { passageLabel, readingPlanStorageKey, readingPlans, upgradePlanProgress } from '../src/features/bible/readingPlanCatalog.ts';
 import * as markSync from '../src/features/bible/markSync.ts';
 import { searchTopics, topicReference, type Topic } from '../src/features/bible/topics.ts';
 const { adjacentChapter, bibleVersions, parseReference, referenceKey, searchBible } = model;
@@ -136,7 +136,7 @@ test('the reader opens the exact notification verse, retains it on language swit
   const planSource = readFileSync('src/features/bible/ReadingPlans.tsx', 'utf8');
   const compilerOptions = { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true };
   runInNewContext(ts.transpileModule(planSource, { compilerOptions }).outputText, {
-    exports: planExports, require: (name: string) => name === './readingPlanCatalog' ? { readingPlans, upgradePlanProgress } : mocks[name], localStorage: dom.window.localStorage,
+    exports: planExports, require: (name: string) => name === './readingPlanCatalog' ? { passageLabel, readingPlanStorageKey, readingPlans, upgradePlanProgress } : mocks[name], localStorage: dom.window.localStorage,
   });
   mocks['./ReadingPlans'] = planExports;
   const buffer = readFileSync('src/features/bible/BibleReader.tsx', 'utf8');

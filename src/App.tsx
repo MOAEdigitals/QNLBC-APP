@@ -192,6 +192,7 @@ export default function App() {
   const [pendingOutlineVerse, setPendingOutlineVerse] = useState('');
   const [bibleRequest, setBibleRequest] = useState<BibleOpenRequest | null>(null);
   const [bibleModeRequest, setBibleModeRequest] = useState<BibleModeRequest | null>(null);
+  const [outlineOpenId, setOutlineOpenId] = useState<string | null>(null);
   const hideMainHeader = currentTab === 'settings' && isSettingsSectionOpen;
   // One notification bell, top right on every bottom-bar tab and the Profile page; hidden on detail pages (Bible, Settings).
   // Profile tab: its own page first; Settings opens from the header gear as a separate page.
@@ -442,6 +443,10 @@ export default function App() {
   }, [captureAccountScope]);
 
   const loadCalendarBirthdays = useCallback(() => loadTabData('recognitions'), [loadTabData]);
+  // The This Sunday card on Profile lists this week's celebrants.
+  useEffect(() => {
+    if (currentTab === 'settings' && profileView === 'home' && currentUser && !offlineReadOnly && !isLoadingInitialData) void loadTabData('recognitions');
+  }, [currentTab, profileView, currentUser?.id, offlineReadOnly, isLoadingInitialData, loadTabData]);
 
   // 4. Initial Authoritative Load and Session Management
   useEffect(() => {
@@ -748,6 +753,14 @@ export default function App() {
       if (current()) setSharedSetlistError('Unable to open the latest setlist. Please try again.');
     });
   }, [captureAccountScope]);
+  /** Opens one sermon outline in the reader (This Sunday card, Setlist link). Back returns to where it was opened. */
+  const openOutline = useCallback((id: string) => {
+    setOutlineOpenId(id);
+    setOutlinesSection('sermons');
+    setIsPracticeDetailOpen(false);
+    if (window.location.hash !== '#outlines') window.history.pushState({ tab: 'outlines' }, '', '#outlines');
+    setCurrentTab('outlines');
+  }, []);
   const openAnnouncementInbox = useCallback(() => setNotificationInboxOpen(true), []);
   const [supperRequest, setSupperRequest] = useState(0);
   const openSupper = useCallback(() => { setNotificationInboxOpen(false); setSupperRequest(n => n + 1); setNotepadOpen(true); }, []);
@@ -1703,6 +1716,14 @@ export default function App() {
           onEditProfile={() => openSettingsPage(offlineReadOnly ? null : 'account')}
           onOpenNotifications={offlineReadOnly ? undefined : () => { setNotificationInboxOpen(true); void notifications.refresh(); }}
           onOpenDuty={openNotificationItem}
+          setlists={setlists}
+          birthdays={birthdays}
+          anniversaries={anniversaries}
+          onOpenSetlist={openAssignedSetlist}
+          onOpenCelebrants={() => openCalendarNotification('birthday')}
+          onOpenOutline={openOutline}
+          onOpenVerse={ref => { setBibleRequest({ notificationId: '', ref, language: 'both' }); handleNavigateTab('outlines'); }}
+          onOpenReadingPlans={() => { handleNavigateTab('outlines'); setBibleModeRequest({ mode: 'Reading Plans' }); }}
         />}
         {currentTab === 'settings' && profileView === 'settings' && !isSettingsSectionOpen && <header className="mb-4">
           <button type="button" className="ui-back" onClick={() => setProfileView('home')}>← Profile</button>
@@ -1827,7 +1848,7 @@ export default function App() {
           {outlinesSection === 'sermons' ? <SermonOutlines key={offlineReadOnly ? (offlineLibrary ? 'offline' : 'restoring') : 'online'} readOnly={offlineReadOnly} currentUser={currentUser} collapseSignal={collapseSignals.outlines}
             initialRows={offlineReadOnly ? offlineText?.outlines ?? [] : outlineCache.current?.userId === currentUser.id ? outlineCache.current.rows : undefined}
             onRowsChange={offlineReadOnly ? undefined : rows => { outlineCache.current = { userId: currentUser.id, rows }; }}
-            pendingVerse={pendingOutlineVerse} onVerseHandled={() => setPendingOutlineVerse('')} onContentChanged={scheduleOfflineSync} />
+            pendingVerse={pendingOutlineVerse} onVerseHandled={() => setPendingOutlineVerse('')} openId={outlineOpenId} onOpenHandled={() => setOutlineOpenId(null)} onContentChanged={scheduleOfflineSync} />
             : <BibleReader userId={currentUser.id} isAdmin={currentUser.role === 'admin'} readOnly={offlineReadOnly} openRequest={bibleRequest} onRequestHandled={() => setBibleRequest(null)} modeRequest={bibleModeRequest} onModeHandled={() => setBibleModeRequest(null)} onInsertVerse={!offlineReadOnly && currentUser.active && (currentUser.role === 'admin' || currentUser.permissions?.canAdd || currentUser.permissions?.canEdit) ? text => {
               setPendingOutlineVerse(text);
               setOutlinesSection('sermons');
