@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { parseReference, referenceLabel, type VerseRef } from './model';
-import { loadStrongEntries, loadTopics, loadVerseStudy } from './studyAssets';
+import { loadBaptistCommentary, loadStrongEntries, loadTopics, loadVerseStudy } from './studyAssets';
 import { searchTopics, topicReference, type Topic } from './topics';
 
 const action = 'ui-secondary min-h-11';
@@ -47,6 +47,15 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
   const [selected, setSelected] = useState<{ index: number; numbers: string[] } | null>(null);
   const [definitions, setDefinitions] = useState<Awaited<ReturnType<typeof loadStrongEntries>>>();
   const [wordError, setWordError] = useState(false);
+  const [baptist, setBaptist] = useState<{ spurgeon: string; robertson: string }>({ spurgeon: '', robertson: '' });
+
+  useEffect(() => {
+    let active = true;
+    setBaptist({ spurgeon: '', robertson: '' });
+    const [book, chapter, verse] = reference.split('.');
+    void loadBaptistCommentary(book, Number(chapter), Number(verse)).then(result => { if (active) setBaptist(result); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [reference]);
 
   useEffect(() => {
     let active = true;
@@ -74,6 +83,10 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
     {data && <>
       {/* Order (Marius, Dec 10): Scofield notes on top and open, then Original word, then Cross-references collapsed. */}
       {data.commentary && <section className="space-y-1"><h4 className="font-semibold">Scofield notes</h4><ScofieldText key={reference} text={data.commentary} /></section>}
+      {baptist.robertson && <section className="space-y-1"><h4 className="font-semibold">Robertson’s Word Pictures</h4><p className="whitespace-pre-wrap text-sm">{baptist.robertson}</p></section>}
+      {baptist.spurgeon && <details><summary className="cursor-pointer py-2 font-semibold">Spurgeon on Psalm {reference.split('.')[1]} <span className="text-sm font-normal text-slate-500 dark:text-slate-400">(Treasury of David)</span></summary>
+        <div className="space-y-2 text-sm">{baptist.spurgeon.split('\n').map((line, index) => /^[A-Z][A-Z .]{3,40}$/.test(line) ? <h5 key={index} className="pt-2 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{line.replace(/\.$/, '')}</h5> : <p key={index}>{line}</p>)}</div>
+      </details>}
       {data.words.some(Array.isArray) && <section className="space-y-2">
         <h4 className="font-semibold">Original word</h4>
         <p className="text-xs text-slate-500 dark:text-slate-400">Tap a word to see its Hebrew/Greek meaning.</p>
