@@ -11,14 +11,14 @@ const TAB_LABELS: Record<AppTab, string> = {
   'special-numbers': 'Schedules',
   songs: 'Songs',
   outlines: 'Bible',
-  settings: 'Settings',
+  settings: 'Profile',
 };
 
 interface NavbarProps {
-  currentUser: UserAccount | null;
+  currentUser?: UserAccount | null;
   users?: UserAccount[];
   currentTab: AppTab;
-  onNavigateToSettings: () => void;
+  onNavigateToSettings?: () => void;
   onOpenNotifications?: () => void;
   onOpenNotepad?: () => void;
   unreadNotifications?: number;
@@ -26,9 +26,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
-  currentUser,
   currentTab,
-  onNavigateToSettings,
   onOpenNotifications,
   onOpenNotepad,
   unreadNotifications = 0,
@@ -99,27 +97,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {currentTab === 'outlines' && onOpenNotepad && <button type="button" onClick={onOpenNotepad} aria-label="Notepad" title="Notepad" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"><NotebookPen className="h-5 w-5" /></button>}
           {onOpenNotifications && <button type="button" onClick={onOpenNotifications} aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ''}`} className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"><BellIcon className="h-5 w-5" trigger={bellPulse} />{unreadNotifications > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-indigo-600 px-1.5 text-[10px] font-bold text-white">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}</button>}
           {search && <button type="button" onClick={() => { focusRequestedRef.current = true; setIsSearching(true); }} aria-label="Search" title="Search" className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"><Search className="h-5 w-5" /></button>}
-          {currentUser && (
-            <button
-              onClick={onNavigateToSettings}
-              className="relative flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors border border-slate-200/60 dark:border-slate-700/60 cursor-pointer select-none"
-              title="User Profile & Settings"
-            >
-              <div className="w-7 h-7 rounded-full ring-2 ring-white dark:ring-slate-950 bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white flex items-center justify-center text-xs font-bold overflow-hidden shrink-0 shadow-xs">
-                {currentUser.avatar || currentUser.avatarUrl ? (
-                  <img
-                    src={currentUser.avatar || currentUser.avatarUrl}
-                    alt={currentUser.displayName || currentUser.username}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <span>{currentUser.username.substring(0, 1).toUpperCase()}</span>
-                )}
-              </div>
-              {online !== undefined && <span role="img" aria-label={online ? 'Online' : 'Offline'} className={`pointer-events-none absolute right-0 top-0 size-2.5 rounded-full ring-2 ring-white dark:ring-slate-950 ${online ? 'bg-emerald-500' : 'bg-slate-400'}`} />}
-            </button>
-          )}
+          {online !== undefined && <span role="img" aria-label={online ? 'Online' : 'Offline'} title={online ? 'Online' : 'Offline'} className={`size-2.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-slate-400'}`} />}
         </div>}
       </div>
     </header>
