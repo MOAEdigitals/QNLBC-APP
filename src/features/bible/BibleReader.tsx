@@ -6,7 +6,6 @@ import { BottomSheet } from '../../components/BottomSheet';
 import { copyWithFeedback } from '../../services/clipboard';
 import { loadBible } from './data';
 import { makeVerseCard, shareVerseImage, shareVerseText } from './share';
-import BibleReminders from './BibleReminders';
 import ReadingPlans from './ReadingPlans';
 import BibleBookPicker from './BibleBookPicker';
 import { BibleTopics, VerseStudy } from './VerseStudy';
@@ -37,7 +36,7 @@ type Study = {
 };
 const defaults: Study = { version: 'kjv', position: firstVerse, size: 18, spacing: 1.6, theme: 'app', parallel: false, marks: {}, pending: {}, dirtyMarks: {}, marksSynced: false };
 // Daily-verse reminder settings live in Settings → Notifications; admins send verses from here.
-const modes = ['Reader', 'My Study', 'Topics', 'Reading Plans', 'Send verse'] as const;
+const modes = ['Reader', 'My Study', 'Topics', 'Reading Plans'] as const;
 
 function readStudy(key: string): Study {
   try {
@@ -52,9 +51,9 @@ function readStudy(key: string): Study {
 }
 
 /** Opens a Bible screen other than the reader, such as My Study filtered to saved verses (Profile's Verses number). */
-export type BibleModeRequest = { mode: 'My Study' | 'Topics' | 'Reading Plans' | 'Send verse'; filter?: 'collections' };
+export type BibleModeRequest = { mode: 'My Study' | 'Topics' | 'Reading Plans'; filter?: 'collections' };
 
-export default function BibleReader({ userId, isAdmin = false, readOnly = false, openRequest, onRequestHandled, modeRequest, onModeHandled, onExitTool, onInsertVerse }: {
+export default function BibleReader({ userId, readOnly = false, openRequest, onRequestHandled, modeRequest, onModeHandled, onExitTool, onInsertVerse }: {
   userId: string; isAdmin?: boolean; readOnly?: boolean; openRequest?: BibleOpenRequest | null; onRequestHandled?: () => void; modeRequest?: BibleModeRequest | null; onModeHandled?: () => void;
   /** Bible tools open from Profile tiles; leaving one returns to Profile, not to the reader. */
   onExitTool?: () => void; onInsertVerse?: (text: string) => void;
@@ -143,7 +142,6 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
   }, [openRequest, onRequestHandled]);
   useEffect(() => {
     if (!modeRequest) return;
-    if (modeRequest.mode === 'Send verse' && !isAdmin) { onModeHandled?.(); return; }
     setMode(modeRequest.mode);
     if (modeRequest.filter) { setFilter(modeRequest.filter); setCollection(''); }
     onModeHandled?.();
@@ -262,7 +260,7 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
     return item.bookmark || item.color || item.note?.trim() || item.tags?.trim() || item.collections?.length;
   });
   // Back (Android, browser or the header link) closes the innermost Bible screen first:
-  // verse tools, then search results, then the search box, then a Study/Topics/Plans/Send verse screen.
+  // verse tools, then search results, then the search box, then a Study/Topics/Plans screen.
   // A tool opened from a Profile tile is left with Back to Profile (the app's Back handles that).
   useBackLayer(mode !== 'Reader' && !onExitTool, () => setMode('Reader'));
   useBackLayer(mode === 'Reader' && searchOpen, () => { setSearchOpen(false); setQuery(''); });
@@ -288,7 +286,7 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
         </select>}
       </div>
     </header>
-    {/* My Study, Topics, Reading Plans and Send verse open from Profile tiles; this sheet keeps the reading settings. */}
+    {/* My Study, Topics and Reading Plans open from Profile tiles; this sheet keeps the reading settings. */}
     <BottomSheet open={panel === 'tools'} title="Reading settings" onClose={() => setPanel(null)}>
       <section className="space-y-3">
         <div className="flex flex-wrap gap-2">
@@ -308,8 +306,7 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
     {localError && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{localError}</p>}
     {syncError && <p role="status" className="text-sm">{syncError} <button type="button" className={action} onClick={() => setSyncAttempt(count => count + 1)}>Retry sync</button></p>}
     {markSyncError && <p role="status" className="text-sm">{markSyncError} <button type="button" className={action} onClick={() => setMarkAttempt(count => count + 1)}>Retry sync</button></p>}
-    {mode === 'Send verse' && isAdmin ? <BibleReminders userId={userId} isAdmin books={books} show="send" />
-      : mode === 'Reading Plans' ? <section><h2 className="mb-3 text-lg font-bold">Reading Plans</h2><ReadingPlans userId={userId} language={version.language} onOpen={showVerse} /></section>
+    {mode === 'Reading Plans' ? <section><h2 className="mb-3 text-lg font-bold">Reading Plans</h2><ReadingPlans userId={userId} language={version.language} onOpen={showVerse} /></section>
       : mode === 'Topics' ? <BibleTopics open={showVerse} language={version.language} />
       : mode === 'My Study' ? <section className="space-y-3">
       <h2 className="text-lg font-bold">My Study</h2>
