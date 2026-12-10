@@ -1878,9 +1878,10 @@ export default function App() {
         ))}
 
         {currentTab === 'outlines' && <div key={currentUser.id} className="space-y-4">
-          {outlineFromSetlists
+          {/* The Bible draws its own single back link (to a tool or to Profile). */}
+          {outlinesSection === 'sermons' && (outlineFromSetlists
             ? <button type="button" className="ui-back" onClick={() => handleNavigateTab('home')}>← Setlists</button>
-            : <button type="button" className="ui-back" onClick={() => handleNavigateTab('settings')}>← Profile</button>}
+            : <button type="button" className="ui-back" onClick={() => handleNavigateTab('settings')}>← Profile</button>)}
           {outlinesSection === 'sermons' ? <SermonOutlines key={offlineReadOnly ? (offlineLibrary ? 'offline' : 'restoring') : 'online'} readOnly={offlineReadOnly} currentUser={currentUser} collapseSignal={collapseSignals.outlines}
             initialRows={offlineReadOnly ? offlineText?.outlines ?? [] : outlineCache.current?.userId === currentUser.id ? outlineCache.current.rows : undefined}
             onRowsChange={offlineReadOnly ? undefined : rows => { outlineCache.current = { userId: currentUser.id, rows }; }}

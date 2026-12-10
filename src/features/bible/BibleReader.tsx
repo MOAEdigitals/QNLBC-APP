@@ -293,10 +293,10 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
 
   return <div className="space-y-4" aria-label="Bible">
     <header className="flex min-w-0 items-center justify-between gap-2" aria-label="Bible controls">
-      {mode === 'Reader' && returnTo && <button type="button" className={action} onClick={backToTool}><ChevronLeft aria-hidden="true" className="size-4" />{returnTo}</button>}
-      {mode !== 'Reader' && (onExitTool
-        ? <button type="button" className={action} onClick={onExitTool}><ChevronLeft aria-hidden="true" className="size-4" />Profile</button>
-        : <button type="button" className={action} onClick={() => setMode('Reader')}><ChevronLeft aria-hidden="true" className="size-4" />Reader</button>)}
+      {/* One back link: to the tool a verse came from, otherwise out to Profile (or the reader, when not opened from Profile). */}
+      {mode === 'Reader' && returnTo ? <button type="button" className="ui-back" onClick={backToTool}>← {returnTo}</button>
+        : onExitTool ? <button type="button" className="ui-back" onClick={onExitTool}>← Profile</button>
+        : mode !== 'Reader' && <button type="button" className="ui-back" onClick={() => setMode('Reader')}>← Reader</button>}
       <div className="ml-auto flex min-w-0 items-center gap-1.5">
         {mode === 'Reader' && <button type="button" className={action} aria-label="Search Bible" aria-expanded={searchOpen} onClick={() => setSearchOpen(open => !open)}><Search aria-hidden="true" className="size-4" /></button>}
         {mode === 'Reader' && <button type="button" className={action} aria-label="Reading settings" aria-haspopup="dialog" onClick={() => setPanel('tools')}><LibraryBig aria-hidden="true" className="size-4" /></button>}
