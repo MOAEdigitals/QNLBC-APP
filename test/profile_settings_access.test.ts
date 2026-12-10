@@ -87,4 +87,6 @@ test('Back from a verse opened in a Bible tool returns to that tool, and Profile
   assert.match(app, /onLeaveStartSection=\{settingsStartSection \? \(\) => setProfileView\('home'\) : undefined\}/);
   const picker = readFileSync('src/features/bible/BibleBookPicker.tsx', 'utf8');
   assert.doesNotMatch(picker, /Jump within/);
+  assert.match(picker, /'Old Testament'\], \['new', 'New Testament'\]/);
+  assert.doesNotMatch(readFileSync('src/features/bible/VerseStudy.tsx', 'utf8'), /Source: /);
 });

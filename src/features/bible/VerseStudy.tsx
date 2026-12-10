@@ -46,7 +46,6 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
         <h4 className="font-semibold">Cross-references</h4>
         <div className="flex flex-wrap gap-2">{data.refs.slice(0, 12).map(target => <StudyReference key={target} value={target} open={open} />)}</div>
         {data.refs.length > 12 && <details><summary className="cursor-pointer py-2 text-sm">More cross-references</summary><div className="flex flex-wrap gap-2">{data.refs.slice(12).map(target => <StudyReference key={target} value={target} open={open} />)}</div></details>}
-        <p className="text-xs">Source: Treasury of Scripture Knowledge</p>
       </section>}
       {data.words.some(Array.isArray) && <section className="space-y-2">
         <h4 className="font-semibold">Strong’s lookup <span className="text-sm font-normal">(KJV)</span></h4>
@@ -121,6 +120,5 @@ export function BibleTopics({ open, language = 'en', query: controlledQuery, onQ
           </details>
         </li>)}
       </ul>}
-    <p className="py-2 text-xs">Source: Nave’s Topical Bible</p>
   </div>;
 }
