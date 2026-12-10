@@ -28,4 +28,6 @@ Every new screen, sheet, search or open panel must register with `useBackLayer`,
 
 Notifications: one bell, top right of the header, with the unread count, on every bottom-bar tab and the Profile page. It is hidden on detail pages (the Bible/Sermons screens and the Settings page) and there is no second Notifications button anywhere. Notification preferences (sound, daily verse on/off, time and language) live in Settings → Notifications. Admins send a Bible verse from the Bible's tools (Send verse).
 
+A Sunday setlist, when expanded, shows a **Sermon outline** button when Pastor posted an outline for that date (opens it in the reader; Back and the ← link return to Setlists) and a **Celebrants this week** box for the presider (that Sunday's Thursday to Wednesday window; tap opens Celebrants).
+
 Profile opens Bible and Sermon outlines as separate screens, so those screens have no Bible/Sermons switch; "Insert in outline" from a verse still jumps straight to Sermons.

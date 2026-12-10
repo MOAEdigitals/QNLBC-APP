@@ -24,7 +24,8 @@ import { useHeaderSearch } from './HeaderSearch';
 import { useSearchResultsScroll } from '../hooks/useSearchResultsScroll';
 import { serviceCompleted } from '../utils/serviceCompletion';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
-import { Setlist, Song, SetlistSongItem, SetlistType } from '../types';
+import { Setlist, Song, SetlistSongItem, SetlistType, type AnniversaryCelebrant, type BirthdayCelebrant } from '../types';
+import { SetlistSundayExtras } from './SetlistSundayExtras';
 import {
   formatDateStr,
   parseDate,
@@ -201,6 +202,12 @@ interface SetlistsTabProps {
   onExpandedSetlistsChange?: (ids: string[]) => void;
   initialScrollY?: number | null;
   collapseSignal?: number;
+  /** Sunday extras: Pastor's outline id by service date, and celebrants for that week. */
+  outlineIdByDate?: Record<string, string>;
+  birthdays?: BirthdayCelebrant[];
+  anniversaries?: AnniversaryCelebrant[];
+  onOpenOutline?: (id: string) => void;
+  onOpenCelebrants?: () => void;
 }
 
 export const SetlistsTab: React.FC<SetlistsTabProps> = ({
@@ -221,6 +228,11 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
   onSubViewChange,
   initialSelectedSetlistId,
   initialExpandedSetlistIds,
+  outlineIdByDate,
+  birthdays = [],
+  anniversaries = [],
+  onOpenOutline,
+  onOpenCelebrants,
   onExpandedSetlistsChange,
   initialScrollY,
   collapseSignal,
@@ -1336,6 +1348,8 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
                           })()}
                         </div>
                       )}
+
+                      {(!item.type || item.type === 'sunday') && <SetlistSundayExtras date={item.date} outlineId={outlineIdByDate?.[item.date]} birthdays={birthdays} anniversaries={anniversaries} onOpenOutline={onOpenOutline} onOpenCelebrants={onOpenCelebrants} />}
 
                       {/* Non-Sunday Programs (Prayer Meeting, Fellowship, Event) */}
                       {item.type && item.type !== 'sunday' && (

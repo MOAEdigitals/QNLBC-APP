@@ -8,7 +8,10 @@ import { installUnsavedFormWarning } from '../utils/unsavedForms';
 export const EXIT_HOME_TAB = 'special-numbers';
 // Screens opened from another screen rather than from the bottom bar. Back returns to the parent first.
 export const PARENT_SCREEN: Record<string, string> = { outlines: 'settings' };
-export const backTarget = (tab: string) => PARENT_SCREEN[tab] ?? EXIT_HOME_TAB;
+// A screen opened from somewhere other than its usual parent (an outline opened from a Setlist) names that place here.
+const parentOverride: Record<string, string | undefined> = {};
+export const setParentOverride = (tab: string, parent: string | null) => { parentOverride[tab] = parent ?? undefined; };
+export const backTarget = (tab: string) => parentOverride[tab] ?? PARENT_SCREEN[tab] ?? EXIT_HOME_TAB;
 function dismissOpenActions() {
   const menu = document.querySelector('details.ui-actions[open], [data-song-actions] button[aria-expanded="true"], [data-attachment-actions] button[aria-expanded="true"], [data-setlist-actions] button[aria-expanded="true"], [data-birthday-actions] button[aria-expanded="true"], [data-activity-actions] button[aria-expanded="true"], button[aria-label="Track options"][aria-expanded="true"]');
   if (!menu) return false;
