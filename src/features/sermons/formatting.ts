@@ -119,3 +119,51 @@ export function colorOutlineVerses(html: string | null | undefined, text: string
   }
   return sanitizeOutline(root.innerHTML);
 }
+
+/**
+ * Splits a rendered outline into projection slides: a heading starts a slide, and a blank line or a rule ends one.
+ * Very long slides are cut into parts of six blocks so text stays large on the TV.
+ */
+export function outlineSlides(renderedHtml: string, maxBlocks = 6): string[] {
+  const root = document.createElement('div');
+  root.innerHTML = renderedHtml;
+  // On the black projection screen, sizes come from the slide; dark pasted text colors would vanish.
+  root.querySelectorAll<HTMLElement>('[style]').forEach(element => {
+    for (const property of ['font-size', 'font-family', 'line-height', 'background-color']) element.style.removeProperty(property);
+    if (isDarkColor(element.style.getPropertyValue('color'))) element.style.removeProperty('color');
+  });
+  root.querySelectorAll<HTMLElement>('strong[style]').forEach(element => element.style.removeProperty('font-size'));
+  const slides: Element[][] = [];
+  let current: Element[] = [];
+  const end = () => { if (current.length) slides.push(current); current = []; };
+  for (const child of Array.from(root.children)) {
+    const empty = child.tagName === 'HR' || (!child.textContent?.trim() && !child.querySelector('img'));
+    if (empty) { end(); continue; }
+    if (/^H[1-4]$/.test(child.tagName)) end();
+    current.push(child);
+  }
+  end();
+  return slides.flatMap(blocks => {
+    const parts: string[] = [];
+    for (let index = 0; index < blocks.length; index += maxBlocks) parts.push(blocks.slice(index, index + maxBlocks).map(block => block.outerHTML).join(''));
+    return parts;
+  });
+}
+
+/** True for colors too dark to read on black (rgb or hex). Unknown values count as readable. */
+export function isDarkColor(value: string): boolean {
+  const text = value.trim().toLowerCase();
+  if (!text) return false;
+  if (text === 'black') return true;
+  let rgb: number[] | null = null;
+  const hex = text.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/);
+  if (hex) {
+    const digits = hex[1].length === 3 ? hex[1].split('').map(digit => digit + digit) : hex[1].match(/../g)!;
+    rgb = digits.map(pair => parseInt(pair, 16));
+  }
+  const fn = text.match(/^rgba?\(([^)]+)\)$/);
+  if (fn) rgb = fn[1].split(/[ ,/]+/).slice(0, 3).map(Number);
+  if (!rgb || rgb.some(Number.isNaN)) return false;
+  const [r, g, b] = rgb;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 90;
+}

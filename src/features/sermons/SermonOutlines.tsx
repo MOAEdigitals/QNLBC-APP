@@ -10,7 +10,7 @@ import { upcomingCardStatuses } from '../../utils/upcomingCards';
 import { useBackLayer } from '../../hooks/useBackLayer';
 import { monthList } from '../../components/MonthSeparators';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Plus, ArrowLeft, Pencil, X, FileText, Search, Paperclip, Trash2 } from 'lucide-react';
+import { Plus, ArrowLeft, Pencil, X, FileText, Search, Paperclip, Trash2, Presentation } from 'lucide-react';
 import type { UserAccount } from '../../types';
 import { parseDate, formatDateStr, getNextSundayStr, getTodayStr } from '../../utils/dateUtils';
 import { generateUUID } from '../../services/supabaseData';
@@ -22,6 +22,7 @@ import { colorOutlineVerses, renderOutline, sanitizeOutline } from './formatting
 import RichOutlineEditor from './RichOutlineEditor';
 import { useHeaderSearch } from '../../components/HeaderSearch';
 const AttachmentViewer = lazy(() => import('./AttachmentViewer'));
+const OutlineProjection = lazy(() => import('./OutlineProjection'));
 const field = 'w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2.5 text-slate-900 dark:text-white';
 const action = 'min-h-11 px-3 py-2 rounded-xl text-sm font-medium flex items-center justify-center gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40';
 const readerAction = 'min-h-11 w-10 sm:w-auto sm:px-3 rounded-xl text-sm font-medium flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40';
@@ -46,6 +47,7 @@ export default function SermonOutlines({ currentUser, collapseSignal, initialRow
   const [source, setSource] = useState('outline');
   const [fontSize, setFontSize] = useState(19);
   const [copyMessage, setCopyMessage] = useState('');
+  const [projecting, setProjecting] = useState(false);
   const [editor, setEditor] = useState<OutlineEditor | null>(null);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [checkingFiles, setCheckingFiles] = useState(false);
@@ -118,7 +120,7 @@ export default function SermonOutlines({ currentUser, collapseSignal, initialRow
     if (row && !editor) openSermon(row);
     onOpenHandled?.();
   }, [openId, ready, loading, rows]);
-  function closeReader() { setSelectedId(null); setCopyMessage(''); }
+  function closeReader() { setSelectedId(null); setCopyMessage(''); setProjecting(false); }
   async function closeEditor() {
     if (saveLock.current || checkingFiles || !editor) return;
     const original = editor.original;
@@ -250,7 +252,7 @@ export default function SermonOutlines({ currentUser, collapseSignal, initialRow
     {selected && !editor && <div ref={surface} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="sermon-reader-title" className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-slate-950 outline-none" onKeyDown={screenKeys}>
       <header className="shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2 sm:px-5 pt-[var(--app-safe-top)]">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-1 py-1"><button type="button" className={readerAction} aria-label="Back to sermons" onClick={closeReader} disabled={saving}><ArrowLeft className="w-5 h-5" /></button><div className="flex gap-1">
-          {source === 'outline' && <><button type="button" className={`${readerAction}`} aria-label="Decrease text size" disabled={fontSize <= 14} onClick={() => setFontSize(size => Math.max(14, size - 2))}>A−</button><button type="button" className={`${readerAction}`} aria-label="Increase text size" disabled={fontSize >= 32} onClick={() => setFontSize(size => Math.min(32, size + 2))}>A+</button><button type="button" className={readerAction} aria-label="Copy outline" title="Copy outline" onClick={() => void copy()}><Copy className="w-4 h-4" /></button></>}
+          {source === 'outline' && <><button type="button" className={`${readerAction}`} aria-label="Decrease text size" disabled={fontSize <= 14} onClick={() => setFontSize(size => Math.max(14, size - 2))}>A−</button><button type="button" className={`${readerAction}`} aria-label="Increase text size" disabled={fontSize >= 32} onClick={() => setFontSize(size => Math.min(32, size + 2))}>A+</button><button type="button" className={readerAction} aria-label="Copy outline" title="Copy outline" onClick={() => void copy()}><Copy className="w-4 h-4" /></button><button type="button" className={readerAction} aria-label="Project outline" title="Project on the TV" disabled={!selected.outline.trim()} onClick={() => setProjecting(true)}><Presentation className="w-4 h-4" /></button></>}
           {canEdit(selected) && <><button type="button" className={readerAction} aria-label="Edit outline" title="Edit outline" disabled={saving} onClick={() => startEdit(selected)}><Pencil className="w-4 h-4" /></button></>}
           {canDelete(selected) && <button type="button" className={`${readerAction} text-rose-600 dark:text-rose-400`} aria-label="Delete outline" title="Delete outline" disabled={saving} onClick={() => void removeSelected()}><Trash2 className="w-4 h-4" /></button>}
         </div></div>
@@ -260,6 +262,7 @@ export default function SermonOutlines({ currentUser, collapseSignal, initialRow
         {(attachments.length > 1 || (attachments.length > 0 && !!selected.outline.trim())) && <div className="flex gap-2 overflow-x-auto py-4" aria-label="Sermon content">{selected.outline.trim() && <button type="button" className={`${action} shrink-0 ${source === 'outline' ? 'bg-slate-100 dark:bg-slate-800' : ''}`} aria-pressed={source === 'outline'} onClick={() => setSource('outline')}>Outline</button>}{attachments.map(item => <button key={item.id} type="button" className={`${action} shrink-0 ${source === item.id ? 'bg-slate-100 dark:bg-slate-800' : ''}`} aria-pressed={source === item.id} onClick={() => setSource(item.id)}><Paperclip className="w-4 h-4" />{item.name}</button>)}</div>}
         {copyMessage && <p role="status" className="text-sm mt-3">{copyMessage}</p>}
         {source === 'outline' && <div className="sermon-prose mt-6" style={{ fontSize, tabSize: 4 }} dangerouslySetInnerHTML={{ __html: renderOutline(selected.outline_html, selected.outline) }} />}
+        {projecting && <Suspense fallback={null}><OutlineProjection title={selected.title} preacher={selected.preacher} renderedHtml={renderOutline(selected.outline_html, selected.outline)} onClose={() => setProjecting(false)} /></Suspense>}
         {activeAttachment && <div className="mt-5 bg-white text-slate-900 rounded-xl p-2 sm:p-4"><Suspense fallback={<p role="status">Loading viewer…</p>}><AttachmentViewer key={activeAttachment.path} attachment={activeAttachment} /></Suspense></div>}
       </article></div>
     </div>}
