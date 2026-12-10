@@ -92,7 +92,9 @@ test('Back from a verse opened in a Bible tool returns to that tool, and Profile
   const study = readFileSync('src/features/bible/VerseStudy.tsx', 'utf8');
   assert.doesNotMatch(study, /Source: |Strong’s lookup|Matthew Henry/);
   assert.doesNotMatch(study, /Scofield|Robertson|Spurgeon/);
-  assert.ok(study.indexOf('<Commentaries reference') < study.indexOf('Original word</h4>') && study.indexOf('Original word</h4>') < study.indexOf('Cross-references <span'), 'Commentary, then Original word, then cross-references');
+  assert.ok(study.indexOf('<Commentaries reference') < study.indexOf('>Hebrew/Greek meaning</summary>') && study.indexOf('>Hebrew/Greek meaning</summary>') < study.indexOf('Cross-references <span'), 'Commentary, then Hebrew/Greek meaning, then cross-references');
+  // Hebrew/Greek meaning (was "Original word") stays collapsed until opened (Marius, Dec 10).
+  assert.match(study, /<details className="space-y-2" open=\{view.words\}[\s\S]{0,120}?<summary[^>]*>Hebrew\/Greek meaning/);
   assert.match(study, /<details className="space-y-2" open=\{view.crossRefs\}[\s\S]{0,120}?<summary[^>]*>Cross-references/);
   // Back from a verse opened in Study returns to that verse with Study open as it was (Marius, Dec 10).
   assert.match(reader, /useBackLayer\(mode === 'Reader' && studyDepth > 0, backToStudy\)/);

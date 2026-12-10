@@ -6,7 +6,7 @@ import { searchTopics, topicReference, type Topic } from './topics';
 const action = 'ui-secondary min-h-11';
 
 /** What was open in a verse's Study when the reader tapped a link, so Back can show it the same way again. */
-export type StudyView = { crossRefs?: boolean; moreRefs?: boolean; expanded?: string[]; see?: Record<string, string>; scroll?: number };
+export type StudyView = { words?: boolean; crossRefs?: boolean; moreRefs?: boolean; expanded?: string[]; see?: Record<string, string>; scroll?: number };
 const ViewContext = createContext<StudyView>({});
 const sectionHeading = 'border-t border-slate-300/60 pt-3 text-xs font-bold uppercase tracking-wider text-sky-700 dark:border-slate-700 dark:text-sky-300';
 
@@ -198,11 +198,11 @@ export function VerseStudy({ reference, open: openVerse, userId, initialView }: 
   return <ViewContext.Provider value={view}><div ref={root} className="space-y-3">
     {error && <p role="status" className="text-sm">Connect to load study sources for this book. <button className={action} type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>}
     {!data && !error && <p role="status" className="text-sm">Loading study sources…</p>}
-    {/* Order (Marius, Dec 10): Commentary on top and open, then Original word, then Cross-references collapsed. */}
+    {/* Order (Marius, Dec 10): Commentary on top and open, then Hebrew/Greek meaning and Cross-references, both collapsed. */}
     <Commentaries reference={reference} open={open} userId={userId} />
     {data && <>
-      {data.words.some(Array.isArray) && <section className="space-y-2">
-        <h4 className={sectionHeading}>Original word</h4>
+      {data.words.some(Array.isArray) && <details className="space-y-2" open={view.words} onToggle={event => { view.words = event.currentTarget.open; }}>
+        <summary className="min-h-11 cursor-pointer border-t border-slate-300/60 pt-3 text-xs font-bold uppercase tracking-wider text-sky-700 dark:border-slate-700 dark:text-sky-300">Hebrew/Greek meaning</summary>
         <p className="text-xs text-slate-500 dark:text-slate-400">Tap a word to see its Hebrew/Greek meaning.</p>
         <p className="leading-relaxed">{data.words.map((word, index) => typeof word === 'string' ? word.replace(/\s+/g, ' ') :
           <button key={index} type="button" className="min-h-9 underline decoration-dotted underline-offset-4" aria-pressed={selected?.index === index} onClick={() => setSelected({ index, numbers: word.slice(1) })}>{word[0]}</button>)}</p>
@@ -212,7 +212,7 @@ export function VerseStudy({ reference, open: openVerse, userId, initialView }: 
             : !definitions.length ? <p>No dictionary entry is available for this word.</p>
             : definitions.map(({ number, details: [headword, definition] }) => <div key={number} className="mb-2 rounded-xl border border-slate-300/60 p-3 text-sm"><strong>{number} · {headword}</strong><p className="mt-1">{definition.replace(/\n/g, ' ')}</p></div>)}
         </div>}
-      </section>}
+      </details>}
       {!!data.refs.length && <details className="space-y-2" open={view.crossRefs} onToggle={event => { view.crossRefs = event.currentTarget.open; }}>
         <summary className="min-h-11 cursor-pointer border-t border-slate-300/60 pt-3 text-xs font-bold uppercase tracking-wider text-sky-700 dark:border-slate-700 dark:text-sky-300">Cross-references <span className="font-normal text-slate-500 dark:text-slate-400">({data.refs.length})</span></summary>
         <div className="flex flex-wrap gap-2">{data.refs.slice(0, 12).map(target => <StudyReference key={target} value={target} open={open} />)}</div>
