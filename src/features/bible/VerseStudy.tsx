@@ -10,6 +10,36 @@ function StudyReference({ value, open }: { value: string; open: (ref: VerseRef) 
   return ref ? <button type="button" className={action} onClick={() => open(ref)}>{referenceLabel(ref)}</button> : null;
 }
 
+// Scofield notes often point to a main note elsewhere: (See Scofield "Psalms 19:9"). Tapping one shows that note right here,
+// one level deep, so the reader does not lose their place (Marius, Dec 10).
+function ScofieldText({ text, depth = 0 }: { text: string; depth?: number }) {
+  const [openRef, setOpenRef] = useState<string | null>(null);
+  const [linked, setLinked] = useState<{ ref: string; note: string } | 'loading' | 'missing' | null>(null);
+  useEffect(() => {
+    if (!openRef) { setLinked(null); return; }
+    const ref = parseReference(openRef);
+    if (!ref) { setLinked('missing'); return; }
+    let active = true;
+    setLinked('loading');
+    loadVerseStudy(`${ref.book}.${ref.chapter}.${ref.verse}`)
+      .then(result => { if (active) setLinked(result.commentary ? { ref: openRef, note: result.commentary } : 'missing'); })
+      .catch(() => { if (active) setLinked('missing'); });
+    return () => { active = false; };
+  }, [openRef]);
+  const parts = text.split(/Scofield "([^"]+)"/g);
+  return <>
+    <p className="whitespace-pre-wrap text-sm">{parts.map((part, index) => index % 2 === 0 ? part
+      : depth > 0 || !parseReference(part) ? `Scofield "${part}"`
+      : <button key={index} type="button" aria-expanded={openRef === part} className="font-semibold text-sky-600 underline decoration-dotted underline-offset-4 dark:text-sky-400" onClick={() => setOpenRef(current => current === part ? null : part)}>Scofield note on {part}</button>)}</p>
+    {openRef && <div aria-live="polite" className="mt-2 rounded-xl border-l-4 border-sky-500 bg-sky-500/10 p-3">
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">{openRef}</p>
+      {linked === 'loading' || linked === null ? <p className="text-sm">Loading note…</p>
+        : linked === 'missing' ? <p className="text-sm">No Scofield note found for {openRef}.</p>
+        : <ScofieldText text={linked.note} depth={depth + 1} />}
+    </div>}
+  </>;
+}
+
 export function VerseStudy({ reference, open }: { reference: string; open: (ref: VerseRef) => void }) {
   const [data, setData] = useState<Awaited<ReturnType<typeof loadVerseStudy>>>();
   const [error, setError] = useState(false);
@@ -43,7 +73,7 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
     {!data && !error && <p role="status" className="text-sm">Loading study sources…</p>}
     {data && <>
       {/* Order (Marius, Dec 10): Scofield notes on top and open, then Original word, then Cross-references collapsed. */}
-      {data.commentary && <section className="space-y-1"><h4 className="font-semibold">Scofield notes</h4><p className="whitespace-pre-wrap text-sm">{data.commentary}</p></section>}
+      {data.commentary && <section className="space-y-1"><h4 className="font-semibold">Scofield notes</h4><ScofieldText key={reference} text={data.commentary} /></section>}
       {data.words.some(Array.isArray) && <section className="space-y-2">
         <h4 className="font-semibold">Original word</h4>
         <p className="text-xs text-slate-500 dark:text-slate-400">Tap a word to see its Hebrew/Greek meaning.</p>
