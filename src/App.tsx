@@ -205,6 +205,14 @@ export default function App() {
   useEffect(() => { if (currentTab !== 'settings') setProfileView('home'); }, [currentTab]);
   useEffect(() => { if (currentTab !== 'outlines') setOutlineFromSetlists(false); }, [currentTab]);
   useEffect(() => { setParentOverride('outlines', outlineFromSetlists ? 'home' : null); }, [outlineFromSetlists]);
+  // Setlists or Schedules opened from Profile (Sunday checklist): Back returns to Profile, until another tab is opened.
+  const [profileReturnTab, setProfileReturnTab] = useState<AppTab | null>(null);
+  useEffect(() => { if (profileReturnTab && currentTab !== profileReturnTab) setProfileReturnTab(null); }, [currentTab, profileReturnTab]);
+  useEffect(() => {
+    if (!profileReturnTab) return;
+    setParentOverride(profileReturnTab, 'settings');
+    return () => setParentOverride(profileReturnTab, null);
+  }, [profileReturnTab]);
 
   const tabHistoryRef = useRef<AppTab[]>([currentTab]);
   const hasActiveSubViewRef = useRef(false);
@@ -1736,11 +1744,11 @@ export default function App() {
           songs={songs}
           specialNumbers={loadedSectionsRef.current.has('special-numbers') ? linkedSpecialNumbers : null}
           choirEntries={loadedSectionsRef.current.has('special-numbers') ? linkedChoirEntries : null}
-          onOpenSetlist={openAssignedSetlist}
-          onOpenSetlists={() => handleNavigateTab('home')}
-          onOpenSongNumbers={() => { setScheduleEntryRequest({ subtab: 'schedules' }); handleNavigateTab('special-numbers'); }}
-          onOpenSongNumber={openSongNumberNotification}
-          onOpenChoir={id => { setScheduleEntryRequest({ subtab: 'choir', id }); handleNavigateTab('special-numbers'); }}
+          onOpenSetlist={id => { setProfileReturnTab('home'); openAssignedSetlist(id); }}
+          onOpenSetlists={() => { setProfileReturnTab('home'); handleNavigateTab('home'); }}
+          onOpenSongNumbers={() => { setProfileReturnTab('special-numbers'); setScheduleEntryRequest({ subtab: 'schedules' }); handleNavigateTab('special-numbers'); }}
+          onOpenSongNumber={id => { setProfileReturnTab('special-numbers'); openSongNumberNotification(id); }}
+          onOpenChoir={id => { setProfileReturnTab('special-numbers'); setScheduleEntryRequest({ subtab: 'choir', id }); handleNavigateTab('special-numbers'); }}
           onOpenVerse={ref => { setBibleRequest({ notificationId: '', ref, language: 'both' }); handleNavigateTab('outlines'); }}
           onOpenBibleTool={mode => { handleNavigateTab('outlines'); setBibleModeRequest({ mode }); }}
         />}
@@ -1887,6 +1895,7 @@ export default function App() {
           <SettingsTab
             onSectionOpenChange={setIsSettingsSectionOpen}
             initialSection={settingsStartSection}
+            onLeaveStartSection={settingsStartSection ? () => setProfileView('home') : undefined}
             currentUser={currentUser}
             onUpdateCurrentUser={setCurrentUser}
             users={users}

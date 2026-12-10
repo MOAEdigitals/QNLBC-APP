@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { namesPreview, setlistRoles, sundaySetlist, upcomingSunday, weekCelebrants } from '../src/utils/thisSunday.ts';
+import { namesPreview, setlistDuties, setlistRoles, sundaySetlist, upcomingSunday, weekCelebrants } from '../src/utils/thisSunday.ts';
 import { nextPlanReading, passageLabel } from '../src/features/bible/readingPlanCatalog.ts';
 
 test('This Sunday is today on a Sunday, otherwise the coming Sunday', () => {
@@ -50,4 +50,20 @@ test('outlines open by id', () => {
   assert.match(app, /openId=\{outlineOpenId\} onOpenHandled=\{\(\) => setOutlineOpenId\(null\)\}/);
   const outlines = readFileSync('src/features/sermons/SermonOutlines.tsx', 'utf8');
   assert.match(outlines, /if \(!openId \|\| !ready \|\| \(loading && !readOnly\)\) return;/);
+});
+
+test('setlistDuties lists every future presider and song leader assignment, soonest first', () => {
+  const setlists: any[] = [
+    { id: 'past', date: '2026-12-06', presider: 'Marius' },
+    { id: 'jan', date: '2027-01-10', type: 'sunday', worshipService: { songLeader: 'Marius', songs: [] } },
+    { id: 'dec', date: '2026-12-13', type: 'sunday', presider: 'Marius', sundaySchool: { songLeader: 'Ana', songs: [] } },
+    { id: 'pm', date: '2026-12-16', type: 'prayer_meeting', program: { songLeader: 'marius', songs: [] } },
+    { id: 'other', date: '2026-12-20', presider: 'Ben' },
+  ];
+  const duties = setlistDuties(setlists, ['Marius'], '2026-12-10');
+  assert.deepEqual(duties.map(duty => [duty.setlistId, duty.roles.join(', '), duty.label]), [
+    ['dec', 'Presider', 'Sunday service'],
+    ['pm', 'Program song leader', 'Prayer meeting'],
+    ['jan', 'Worship song leader', 'Sunday service'],
+  ]);
 });

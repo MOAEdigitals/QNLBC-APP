@@ -75,3 +75,15 @@ test('Bible tools are Profile tiles that open straight to the tool, with Back to
  assert.match(reader,/useBackLayer\(mode !== 'Reader' && !onExitTool/);
  assert.doesNotMatch(reader,/modes\.slice\(1\)/);
 });
+
+test('Back from a verse opened in a Bible tool returns to that tool, and Profile-opened tabs return to Profile', () => {
+  const reader = readFileSync('src/features/bible/BibleReader.tsx', 'utf8');
+  assert.match(reader, /if \(mode !== 'Reader'\) \{ setReturnTo\(mode\);/);
+  assert.match(reader, /useBackLayer\(mode === 'Reader' && !!returnTo, backToTool\)/);
+  assert.match(reader, /<div hidden=\{mode === 'Reader'\}>/);
+  const app = readFileSync('src/App.tsx', 'utf8');
+  assert.match(app, /setParentOverride\(profileReturnTab, 'settings'\)/);
+  assert.match(app, /onLeaveStartSection=\{settingsStartSection \? \(\) => setProfileView\('home'\) : undefined\}/);
+  const picker = readFileSync('src/features/bible/BibleBookPicker.tsx', 'utf8');
+  assert.doesNotMatch(picker, /Jump within/);
+});

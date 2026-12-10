@@ -78,6 +78,8 @@ interface SettingsTabProps {
   onSectionOpenChange?: (open: boolean) => void;
   /** Section to show first, such as 'account' from the Profile page's Edit profile. */
   initialSection?: string | null;
+  /** Opened straight into initialSection (Profile's Edit profile): leaving it returns to Profile. */
+  onLeaveStartSection?: () => void;
   currentUser: UserAccount;
   onUpdateCurrentUser: (user: UserAccount) => void;
   users: UserAccount[];
@@ -113,6 +115,7 @@ interface SettingsTabProps {
 export const SettingsTab: React.FC<SettingsTabProps> = ({
   onSectionOpenChange,
   initialSection = null,
+  onLeaveStartSection,
   currentUser,
   onUpdateCurrentUser,
   users,
@@ -224,6 +227,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [collapseSignal, showPromptModal, showCreateMember, editingMemberId, selectedMemberId, settingsSection]);
 
+  const closeSection = () => { if (onLeaveStartSection && initialSection && settingsSection === initialSection) onLeaveStartSection(); else setSettingsSection(null); };
   useBackLayer(showPromptModal || !!selectedMemberId || !!settingsSection || showCreateMember || !!editingMemberId, () => {
     if (creatingMember || memberSaveLock.current) return;
     if (announcementBack.current) { announcementBack.current(); return; }
@@ -231,7 +235,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     else if (editingMemberId) setEditingMemberId(null);
     else if (showPromptModal) setShowPromptModal(false);
     else if (selectedMemberId) setSelectedMemberId(null);
-    else setSettingsSection(null);
+    else closeSection();
   });
 
   const isAdmin = currentUser.role === 'admin';
@@ -740,7 +744,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   return (
     <div className="ui-revamp settings-screen space-y-5 max-w-3xl mx-auto pb-8">
       {settingsSection && <header className="space-y-3">
-        {settingsSection && <button type="button" className="ui-back" onClick={() => { if (selectedMemberId) { setSelectedMemberId(null); setEditingMemberId(null); } else setSettingsSection(null); }}>{selectedMemberId ? '← All accounts' : '← Settings'}</button>}
+        {settingsSection && <button type="button" className="ui-back" onClick={() => { if (selectedMemberId) { setSelectedMemberId(null); setEditingMemberId(null); } else closeSection(); }}>{selectedMemberId ? '← All accounts' : onLeaveStartSection && initialSection && settingsSection === initialSection ? '← Profile' : '← Settings'}</button>}
         <h2 className="text-2xl font-semibold">{selectedMemberId ? 'Member account' : settingsSection ? sectionLabels[settingsSection] : 'Settings'}</h2>
       </header>}
       {!settingsSection && <nav aria-label="Settings sections" className="divide-y divide-slate-200 dark:divide-slate-800">
