@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { bibleBooks, chapterVerses, referenceLabel, type BibleText, type VerseRef } from './model';
+import { bibleBooks, type BibleText, type VerseRef } from './model';
 
 export default function BibleBookPicker({ bible, position, language, onOpen }: {
   bible: BibleText; position: VerseRef; language: string; onOpen: (ref: VerseRef) => void;
@@ -8,15 +8,8 @@ export default function BibleBookPicker({ bible, position, language, onOpen }: {
   const [expandedBook, setExpandedBook] = useState(position.book);
   const currentBook = useRef<HTMLButtonElement>(null);
   useEffect(() => { currentBook.current?.scrollIntoView?.({ block: 'nearest' }); }, []);
-  const verses = [...new Set([...chapterVerses(bible, position).map(([number]) => number), position.verse])].sort((a, b) => a - b);
 
   return <>
-    <label className="sticky top-0 z-10 flex items-center justify-between gap-3 bg-[var(--ui-surface)] pb-2 text-sm">
-      <span>Jump within {referenceLabel(position, language).replace(/:\d+$/, '')}</span>
-      <select className="min-h-11 rounded-xl border border-slate-300 px-2 dark:border-slate-700" aria-label="Verse" value={position.verse} onChange={event => onOpen({ ...position, verse: Number(event.target.value) })}>
-        {verses.map(number => <option key={number} value={number}>Verse {number}</option>)}
-      </select>
-    </label>
     <ul className="divide-y divide-slate-200 dark:divide-slate-800">
       {bibleBooks.map(book => {
         const name = language === 'tl' ? book.tl : book.en;

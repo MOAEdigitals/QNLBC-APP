@@ -61,6 +61,9 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const key = `qnlbc-bible-study:${userId}`;
   const [reading, setReading] = useState(() => readStudy(key));
   const [mode, setMode] = useState<typeof modes[number]>('Reader');
+  // The tool (Topics, Reading Plans, My Study) a verse was opened from. Back returns to it as it was left.
+  const [returnTo, setReturnTo] = useState<Exclude<typeof modes[number], 'Reader'> | null>(null);
+  const toolScroll = useRef(0);
   const [panel, setPanel] = useState<'tools' | 'books' | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [passageTitle, setPassageTitle] = useState('');
@@ -93,11 +96,15 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const languageAlternate = version.language === 'tl' ? english : tagalog;
   const otherVersion = bibleVersions.find(item => item.id === reading.parallelVersion && item.id !== version.id) ?? languageAlternate;
   const bible = books[version.id];
-  // Profile's Sunday checklist asks "Read your Bible today"; a chapter shown in the reader counts (Manila date, this device).
+  // Profile's Sunday checklist asks "Read your Bible today". It clears only after a minute in the reader
+  // (Manila date, this device), so tapping the checklist item and leaving does not count as reading.
   useEffect(() => {
     if (mode !== 'Reader' || !bible) return;
-    try { localStorage.setItem(`qnlbc-bible-read:${userId}`, new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date())); } catch { /* storage unavailable */ }
-  }, [mode, bible, userId, reading.position.book, reading.position.chapter]);
+    const timer = setTimeout(() => {
+      try { localStorage.setItem(`qnlbc-bible-read:${userId}`, new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date())); } catch { /* storage unavailable */ }
+    }, 60_000);
+    return () => clearTimeout(timer);
+  }, [mode, bible, userId]);
   const canonical = books[tagalog?.id ?? ''] ?? bible;
   const primaryVerses = chapterVerses(bible, ref);
   const secondaryVerses = reading.parallel
@@ -110,6 +117,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const previous = canonical ? adjacentChapter(canonical, ref, -1) : null;
   const next = canonical ? adjacentChapter(canonical, ref, 1) : null;
   function showVerse(position: VerseRef, title = '') {
+    if (mode !== 'Reader') { setReturnTo(mode); toolScroll.current = window.scrollY; }
     setReading(current => ({ ...current, position }));
     setSubmitted('');
     setSearchOpen(false);
@@ -136,12 +144,14 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     setSubmitted('');
     setSearchOpen(false);
     setPassageTitle('');
+    setReturnTo(null);
     setMode('Reader');
     setJump(openRequest.ref);
     onRequestHandled?.();
   }, [openRequest, onRequestHandled]);
   useEffect(() => {
     if (!modeRequest) return;
+    setReturnTo(null);
     setMode(modeRequest.mode);
     if (modeRequest.filter) { setFilter(modeRequest.filter); setCollection(''); }
     onModeHandled?.();
@@ -263,21 +273,30 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   // verse tools, then search results, then the search box, then a Study/Topics/Plans screen.
   // A tool opened from a Profile tile is left with Back to Profile (the app's Back handles that).
   useBackLayer(mode !== 'Reader' && !onExitTool, () => setMode('Reader'));
+  function backToTool() {
+    if (!returnTo) return;
+    const top = toolScroll.current;
+    setMode(returnTo); setReturnTo(null); setOpenVerse(null); setSubmitted(''); setSearchOpen(false);
+    requestAnimationFrame(() => window.scrollTo({ top }));
+  }
+  useBackLayer(mode === 'Reader' && !!returnTo, backToTool);
   useBackLayer(mode === 'Reader' && searchOpen, () => { setSearchOpen(false); setQuery(''); });
   useBackLayer(mode === 'Reader' && !!submitted, () => setSubmitted(''));
   useBackLayer(mode === 'Reader' && !!openVerse, () => setOpenVerse(null));
   const chapterSwipe = useRef<{ x: number; y: number; time: number } | null>(null);
   const results = React.useMemo(() => bible && submitted ? searchBible(bible, submitted) : [], [bible, submitted]);
   const activeRef = referenceKey(ref);
+  const toolMode = mode !== 'Reader' ? mode : returnTo;
   const chapterLabel = referenceLabel(ref, version.language).replace(/:\d+$/, '');
   const versionChip = `${field} font-semibold`;
   const theme = reading.theme === 'light' ? 'bg-white text-slate-950' : reading.theme === 'dark' ? 'bg-slate-950 text-slate-100' : '';
 
   return <div className="space-y-4" aria-label="Bible">
     <header className="flex min-w-0 items-center justify-between gap-2" aria-label="Bible controls">
-      {mode !== 'Reader' && (onExitTool
-        ? <button type="button" className={action} onClick={onExitTool}><ChevronLeft aria-hidden="true" className="size-4" />Profile</button>
-        : <button type="button" className={action} onClick={() => setMode('Reader')}><ChevronLeft aria-hidden="true" className="size-4" />Reader</button>)}
+      {/* One back link: to the tool a verse came from, otherwise out to Profile (or the reader, when not opened from Profile). */}
+      {mode === 'Reader' && returnTo ? <button type="button" className="ui-back" onClick={backToTool}>← {returnTo}</button>
+        : onExitTool ? <button type="button" className="ui-back" onClick={onExitTool}>← Profile</button>
+        : mode !== 'Reader' && <button type="button" className="ui-back" onClick={() => setMode('Reader')}>← Reader</button>}
       <div className="ml-auto flex min-w-0 items-center gap-1.5">
         {mode === 'Reader' && <button type="button" className={action} aria-label="Search Bible" aria-expanded={searchOpen} onClick={() => setSearchOpen(open => !open)}><Search aria-hidden="true" className="size-4" /></button>}
         {mode === 'Reader' && <button type="button" className={action} aria-label="Reading settings" aria-haspopup="dialog" onClick={() => setPanel('tools')}><LibraryBig aria-hidden="true" className="size-4" /></button>}
@@ -306,9 +325,9 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     {localError && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{localError}</p>}
     {syncError && <p role="status" className="text-sm">{syncError} <button type="button" className={action} onClick={() => setSyncAttempt(count => count + 1)}>Retry sync</button></p>}
     {markSyncError && <p role="status" className="text-sm">{markSyncError} <button type="button" className={action} onClick={() => setMarkAttempt(count => count + 1)}>Retry sync</button></p>}
-    {mode === 'Reading Plans' ? <section><h2 className="mb-3 text-lg font-bold">Reading Plans</h2><ReadingPlans userId={userId} language={version.language} onOpen={showVerse} /></section>
-      : mode === 'Topics' ? <BibleTopics open={showVerse} language={version.language} />
-      : mode === 'My Study' ? <section className="space-y-3">
+    {toolMode && <div hidden={mode === 'Reader'}>{toolMode === 'Reading Plans' ? <section><h2 className="mb-3 text-lg font-bold">Reading Plans</h2><ReadingPlans userId={userId} language={version.language} onOpen={showVerse} /></section>
+      : toolMode === 'Topics' ? <BibleTopics open={showVerse} language={version.language} />
+      : <section className="space-y-3">
       <h2 className="text-lg font-bold">My Study</h2>
       <div className="grid grid-cols-2 gap-2">
         <select aria-label="Filter study entries" className={field} value={filter} onChange={event => setFilter(event.target.value)}>
@@ -322,7 +341,8 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
         {item.note && <span className="block whitespace-pre-wrap text-sm">{item.note}</span>}
         {[item.tags, ...(item.collections ?? [])].some(Boolean) && <span className="block text-xs text-slate-500 dark:text-slate-400">{[item.tags, ...(item.collections ?? [])].filter(Boolean).join(' · ')}</span>}
       </button>)}
-    </section> : <>
+    </section>}</div>}
+    {mode === 'Reader' && <>
       {searchOpen && <form className="flex gap-2" onSubmit={event => { event.preventDefault(); search(query); }}>
         <input autoFocus className={`${field} flex-1`} aria-label="Verse reference or keyword" value={query} onChange={event => setQuery(event.target.value)} placeholder="Juan 3:16 or keyword" />
         <button className={action} disabled={!canonical || !query.trim()}>Find</button>

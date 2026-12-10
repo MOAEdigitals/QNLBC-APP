@@ -5,7 +5,7 @@ import type { SermonOutline } from '../features/sermons/model';
 import { nextPlanReading, passageLabel, readingPlanStorageKey, upgradePlanProgress } from '../features/bible/readingPlanCatalog';
 import type { VerseRef } from '../features/bible/model';
 import { philippineDate } from '../utils/serviceCompletion';
-import { sundaySetlist, upcomingSunday } from '../utils/thisSunday';
+import { setlistDuties, sundaySetlist, upcomingSunday } from '../utils/thisSunday';
 import { bibleReadKey, sundayChecklist, type ChecklistItem } from '../utils/sundayChecklist';
 import type { AssignmentNotification } from '../services/assignmentNotifications';
 import { notificationCopy, notificationDone } from '../utils/notificationPresentation';
@@ -14,6 +14,7 @@ import { loadSermons } from '../features/sermons/data';
 
 const DUTY_KINDS = new Set<AssignmentNotification['kind']>(['assigned', 'updated', 'practice']);
 const dayFormat = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', day: 'numeric' });
+const weekdayFormat = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', weekday: 'short' });
 const monthFormat = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', month: 'short' });
 
 /** Upcoming duties from the person's own assignment notices: newest notice per duty, soonest first. */
@@ -82,18 +83,22 @@ const SundayLine: React.FC<{ icon: React.ElementType; label: string; detail: str
 };
 
 /** The Profile tab's own page: who is signed in, their numbers, personal tools and upcoming duties. Settings sits behind the header gear. */
+const lastSeen: { userId: string; sermons: SermonOutline[] | null; specialNumbers: SpecialNumberEntry[] | null; choir: ChoirEntry[] | null } = { userId: '', sermons: null, specialNumbers: null, choir: null };
+
 export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSavedVerses, onOpenSermons, onOpenNotepad, onEditProfile, onOpenNotifications, onOpenDuty, setlists, songs, specialNumbers, choirEntries, onOpenChoir, onOpenSetlist, onOpenSetlists, onOpenSongNumbers, onOpenSongNumber, onOpenVerse, onOpenBibleTool }) => {
   const name = currentUser.displayName || currentUser.username;
   const avatar = currentUser.avatar || currentUser.avatarUrl;
   const role = currentUser.role === 'admin' ? 'Admin' : 'Member';
-  const duties = useMemo(() => upcomingDuties(notifications), [notifications]);
-  const [sermons, setSermons] = useState<SermonOutline[] | null>(null);
+  // My upcoming duties: every future setlist assignment (presider or song leader) with its date, all listed.
+  const duties = useMemo(() => setlistDuties(setlists, [currentUser.displayName, currentUser.username], philippineDate()), [setlists, currentUser.displayName, currentUser.username]);
+  // Keep the last loaded data while Profile reloads, so checklist items don't blink away when you come back.
+  const [sermons, setSermons] = useState<SermonOutline[] | null>(() => lastSeen.userId === currentUser.id ? lastSeen.sermons : null);
   const outlines = sermons ? sermons.filter(row => row.author_id === currentUser.id).length : null;
   const [savedVerses, setSavedVerses] = useState<number | null>(null);
   useEffect(() => {
     if (offline || !isSupabaseConfigured()) return;
     let active = true;
-    loadSermons().then(rows => { if (active) setSermons(rows); }).catch(() => {});
+    loadSermons().then(rows => { if (active) { setSermons(rows); lastSeen.userId = currentUser.id; lastSeen.sermons = rows; } }).catch(() => {});
     void Promise.resolve(supabase.from('bible_saved_verses').select('*', { count: 'exact', head: true }).eq('user_id', currentUser.id))
       .then(({ count, error }) => { if (active && !error) setSavedVerses(count ?? 0); }).catch(() => {});
     return () => { active = false; };
@@ -104,8 +109,11 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   const setlist = sundaySetlist(setlists, sunday);
   const reading = useMemo(() => nextPlanReading(readPlanProgress(currentUser.id)), [currentUser.id]);
   const readBibleToday = useMemo(() => { try { return localStorage.getItem(bibleReadKey(currentUser.id)) === today; } catch { return false; } }, [currentUser.id, today]);
+  if (lastSeen.userId !== currentUser.id) { lastSeen.userId = currentUser.id; lastSeen.sermons = null; lastSeen.specialNumbers = null; lastSeen.choir = null; }
+  if (specialNumbers) lastSeen.specialNumbers = specialNumbers;
+  if (choirEntries) lastSeen.choir = choirEntries;
   const checklist = sundayChecklist({
-    sunday, setlist, songs, specialNumbers: offline ? null : specialNumbers, choir: offline ? null : choirEntries,
+    sunday, setlist, songs, specialNumbers: offline ? null : specialNumbers ?? lastSeen.specialNumbers, choir: offline ? null : choirEntries ?? lastSeen.choir,
     hasOutline: offline || !sermons ? null : sermons.some(row => row.service_date === sunday),
     readBibleToday,
     readingHint: reading ? `${reading.planName} · Day ${reading.dayIndex + 1} · ${passageLabel(reading.passage, 'en')}` : undefined,
@@ -124,7 +132,7 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   const itemIcon = (item: ChecklistItem) => item.id === 'bible' ? BookOpen : item.id === 'outline' ? FileText : item.id.startsWith('choir') ? Users : item.id.startsWith('sn') || item.id === 'special-number' ? Mic2 : ListMusic;
 
   const stats: Array<[string, number | null, () => void]> = [
-    ['Duties', offline ? null : duties.length, () => onOpenNotifications?.()],
+    ['Duties', duties.length, () => document.getElementById('profile-duties')?.scrollIntoView({ behavior: 'smooth', block: 'center' })],
     ['Outlines', outlines, onOpenSermons],
     ['Verses', savedVerses, onOpenSavedVerses],
   ];
@@ -189,30 +197,28 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
           </button>
         ))}
       </nav>
-      {!offline && <div className="space-y-2">
+      <div id="profile-duties" className="space-y-2">
         <div className="flex items-center justify-between px-1">
           <h2 className="text-sm font-bold text-slate-900 dark:text-white">My upcoming duties</h2>
-          {onOpenNotifications && duties.length > 3 && <button type="button" className="min-h-11 text-sm text-[var(--ui-primary)] dark:text-[var(--ui-accent)]" onClick={onOpenNotifications}>See all</button>}
         </div>
         {duties.length === 0
-          ? <p className="px-1 text-sm text-slate-500 dark:text-slate-400">No upcoming duties.</p>
-          : duties.slice(0, 3).map(item => {
-            const copy = notificationCopy(item, new Date());
-            const date = new Date(`${item.service_date}T12:00:00+08:00`);
+          ? <p className="px-1 text-sm text-slate-500 dark:text-slate-400">No setlist assignments yet.</p>
+          : duties.map(item => {
+            const date = new Date(`${item.date}T12:00:00+08:00`);
             return (
-              <button key={item.id} type="button" onClick={() => onOpenDuty(item)} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left dark:border-slate-800 dark:bg-slate-900">
+              <button key={item.setlistId} type="button" onClick={() => onOpenSetlist(item.setlistId)} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left dark:border-slate-800 dark:bg-slate-900">
                 <span className="w-10 shrink-0 border-r border-slate-200 pr-3 text-center dark:border-slate-800">
                   <span className="block text-lg font-bold text-slate-900 dark:text-white">{dayFormat.format(date)}</span>
                   <span className="block text-[10px] uppercase text-slate-500 dark:text-slate-400">{monthFormat.format(date)}</span>
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-slate-900 dark:text-white">{copy.title}</span>
-                  <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{copy.body}</span>
+                  <span className="block truncate text-sm font-semibold text-slate-900 dark:text-white">{item.roles.join(' · ')}</span>
+                  <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{weekdayFormat.format(date)} · {item.label}</span>
                 </span>
               </button>
             );
           })}
-      </div>}
+      </div>
     </section>
   );
 };

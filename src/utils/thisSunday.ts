@@ -30,6 +30,19 @@ export function setlistRoles(setlist: Setlist, names: Array<string | undefined>)
   return roles.filter(([, value]) => splitNames(value).some(name => mine.has(name))).map(([role]) => role);
 }
 
+export interface SetlistDuty { setlistId: string; date: string; roles: string[]; label: string }
+const SETLIST_LABEL: Record<string, string> = { sunday: 'Sunday service', prayer_meeting: 'Prayer meeting', fellowship: 'Fellowship', event: 'Event' };
+
+/** The person's own setlist assignments (presider or song leader) from today on, soonest first. */
+export function setlistDuties(setlists: Setlist[], names: Array<string | undefined>, today: string): SetlistDuty[] {
+  return setlists
+    .map(setlist => ({ setlist, date: setlist.date || setlist.service_date || '' }))
+    .filter(({ date }) => date >= today)
+    .map(({ setlist, date }) => ({ setlistId: setlist.id, date, roles: setlistRoles(setlist, names), label: setlist.title?.trim() || SETLIST_LABEL[setlist.type || 'sunday'] || 'Setlist' }))
+    .filter(duty => duty.roles.length)
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
 /** Birthdays and anniversaries recognized this Sunday (the same Thursday to Wednesday window as Celebrants). */
 export function weekCelebrants(birthdays: BirthdayCelebrant[], anniversaries: AnniversaryCelebrant[], now = new Date()) {
   return {
