@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { readFileSync, rmSync } from 'node:fs';
 import {defineConfig, loadEnv} from 'vite';
 import { DEFAULT_APP_URL, validateReleaseConfig } from './src/utils/releaseConfig';
 
@@ -16,6 +17,16 @@ export default defineConfig(({ mode }) => {
     // bundle from its own origin and needs relative asset paths.
     base: mode === 'android' ? './' : appBase,
     plugins: [react(), tailwindcss(), {
+      // Online-only Bible commentaries (Marius, Dec 10: "online lang, hindi offline") stay out of the APK; the app
+      // fetches them from the web app (src/features/bible/studyAssets.ts). Barnes and Darby stay bundled.
+      name: 'qnlbc-online-only-commentaries',
+      apply: 'build',
+      closeBundle() {
+        if (mode !== 'android') return;
+        const list: { id: string; online: boolean }[] = JSON.parse(readFileSync(path.resolve(__dirname, 'src/features/bible/commentaries.json'), 'utf8'));
+        for (const { id, online } of list) if (online) rmSync(path.resolve(__dirname, 'dist/bible/commentary', id), { recursive: true, force: true });
+      },
+    }, {
       name: 'qnlbc-production-security',
       apply: 'build',
       buildStart() { if (env.QNLBC_RELEASE === 'true') validateReleaseConfig(env); },

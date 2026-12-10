@@ -91,7 +91,8 @@ test('Back from a verse opened in a Bible tool returns to that tool, and Profile
   assert.doesNotMatch(picker, /role="tablist"/);
   const study = readFileSync('src/features/bible/VerseStudy.tsx', 'utf8');
   assert.doesNotMatch(study, /Source: |Strong’s lookup|Matthew Henry/);
-  assert.doesNotMatch(study, /Scofield|Robertson|Spurgeon/);
+  // Scofield, Robertson and Spurgeon came back as online-only choices (commentaries.json), not hard-coded sections.
+  assert.doesNotMatch(study, /Scofield notes<\/h4>|Robertson’s Word Pictures<\/h4>|Treasury of David<\/summary>/);
   assert.ok(study.indexOf('<Commentaries reference') < study.indexOf('>Hebrew/Greek meaning</summary>') && study.indexOf('>Hebrew/Greek meaning</summary>') < study.indexOf('Cross-references <span'), 'Commentary, then Hebrew/Greek meaning, then cross-references');
   // Hebrew/Greek meaning (was "Original word") stays collapsed until opened (Marius, Dec 10).
   assert.match(study, /<details className="space-y-2" open=\{view.words\}[\s\S]{0,120}?<summary[^>]*>Hebrew\/Greek meaning/);

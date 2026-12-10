@@ -25,7 +25,8 @@ export function commentaryBlocks(text: string, kind: CommentaryId): Block[] {
     if (/^[A-Z][A-Z ,.'’()-]{3,80}$/.test(line)) return { kind: 'section', text: line.replace(/\.$/, '') };
     if (line.length <= 60 && !/[.:;,]$/.test(line) && !/ - /.test(line)) return { kind: 'head', text: line };
     if (kind === 'barnes' && /^\([a-z]\) /.test(line)) return { kind: 'footnote', text: line };
-    const lead = kind === 'barnes' ? /^([^.?!()]{2,60}[^.?!()\s])\. (.+)$/u.exec(line) : null;
+    const lead = kind === 'barnes' ? /^([^.?!()]{2,60}[^.?!()\s])\. (.+)$/u.exec(line)
+      : kind === 'robertson' ? /^([^.()]{1,80}\([^)]{0,80}\))\.?\s*(.+)$/u.exec(line) : null;
     return lead ? { kind: 'para', label: lead[1], text: lead[2] } : { kind: 'para', text: line };
   });
 }
@@ -38,7 +39,8 @@ function commentaryReference(name: string, chapter: string, verse: string): Vers
   return book ? { book, chapter: Number(chapter), verse: Number(verse) } : parseReference(`${name.replace(/\.$/, '')} ${chapter}:${verse}`);
 }
 // "see the note on Pro 1:7", "See on Ge 1:1", "See Mt 5:3", "Book C:V", or a bare "C:V" (same book).
-const refPattern = /(\b[Ss]ee (?:the )?(?:(?:notes?|remarks?) )?(?:on |at )?)?(?:\b((?:[1-3]\s?)?[A-Z][a-z]+\.?)\s)?\b(\d{1,3}):(\d{1,3})(?:\s?[-–]\s?\d{1,3}(?::\d{1,3})?)?/gu;
+// Scofield's own pointers read: See Scofield "Matthew 6:33".
+const refPattern = /(\b[Ss]ee (?:the )?(?:(?:notes?|remarks?) )?(?:on |at )?(?:Scofield ")?)?(?:\b((?:[1-3]\s?)?[A-Z][a-z]+\.?)\s)?\b(\d{1,3}):(\d{1,3})(?:\s?[-–]\s?\d{1,3}(?::\d{1,3})?)?/gu;
 
 /** Plain text with tappable references. A "See ..." pointer opens that verse's note from the same commentary inline
  *  (as the old "See" links did); any other reference opens the verse in the reader. */

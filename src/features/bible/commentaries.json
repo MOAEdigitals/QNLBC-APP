@@ -1,0 +1,10 @@
+[
+  { "id": "barnes", "name": "Barnes", "title": "Barnes’ Notes", "covers": "New Testament", "books": "nt", "perChapter": false, "online": false },
+  { "id": "darby", "name": "Darby", "title": "Darby’s Synopsis", "covers": "New Testament", "books": "nt", "perChapter": true, "online": false },
+  { "id": "mhc", "name": "Matthew Henry", "title": "Matthew Henry’s Commentary", "covers": "Whole Bible", "books": "all", "perChapter": false, "online": true },
+  { "id": "clarke", "name": "Adam Clarke", "title": "Adam Clarke’s Commentary", "covers": "Whole Bible", "books": "all", "perChapter": false, "online": true },
+  { "id": "jfb", "name": "JFB", "title": "Jamieson, Fausset & Brown", "covers": "Whole Bible", "books": "all", "perChapter": false, "online": true },
+  { "id": "scofield", "name": "Scofield", "title": "Scofield Reference Notes (1917)", "covers": "Whole Bible, selected verses", "books": "all", "perChapter": false, "online": true },
+  { "id": "robertson", "name": "Robertson", "title": "Robertson’s Word Pictures", "covers": "New Testament", "books": "nt", "perChapter": false, "online": true },
+  { "id": "spurgeon", "name": "Spurgeon", "title": "Spurgeon’s Treasury of David", "covers": "Psalms", "books": "PSA", "perChapter": true, "online": true }
+]
