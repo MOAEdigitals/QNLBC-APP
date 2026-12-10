@@ -87,7 +87,8 @@ test('Back from a verse opened in a Bible tool returns to that tool, and Profile
   assert.match(app, /onLeaveStartSection=\{settingsStartSection \? \(\) => setProfileView\('home'\) : undefined\}/);
   const picker = readFileSync('src/features/bible/BibleBookPicker.tsx', 'utf8');
   assert.doesNotMatch(picker, /Jump within/);
-  assert.match(picker, /'Old Testament'\], \['new', 'New Testament'\]/);
+  assert.match(picker, /book.id === 'GEN' \? 'Old Testament' : book.id === 'MAT' \? 'New Testament'/);
+  assert.doesNotMatch(picker, /role="tablist"/);
   const study = readFileSync('src/features/bible/VerseStudy.tsx', 'utf8');
   assert.doesNotMatch(study, /Source: |Strong’s lookup|Matthew Henry/);
   assert.ok(study.indexOf('Original word') < study.indexOf('Scofield notes') && study.indexOf('Scofield notes') < study.indexOf('Cross-references</h4>'), 'Original word, then commentary, then cross-references');
