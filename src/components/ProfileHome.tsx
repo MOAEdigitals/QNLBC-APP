@@ -5,11 +5,11 @@ import type { SermonOutline } from '../features/sermons/model';
 import { nextPlanReading, passageLabel, readingPlanStorageKey, upgradePlanProgress } from '../features/bible/readingPlanCatalog';
 import type { VerseRef } from '../features/bible/model';
 import { philippineDate } from '../utils/serviceCompletion';
-import { setlistDuties, sundaySetlist, upcomingSunday } from '../utils/thisSunday';
-import { bibleReadKey, sundayChecklist, type ChecklistItem } from '../utils/sundayChecklist';
+import { servedThisYear, setlistDuties, sundaySetlist, upcomingSunday } from '../utils/thisSunday';
+import { bibleDaysKey, bibleReadKey, bibleStreak, sundayChecklist, type ChecklistItem } from '../utils/sundayChecklist';
 import type { AssignmentNotification } from '../services/assignmentNotifications';
 import { notificationCopy, notificationDone } from '../utils/notificationPresentation';
-import { supabase, isSupabaseConfigured } from '../supabase';
+import { isSupabaseConfigured } from '../supabase';
 import { loadSermons } from '../features/sermons/data';
 
 const DUTY_KINDS = new Set<AssignmentNotification['kind']>(['assigned', 'updated', 'practice']);
@@ -37,8 +37,6 @@ interface ProfileHomeProps {
   offline?: boolean;
   notifications: AssignmentNotification[];
   onOpenBible: () => void;
-  /** Opens the Bible's My Study list filtered to saved (collection) verses. */
-  onOpenSavedVerses: () => void;
   onOpenSermons: () => void;
   onOpenNotepad: () => void;
   onOpenNotifications?: () => void;
@@ -84,7 +82,7 @@ const SundayLine: React.FC<{ icon: React.ElementType; label: string; detail: str
 /** The Profile tab's own page: who is signed in, their numbers, personal tools and upcoming duties. Settings sits behind the header gear. */
 const lastSeen: { userId: string; sermons: SermonOutline[] | null; specialNumbers: SpecialNumberEntry[] | null; choir: ChoirEntry[] | null } = { userId: '', sermons: null, specialNumbers: null, choir: null };
 
-export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSavedVerses, onOpenSermons, onOpenNotepad, onOpenNotifications, onOpenDuty, setlists, songs, specialNumbers, choirEntries, onOpenChoir, onOpenSetlist, onOpenSetlists, onOpenSongNumbers, onOpenSongNumber, onOpenVerse, onOpenBibleTool }) => {
+export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSermons, onOpenNotepad, onOpenNotifications, onOpenDuty, setlists, songs, specialNumbers, choirEntries, onOpenChoir, onOpenSetlist, onOpenSetlists, onOpenSongNumbers, onOpenSongNumber, onOpenVerse, onOpenBibleTool }) => {
   const name = currentUser.displayName || currentUser.username;
   const avatar = currentUser.avatar || currentUser.avatarUrl;
   const role = currentUser.role === 'admin' ? 'Admin' : 'Member';
@@ -93,14 +91,10 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   const duties = useMemo(() => setlistDuties(setlists, [currentUser.displayName, currentUser.username], todayDate), [setlists, currentUser.displayName, currentUser.username, todayDate]);
   // Keep the last loaded data while Profile reloads, so checklist items don't blink away when you come back.
   const [sermons, setSermons] = useState<SermonOutline[] | null>(() => lastSeen.userId === currentUser.id ? lastSeen.sermons : null);
-  const outlines = sermons ? sermons.filter(row => row.author_id === currentUser.id).length : null;
-  const [savedVerses, setSavedVerses] = useState<number | null>(null);
   useEffect(() => {
     if (offline || !isSupabaseConfigured()) return;
     let active = true;
     loadSermons().then(rows => { if (active) { setSermons(rows); lastSeen.userId = currentUser.id; lastSeen.sermons = rows; } }).catch(() => {});
-    void Promise.resolve(supabase.from('bible_saved_verses').select('*', { count: 'exact', head: true }).eq('user_id', currentUser.id))
-      .then(({ count, error }) => { if (active && !error) setSavedVerses(count ?? 0); }).catch(() => {});
     return () => { active = false; };
   }, [currentUser.id, offline]);
 
@@ -108,6 +102,8 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   const sunday = upcomingSunday(today);
   const setlist = sundaySetlist(setlists, sunday);
   const reading = useMemo(() => nextPlanReading(readPlanProgress(currentUser.id)), [currentUser.id]);
+  const served = useMemo(() => servedThisYear(setlists, [currentUser.displayName, currentUser.username], today), [setlists, currentUser.displayName, currentUser.username, today]);
+  const streak = useMemo(() => { try { return bibleStreak(JSON.parse(localStorage.getItem(bibleDaysKey(currentUser.id)) || '[]'), today); } catch { return 0; } }, [currentUser.id, today]);
   const readBibleToday = useMemo(() => { try { return localStorage.getItem(bibleReadKey(currentUser.id)) === today; } catch { return false; } }, [currentUser.id, today]);
   if (lastSeen.userId !== currentUser.id) { lastSeen.userId = currentUser.id; lastSeen.sermons = null; lastSeen.specialNumbers = null; lastSeen.choir = null; }
   if (specialNumbers) lastSeen.specialNumbers = specialNumbers;
@@ -131,10 +127,11 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   };
   const itemIcon = (item: ChecklistItem) => item.id === 'bible' ? BookOpen : item.id === 'outline' ? FileText : item.id.startsWith('choir') ? Users : item.id.startsWith('sn') || item.id === 'special-number' ? Mic2 : ListMusic;
 
-  const stats: Array<[string, number | null, () => void]> = [
-    ['Duties', duties.length, () => document.getElementById('profile-duties')?.scrollIntoView({ behavior: 'smooth', block: 'center' })],
-    ['Outlines', outlines, onOpenSermons],
-    ['Verses', savedVerses, onOpenSavedVerses],
+  const stats: Array<[string, number | string | null, () => void]> = [
+    // Personal numbers (Marius, Dec 10): times served this year, Bible reading streak, current reading plan progress.
+    ['Served', served, () => document.getElementById('profile-duties')?.scrollIntoView({ behavior: 'smooth', block: 'center' })],
+    ['Streak', streak, onOpenBible],
+    ['Plan', reading ? `${Math.round((reading.done / reading.total) * 100)}%` : null, () => onOpenBibleTool('Reading Plans')],
   ];
   // One grid of same-size rectangle tiles (icon and name, no caption). Order (Marius, Dec 10): Bible, Reading Plans, Topics / My Study, Notes (Notepad), Outlines.
   const tools: Array<[string, React.ElementType, () => void]> = [

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { namesPreview, setlistDuties, setlistRoles, sundaySetlist, upcomingSunday, weekCelebrants } from '../src/utils/thisSunday.ts';
+import { namesPreview, servedThisYear, setlistDuties, setlistRoles, sundaySetlist, upcomingSunday, weekCelebrants } from '../src/utils/thisSunday.ts';
 import { nextPlanReading, passageLabel } from '../src/features/bible/readingPlanCatalog.ts';
 
 test('This Sunday is today on a Sunday, otherwise the coming Sunday', () => {
@@ -66,4 +66,15 @@ test('setlistDuties lists every future presider and song leader assignment, soon
     ['pm', 'Program song leader', 'Prayer meeting'],
     ['jan', 'Worship song leader', 'Sunday service'],
   ]);
+});
+
+test('servedThisYear counts this year\'s setlists up to today where the person served', () => {
+  const setlists: any[] = [
+    { id: 'old', date: '2025-12-28', presider: 'Marius' },
+    { id: 'a', date: '2026-03-01', presider: 'Marius' },
+    { id: 'b', date: '2026-11-29', worshipService: { songLeader: 'Marius', songs: [] } },
+    { id: 'c', date: '2026-12-06', presider: 'Ana' },
+    { id: 'future', date: '2026-12-20', presider: 'Marius' },
+  ];
+  assert.equal(servedThisYear(setlists, ['Marius'], '2026-12-10'), 2);
 });

@@ -1737,7 +1737,6 @@ export default function App() {
           offline={offlineReadOnly}
           notifications={notifications.items}
           onOpenBible={() => { handleNavigateTab('outlines'); }}
-          onOpenSavedVerses={() => { handleNavigateTab('outlines'); setBibleModeRequest({ mode: 'My Study', filter: 'collections' }); }}
           onOpenSermons={() => { handleNavigateTab('outlines'); setOutlinesSection('sermons'); }}
           onOpenNotepad={() => { setSupperRequest(0); setNotepadOpen(true); }}
           onOpenNotifications={offlineReadOnly ? undefined : () => { setNotificationInboxOpen(true); void notifications.refresh(); }}

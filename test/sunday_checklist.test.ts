@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sundayChecklist } from '../src/utils/sundayChecklist.ts';
+import { bibleStreak } from '../src/utils/sundayChecklist.ts';
 
 const withTrack = (id: string, title: string, lyrics = 'la la') => ({ id, title, lyrics, attachments: [{ id: `${id}-t`, type: 'audio', category: 'minus_one', url: 'https://x/a.mp3' }] }) as any;
 const bare = (id: string, title: string, lyrics = 'la la') => ({ id, title, lyrics, attachments: [] }) as any;
@@ -43,4 +44,12 @@ test('Profile shows the checklist or All set, and the reader records the day rea
   assert.match(reader, /localStorage\.setItem\(`qnlbc-bible-read:\$\{userId\}`/);
   const schedules = readFileSync('src/components/SpecialNumberTab.tsx', 'utf8');
   assert.match(schedules, /\['choir', 'Choir', Users\]/);
+});
+
+test('bibleStreak counts reading days in a row ending today or yesterday', () => {
+  assert.equal(bibleStreak(['2026-12-08', '2026-12-09', '2026-12-10'], '2026-12-10'), 3);
+  assert.equal(bibleStreak(['2026-12-08', '2026-12-09'], '2026-12-10'), 2);
+  assert.equal(bibleStreak(['2026-12-07', '2026-12-09'], '2026-12-10'), 1);
+  assert.equal(bibleStreak(['2026-12-01'], '2026-12-10'), 0);
+  assert.equal(bibleStreak(['2026-11-30', '2026-12-01'], '2026-12-01'), 2);
 });
