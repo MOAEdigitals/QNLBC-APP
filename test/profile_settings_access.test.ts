@@ -96,3 +96,8 @@ test('Back from a verse opened in a Bible tool returns to that tool, and Profile
   // Baptist commentaries (Marius, Dec 10): Robertson per NT verse, Spurgeon per psalm (collapsed), after Scofield and before Original word.
   assert.ok(study.indexOf('Scofield notes</h4>') < study.indexOf('Robertson’s Word Pictures</h4>') && study.indexOf('Treasury of David') < study.indexOf('Original word</h4>'));
 });
+
+test('commentary text has a clear hierarchy', () => {
+  const study = readFileSync('src/features/bible/VerseStudy.tsx', 'utf8');
+  for (const piece of ['Introduction to ${intro[1]}', "kind: 'label'", "kind: 'list'", 'Read more', 'Show less', 'Scofield note on {scofield}']) assert.ok(study.includes(piece), piece);
+});
