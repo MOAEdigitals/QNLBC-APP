@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import React, { act } from 'react';
@@ -18,20 +18,23 @@ const readBible = (id: string): model.BibleText => JSON.parse(readFileSync(new U
 test('bundled study assets connect known verses to the right commentary, references and original words', () => {
   const read = (id: string) => JSON.parse(readFileSync(new URL(`../public/bible/study/${id}.json`, import.meta.url), 'utf8'));
   const genesis = read('GEN');
-  const [references, note, words] = genesis.verses['1.1'];
+  const [references, words] = genesis.verses['1.1'];
   assert.ok(references.includes('JHN.1.1'));
   assert.deepEqual(parseReference('JHN.1.1'), { book: 'JHN', chapter: 1, verse: 1 });
-  assert.match(genesis.notes[note], /GENESIS is the book of beginnings/); // 1917 Scofield Reference Notes
-  const john = read('JHN');
-  assert.match(john.notes[john.verses['3.16'][1]], /kosmos/);
-  // Baptist commentaries: Robertson on John 3:16, Spurgeon's own Overview and Exposition of Psalm 23 (no quoted sections).
-  assert.match(JSON.parse(readFileSync(new URL('../public/bible/study/robertson/JHN/3.json', import.meta.url), 'utf8'))['16'], /Little Gospel/);
-  const psalm23 = Object.values(JSON.parse(readFileSync(new URL('../public/bible/study/spurgeon/PSA/23.json', import.meta.url), 'utf8')))[0] as string;
-  assert.match(psalm23, /^OVERVIEW[\s\S]*EXPOSITION/);
-  assert.doesNotMatch(psalm23, /QUAINT SAYINGS|VILLAGE PREACHER/);
+  assert.equal(genesis.notes, undefined); // Scofield removed (Marius, Dec 10); commentaries live per chapter.
+  // Commentaries Marius chose (Dec 10): Adam Clarke (whole Bible) and Barnes (NT), one file per chapter.
+  const commentary = (id: string, book: string, chapter: number) => JSON.parse(readFileSync(new URL(`../public/bible/commentary/${id}/${book}/${chapter}.json`, import.meta.url), 'utf8'));
+  assert.match(commentary('clarke', 'GEN', 1)['1'], /^Preface to the Book of Genesis/);
+  assert.match(commentary('clarke', 'JHN', 3)['3'], /born again/i);
+  assert.match(commentary('barnes', 'JHN', 3)['16'], /^For God so loved/);
+  // A range note is stored once and pointed to from the rest of its verses.
+  assert.match(commentary('barnes', 'MAT', 1)['2'], /genealogy/);
+  assert.equal(commentary('barnes', 'MAT', 1)['9'], '@2');
+  assert.ok(!existsSync(new URL('../public/bible/commentary/barnes/GEN', import.meta.url)));
+  for (const gone of ['notes-index.json', 'robertson', 'spurgeon']) assert.ok(!existsSync(new URL(`../public/bible/study/${gone}`, import.meta.url)), gone);
   assert.ok(words.some((word: unknown) => Array.isArray(word) && word[0] === 'God' && word.includes('H430')));
   assert.match(read('hebrew').H430[1], /supreme\s+God/);
-  assert.ok(read('JHN').verses['3.16'][2].some((word: unknown) => Array.isArray(word) && word[0] === 'God' && word.includes('G2316')));
+  assert.ok(read('JHN').verses['3.16'][1].some((word: unknown) => Array.isArray(word) && word[0] === 'God' && word.includes('G2316')));
   assert.match(read('greek').G2316[0], /theos/);
 });
 
@@ -145,7 +148,6 @@ test('the reader opens the exact notification verse, retains it on language swit
     './BibleBookPicker': () => null,
     '../../components/BottomSheet': { BottomSheet: ({ open, title, children, onClose }: any) => open ? React.createElement('section', {}, React.createElement('button', { onClick: onClose }, `Close ${title}`), children) : null },
     './VerseStudy': {},
-    './studyAssets': { loadNotedVerses: async (book: string, chapter: number) => new Set(book === 'JHN' && chapter === 3 ? [16] : []) },
     '../../services/clipboard': {},
     '../../hooks/useBackLayer': { useBackLayer() {} },
     '../../components/HeaderSearch': { useHeaderSearch() {} },
@@ -180,10 +182,8 @@ test('the reader opens the exact notification verse, retains it on language swit
     })));
     assert.equal(activeVerse(), 'bible-verse-JHN.3.16');
     assert.match(document.getElementById('bible-verse-JHN.3.16')!.textContent!, /God so loved the world/i);
-    // Verses with a Scofield note carry a small marker.
-    await act(() => new Promise(resolve => setTimeout(resolve, 0)));
-    assert.ok(document.querySelector('#bible-verse-JHN\\.3\\.16 [aria-label="Has Scofield note"]'));
-    assert.equal(document.querySelector('#bible-verse-JHN\\.3\\.17 [aria-label="Has Scofield note"]'), null);
+    // Scofield's note markers are gone with Scofield (Marius, Dec 10).
+    assert.equal(document.querySelector('[aria-label="Has Scofield note"]'), null);
     assert.equal([...document.querySelectorAll('button')].some(button => button.textContent === 'Reading Plans'), false);
     await click('Reading settings');
     await click('Read in Tagalog');

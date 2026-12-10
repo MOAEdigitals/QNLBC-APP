@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { SaxesParser } from 'saxes';
 
-// Inputs: eBible.org eng-kjv2006 USFX and CrossWire raw ZIPs for Scofield (1917 Scofield Reference Notes), TSK,
-// StrongsGreek and StrongsHebrew, each extracted under the supplied directory.
+// Inputs: eBible.org eng-kjv2006 USFX and CrossWire raw ZIPs for TSK, StrongsGreek and StrongsHebrew, each extracted
+// under the supplied directory. Commentaries live apart, per chapter: scripts/import-bible-commentaries.mjs.
 const [, , input] = process.argv;
 if (!input) throw new Error('Usage: node scripts/import-bible-study.mjs <extracted source directory>');
 const readJson = async path => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
@@ -145,22 +145,18 @@ async function lexicons() {
   await Promise.all([save('hebrew.json', hebrew), save('greek.json', greek)]);
 }
 
-const [commentary, crossRefs, xml] = await Promise.all([
-  commentaryModule('Scofield'), commentaryModule('TSK'), readFile(join(input, 'KJV/eng-kjv2006_usfx.xml'), 'utf8'),
+const [crossRefs, xml] = await Promise.all([
+  commentaryModule('TSK'), readFile(join(input, 'KJV/eng-kjv2006_usfx.xml'), 'utf8'),
 ]);
 const words = kjvWords(xml);
 await Promise.all(canon.map(async ([book]) => {
-  const notes = [];
-  const noteNumbers = new Map();
   const verses = {};
   for (const [chapter, chapterVerses] of Object.entries(kjv[book])) {
     for (const [verse] of chapterVerses) {
       const key = `${chapter}.${verse}`;
-      const note = plain(commentary[book][key] ?? '');
-      if (note && !noteNumbers.has(note)) { noteNumbers.set(note, notes.length); notes.push(note); }
-      verses[key] = [crossReferences(crossRefs[book][key] ?? '', `${book}.${key}`), noteNumbers.get(note) ?? null, words[book]?.[key] ?? []];
+      verses[key] = [crossReferences(crossRefs[book][key] ?? '', `${book}.${key}`), words[book]?.[key] ?? []];
     }
   }
-  await save(`${book}.json`, { notes, verses });
+  await save(`${book}.json`, { verses });
 }));
 await lexicons();
