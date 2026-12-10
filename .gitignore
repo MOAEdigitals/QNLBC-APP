@@ -12,3 +12,6 @@ uploads/
 
 /supabase/.temp/
 /private-imports/
+
+# graphify code graph (rebuilt locally at session start, see .claude/hooks)
+graphify-out/
