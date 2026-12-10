@@ -24,6 +24,11 @@ test('bundled study assets connect known verses to the right commentary, referen
   assert.match(genesis.notes[note], /GENESIS is the book of beginnings/); // 1917 Scofield Reference Notes
   const john = read('JHN');
   assert.match(john.notes[john.verses['3.16'][1]], /kosmos/);
+  // Baptist commentaries: Robertson on John 3:16, Spurgeon's own Overview and Exposition of Psalm 23 (no quoted sections).
+  assert.match(JSON.parse(readFileSync(new URL('../public/bible/study/robertson/JHN/3.json', import.meta.url), 'utf8'))['16'], /Little Gospel/);
+  const psalm23 = Object.values(JSON.parse(readFileSync(new URL('../public/bible/study/spurgeon/PSA/23.json', import.meta.url), 'utf8')))[0] as string;
+  assert.match(psalm23, /^OVERVIEW[\s\S]*EXPOSITION/);
+  assert.doesNotMatch(psalm23, /QUAINT SAYINGS|VILLAGE PREACHER/);
   assert.ok(words.some((word: unknown) => Array.isArray(word) && word[0] === 'God' && word.includes('H430')));
   assert.match(read('hebrew').H430[1], /supreme\s+God/);
   assert.ok(read('JHN').verses['3.16'][2].some((word: unknown) => Array.isArray(word) && word[0] === 'God' && word.includes('G2316')));

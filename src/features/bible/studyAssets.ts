@@ -48,6 +48,18 @@ export async function loadNotedVerses(book: string, chapter: number): Promise<Se
   return new Set(index[book]?.[chapter] ?? []);
 }
 
+const extraRequests = new Map<string, Promise<Record<string, string>>>();
+/** Baptist commentaries Marius added (Dec 10): Spurgeon's Treasury of David (whole psalm, on verse 1) and
+ *  A. T. Robertson's Word Pictures (NT, per verse). One small bundled file per chapter. */
+export async function loadBaptistCommentary(book: string, chapter: number, verse: number) {
+  const newTestament = bibleBooks.findIndex(item => item.id === book) >= bibleBooks.findIndex(item => item.id === 'MAT');
+  const [spurgeon, robertson] = await Promise.all([
+    book === 'PSA' ? loadOnce(extraRequests, `spurgeon/PSA/${chapter}`).catch(() => ({} as Record<string, string>)) : undefined,
+    newTestament ? loadOnce(extraRequests, `robertson/${book}/${chapter}`).catch(() => ({} as Record<string, string>)) : undefined,
+  ]);
+  return { spurgeon: spurgeon ? Object.values(spurgeon)[0] ?? '' : '', robertson: robertson?.[verse] ?? '' };
+}
+
 export async function loadVerseStudy(reference: string) {
   const [book, chapter, verse] = reference.split('.');
   if (!bibleBooks.some(item => item.id === book)) throw new Error('Invalid study reference');
