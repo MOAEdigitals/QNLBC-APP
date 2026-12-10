@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { AppTab } from '../types';
-import { CalendarDays, Award, Music, BookOpen } from 'lucide-react';
+import { CalendarDays, Award, Music, UserRound } from 'lucide-react';
 
 interface BottomNavProps {
   activeTab: AppTab;
@@ -52,7 +52,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       sublabel: 'Library',
       icon: Music,
     },
-    { id: 'outlines' as AppTab, label: 'Bible', sublabel: 'Scripture & Sermons', icon: BookOpen },
+    // Profile holds Bible, sermon outlines, notepad and settings.
+    { id: 'settings' as AppTab, label: 'Profile', sublabel: 'Bible, notes & settings', icon: UserRound },
   ];
 
   return (
@@ -64,7 +65,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       <div className="max-w-4xl mx-auto flex items-center justify-around px-0 sm:px-2 py-1.5">
         {tabs.map((tab) => {
           const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
+          const isActive = activeTab === tab.id || (tab.id === 'settings' && activeTab === 'outlines');
 
           return (
             <button

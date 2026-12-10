@@ -14,12 +14,12 @@ test('refresh preserves each main tab from its URL', () => {
   }
 });
 
-test('Bible is fifth, opens the reader first, and keeps Sermons out of Schedules', async()=>{
+test('Bible lives in Profile, opens the reader first, and keeps Sermons out of Schedules', async()=>{
  const {readFileSync}=await import('node:fs');
  const nav=readFileSync('src/components/BottomNav.tsx','utf8');
  const ids=[...nav.matchAll(/id: '([^']+)' as AppTab/g)].map(match=>match[1]);
- assert.deepEqual(ids,['home','recognitions','special-numbers','songs','outlines']);
- assert.match(nav,/id: 'outlines' as AppTab, label: 'Bible'/);
+ assert.deepEqual(ids,['home','recognitions','special-numbers','songs','settings']);
+ assert.match(readFileSync('src/components/ProfileHome.tsx','utf8'),/\['Bible', onOpenBible\]/);
  const schedules=readFileSync('src/components/SpecialNumberTab.tsx','utf8');
  assert.doesNotMatch(schedules,/setActiveSubTab\('outlines'\)|<SermonOutlines/);
  const app=readFileSync('src/App.tsx','utf8');
