@@ -45,7 +45,9 @@ test('one notification bell: header only, hidden on Bible and Settings pages; re
  assert.match(settings,/settingsSection === 'notifications'[\s\S]*?<NotificationSoundSettings[\s\S]*?<BibleReminders [^\n]*show="daily"/);
  const reader=readFileSync('src/features/bible/BibleReader.tsx','utf8');
  assert.match(reader,/mode === 'Send verse' && isAdmin \? <BibleReminders [^\n]*show="send"/);
- assert.match(reader,/filter\(item => item !== 'Send verse' \|\| isAdmin\)/);
+ // Send verse is a Profile tile for admins only, and the reader refuses it for others.
+ assert.match(reader,/if \(modeRequest\.mode === 'Send verse' && !isAdmin\)/);
+ assert.match(profile,/currentUser\.role === 'admin' \? \[\['Send verse', Send/);
 });
 
 test('Verses opens saved verses, and a one-time swipe tip explains swiping',()=>{
@@ -61,4 +63,16 @@ test('Verses opens saved verses, and a one-time swipe tip explains swiping',()=>
  const nav=readFileSync('src/components/BottomNav.tsx','utf8');
  assert.match(nav,/label: 'Celebrants'.*icon: Cake/);
  assert.match(nav,/label: 'Setlists'.*icon: ListMusic/);
+});
+
+test('Bible tools are Profile tiles that open straight to the tool, with Back to Profile',()=>{
+ const profile=readFileSync('src/components/ProfileHome.tsx','utf8');
+ assert.match(profile,/aria-label="Bible tools"/);
+ for(const tool of ['My Study','Topics','Reading Plans']) assert.ok(profile.includes(`['${tool}', `),tool);
+ const app=readFileSync('src/App.tsx','utf8');
+ assert.match(app,/onOpenBibleTool=\{mode => \{ handleNavigateTab\('outlines'\); setBibleModeRequest\(\{ mode \}\); \}\}/);
+ assert.match(app,/onExitTool=\{\(\) => handleNavigateTab\('settings'\)\}/);
+ const reader=readFileSync('src/features/bible/BibleReader.tsx','utf8');
+ assert.match(reader,/useBackLayer\(mode !== 'Reader' && !onExitTool/);
+ assert.doesNotMatch(reader,/modes\.slice\(1\)/);
 });

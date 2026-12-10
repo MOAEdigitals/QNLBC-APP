@@ -52,10 +52,12 @@ function readStudy(key: string): Study {
 }
 
 /** Opens a Bible screen other than the reader, such as My Study filtered to saved verses (Profile's Verses number). */
-export type BibleModeRequest = { mode: 'My Study' | 'Reading Plans'; filter?: 'collections' };
+export type BibleModeRequest = { mode: 'My Study' | 'Topics' | 'Reading Plans' | 'Send verse'; filter?: 'collections' };
 
-export default function BibleReader({ userId, isAdmin = false, readOnly = false, openRequest, onRequestHandled, modeRequest, onModeHandled, onInsertVerse }: {
-  userId: string; isAdmin?: boolean; readOnly?: boolean; openRequest?: BibleOpenRequest | null; onRequestHandled?: () => void; modeRequest?: BibleModeRequest | null; onModeHandled?: () => void; onInsertVerse?: (text: string) => void;
+export default function BibleReader({ userId, isAdmin = false, readOnly = false, openRequest, onRequestHandled, modeRequest, onModeHandled, onExitTool, onInsertVerse }: {
+  userId: string; isAdmin?: boolean; readOnly?: boolean; openRequest?: BibleOpenRequest | null; onRequestHandled?: () => void; modeRequest?: BibleModeRequest | null; onModeHandled?: () => void;
+  /** Bible tools open from Profile tiles; leaving one returns to Profile, not to the reader. */
+  onExitTool?: () => void; onInsertVerse?: (text: string) => void;
 }) {
   const key = `qnlbc-bible-study:${userId}`;
   const [reading, setReading] = useState(() => readStudy(key));
@@ -136,6 +138,7 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
   }, [openRequest, onRequestHandled]);
   useEffect(() => {
     if (!modeRequest) return;
+    if (modeRequest.mode === 'Send verse' && !isAdmin) { onModeHandled?.(); return; }
     setMode(modeRequest.mode);
     if (modeRequest.filter) { setFilter(modeRequest.filter); setCollection(''); }
     onModeHandled?.();
@@ -255,7 +258,8 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
   });
   // Back (Android, browser or the header link) closes the innermost Bible screen first:
   // verse tools, then search results, then the search box, then a Study/Topics/Plans/Send verse screen.
-  useBackLayer(mode !== 'Reader', () => setMode('Reader'));
+  // A tool opened from a Profile tile is left with Back to Profile (the app's Back handles that).
+  useBackLayer(mode !== 'Reader' && !onExitTool, () => setMode('Reader'));
   useBackLayer(mode === 'Reader' && searchOpen, () => { setSearchOpen(false); setQuery(''); });
   useBackLayer(mode === 'Reader' && !!submitted, () => setSubmitted(''));
   useBackLayer(mode === 'Reader' && !!openVerse, () => setOpenVerse(null));
@@ -268,21 +272,20 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
 
   return <div className="space-y-4" aria-label="Bible">
     <header className="flex min-w-0 items-center justify-between gap-2" aria-label="Bible controls">
-      {mode !== 'Reader' && <button type="button" className={action} onClick={() => setMode('Reader')}><ChevronLeft aria-hidden="true" className="size-4" />Reader</button>}
+      {mode !== 'Reader' && (onExitTool
+        ? <button type="button" className={action} onClick={onExitTool}><ChevronLeft aria-hidden="true" className="size-4" />Profile</button>
+        : <button type="button" className={action} onClick={() => setMode('Reader')}><ChevronLeft aria-hidden="true" className="size-4" />Reader</button>)}
       <div className="ml-auto flex min-w-0 items-center gap-1.5">
         {mode === 'Reader' && <button type="button" className={action} aria-label="Search Bible" aria-expanded={searchOpen} onClick={() => setSearchOpen(open => !open)}><Search aria-hidden="true" className="size-4" /></button>}
-        <button type="button" className={action} aria-label="Bible tools" aria-haspopup="dialog" onClick={() => setPanel('tools')}><LibraryBig aria-hidden="true" className="size-4" /></button>
+        {mode === 'Reader' && <button type="button" className={action} aria-label="Reading settings" aria-haspopup="dialog" onClick={() => setPanel('tools')}><LibraryBig aria-hidden="true" className="size-4" /></button>}
         {mode === 'Reader' && <select className={versionChip} aria-label="Translation" title={version.label} value={version.id} onChange={event => setReading(current => ({ ...current, version: event.target.value }))}>
           {bibleVersions.map(item => <option key={item.id} value={item.id} aria-label={item.label}>{item.shortLabel}</option>)}
         </select>}
       </div>
     </header>
-    <BottomSheet open={panel === 'tools'} title="Bible tools" onClose={() => setPanel(null)}>
-      <div className="grid grid-cols-2 gap-2">
-        {modes.slice(1).filter(item => item !== 'Send verse' || isAdmin).map(item => <button key={item} type="button" className={action} aria-pressed={mode === item} onClick={() => { setSubmitted(''); setMode(item); setPanel(null); }}>{item}</button>)}
-      </div>
-      <section className="mt-4 space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
-        <h3 className="font-semibold">Reading settings</h3>
+    {/* My Study, Topics, Reading Plans and Send verse open from Profile tiles; this sheet keeps the reading settings. */}
+    <BottomSheet open={panel === 'tools'} title="Reading settings" onClose={() => setPanel(null)}>
+      <section className="space-y-3">
         <div className="flex flex-wrap gap-2">
           {languageAlternate && <button type="button" className={action} onClick={() => setReading(current => ({ ...current, version: languageAlternate.id }))}>Read in {languageAlternate.language === 'tl' ? 'Tagalog' : 'English'}</button>}
           {otherVersion && <button type="button" className={action} aria-pressed={reading.parallel} onClick={() => setReading(current => ({ ...current, parallel: !current.parallel }))}>Parallel</button>}
