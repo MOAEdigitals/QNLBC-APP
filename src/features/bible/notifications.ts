@@ -1,6 +1,7 @@
 import { supabase } from '../../supabase';
 import type { AnnouncementRecipient } from '../../services/adminAnnouncements';
 import { chapterVerses, referenceLabel, type BibleText, type VerseRef } from './model';
+import { toRemoteMark, type LocalMark, type RemoteMark } from './markSync';
 
 export type BibleLanguage = 'tl' | 'en' | 'both';
 export type BibleReminder = { enabled: boolean; local_time: string; language: BibleLanguage };
@@ -29,6 +30,21 @@ export async function syncSavedBibleVerse(userId: string, ref: VerseRef, text: R
   const { error } = text
     ? await supabase.from('bible_saved_verses').upsert({ ...record, ...text })
     : await supabase.from('bible_saved_verses').delete().match(record);
+  if (error) throw error;
+}
+
+export async function loadBibleMarks(userId: string): Promise<RemoteMark[]> {
+  const { data, error } = await supabase.from('bible_marks')
+    .select('book, chapter, verse, bookmark, color, note, tags, collections, updated_at').eq('user_id', userId);
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** Uploads a verse's marks, or removes the server copy when the verse has none left. */
+export async function syncBibleMark(userId: string, ref: VerseRef, mark: LocalMark | null) {
+  const { error } = mark
+    ? await supabase.from('bible_marks').upsert({ user_id: userId, ...toRemoteMark(mark) })
+    : await supabase.from('bible_marks').delete().match({ user_id: userId, ...ref });
   if (error) throw error;
 }
 

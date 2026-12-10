@@ -1,5 +1,6 @@
 import { BIBLE_TEXT_CACHE } from '../../utils/storage';
 import { bibleBooks } from './model';
+import type { Topic } from './topics';
 
 export type StudyWord = string | [text: string, ...numbers: string[]];
 type BookStudy = { notes: string[]; verses: Record<string, [references: string[], note: number | null, words: StudyWord[]]> };
@@ -23,6 +24,7 @@ async function loadStudyAsset<T>(name: string): Promise<T> {
 
 const bookRequests = new Map<string, Promise<BookStudy>>();
 const lexiconRequests = new Map<string, Promise<Lexicon>>();
+const topicRequests = new Map<string, Promise<{ topics: Topic[] }>>();
 
 function loadOnce<T>(requests: Map<string, Promise<T>>, file: string) {
   const loaded = requests.get(file);
@@ -45,4 +47,9 @@ export async function loadStrongEntries(numbers: string[]) {
     const lexicon = await loadOnce(lexiconRequests, number.startsWith('H') ? 'hebrew' : 'greek');
     return { number, details: lexicon[number] };
   }))).filter(entry => entry.details);
+}
+
+/** Nave's Topical Bible, bundled like the other study sources and kept for offline use after the first load. */
+export async function loadTopics() {
+  return (await loadOnce(topicRequests, 'topics')).topics;
 }

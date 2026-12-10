@@ -2,16 +2,16 @@
   ["GEN","Genesis","Genesis"], ["EXO","Exodus","Exodo"], ["LEV","Leviticus","Levitico"], ["NUM","Numbers","Mga Bilang"], ["DEU","Deuteronomy","Deuteronomio"],
   ["JOS","Joshua","Josue"], ["JDG","Judges","Mga Hukom"], ["RUT","Ruth","Ruth"], ["1SA","1 Samuel","1 Samuel"], ["2SA","2 Samuel","2 Samuel"],
   ["1KI","1 Kings","1 Mga Hari"], ["2KI","2 Kings","2 Mga Hari"], ["1CH","1 Chronicles","1 Mga Cronica"], ["2CH","2 Chronicles","2 Mga Cronica"],
-  ["EZR","Ezra","Ezra"], ["NEH","Nehemiah","Nehemias"], ["EST","Esther","Esther"], ["JOB","Job","Job"], ["PSA","Psalms","Mga Awit","Psalm","Awit","Salmo"],
+  ["EZR","Ezra","Ezra"], ["NEH","Nehemiah","Nehemias"], ["EST","Esther","Ester"], ["JOB","Job","Job"], ["PSA","Psalms","Mga Awit","Psalm","Awit","Salmo"],
   ["PRO","Proverbs","Mga Kawikaan","Kawikaan"], ["ECC","Ecclesiastes","Eclesiastes"], ["SNG","Song of Solomon","Awit ng mga Awit","Song of Songs","Cantares"],
   ["ISA","Isaiah","Isaias"], ["JER","Jeremiah","Jeremias"], ["LAM","Lamentations","Mga Panaghoy"], ["EZK","Ezekiel","Ezekiel"], ["DAN","Daniel","Daniel"],
-  ["HOS","Hosea","Oseas"], ["JOL","Joel","Joel"], ["AMO","Amos","Amos"], ["OBA","Obadiah","Obadias"], ["JON","Jonah","Jonas"], ["MIC","Micah","Mikas"],
+  ["HOS","Hosea","Oseas"], ["JOL","Joel","Joel"], ["AMO","Amos","Amos"], ["OBA","Obadiah","Abdias","Obadias"], ["JON","Jonah","Jonas"], ["MIC","Micah","Mikas"],
   ["NAM","Nahum","Nahum"], ["HAB","Habakkuk","Habacuc"], ["ZEP","Zephaniah","Zefanias"], ["HAG","Haggai","Hagai"], ["ZEC","Zechariah","Zacarias"], ["MAL","Malachi","Malakias"],
   ["MAT","Matthew","Mateo","Matt"], ["MRK","Mark","Marcos","Mk"], ["LUK","Luke","Lucas","Lk"], ["JHN","John","Juan","Jn","Joh"],
-  ["ACT","Acts","Mga Gawa","Gawa"], ["ROM","Romans","Mga Taga Roma","Roma"], ["1CO","1 Corinthians","1 Mga Taga Corinto","1 Corinto","1 Cor"], ["2CO","2 Corinthians","2 Mga Taga Corinto","2 Corinto","2 Cor"],
-  ["GAL","Galatians","Mga Taga Galacia","Galacia"], ["EPH","Ephesians","Mga Taga Efeso","Efeso"], ["PHP","Philippians","Mga Taga Filipos","Filipos"],
-  ["COL","Colossians","Mga Taga Colosas","Colosas"], ["1TH","1 Thessalonians","1 Mga Taga Tesalonica","1 Tesalonica"], ["2TH","2 Thessalonians","2 Mga Taga Tesalonica","2 Tesalonica"],
+  ["ACT","Acts","Mga Gawa","Gawa"], ["ROM","Romans","Mga Taga-Roma","Roma"], ["1CO","1 Corinthians","1 Mga Taga-Corinto","1 Corinto","1 Cor"], ["2CO","2 Corinthians","2 Mga Taga-Corinto","2 Corinto","2 Cor"],
+  ["GAL","Galatians","Mga Taga-Galacia","Galacia"], ["EPH","Ephesians","Mga Taga-Efeso","Efeso"], ["PHP","Philippians","Mga Taga-Filipos","Filipos"],
+  ["COL","Colossians","Mga Taga-Colosas","Colosas"], ["1TH","1 Thessalonians","1 Mga Taga-Tesalonica","1 Tesalonica"], ["2TH","2 Thessalonians","2 Mga Taga-Tesalonica","2 Tesalonica"],
   ["1TI","1 Timothy","1 Timoteo"], ["2TI","2 Timothy","2 Timoteo"], ["TIT","Titus","Tito"], ["PHM","Philemon","Filemon"],
   ["HEB","Hebrews","Mga Hebreo","Hebreo"], ["JAS","James","Santiago"], ["1PE","1 Peter","1 Pedro"], ["2PE","2 Peter","2 Pedro"],
-  ["1JN","1 John","1 Juan"], ["2JN","2 John","2 Juan"], ["3JN","3 John","3 Juan"], ["JUD","Jude","Judas"], ["REV","Revelation","Apocalipsis","Pahayag","Rev"]
+  ["1JN","1 John","1 Juan"], ["2JN","2 John","2 Juan"], ["3JN","3 John","3 Juan"], ["JUD","Jude","Judas"], ["REV","Revelation","Pahayag","Apocalipsis","Rev"]
 ]
