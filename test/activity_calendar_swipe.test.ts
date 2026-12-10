@@ -84,6 +84,7 @@ test('calendar swipes change months while outside swipes still navigate; taps, s
     await gesture(document.getElementById('outside')!);
     assert.equal(subtab, 'schedules', 'outside swipes still change the active subtab');
     await gesture(document.getElementById('outside')!);
+    await gesture(document.getElementById('outside')!);
     assert.equal(subtab, 'practice');
     await gesture(document.getElementById('outside')!);
     assert.deepEqual(destinations, ['home'], 'outside swipes can still reach another main tab');

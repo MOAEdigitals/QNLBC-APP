@@ -452,7 +452,9 @@ export default function App() {
   const [outlineIdByDate, setOutlineIdByDate] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!currentUser || offlineReadOnly || isLoadingInitialData) return;
-    if ((currentTab === 'settings' && profileView === 'home') || currentTab === 'home') void loadTabData('recognitions');
+    if (currentTab === 'home') void loadTabData('recognitions');
+    // Profile's Sunday checklist checks the special number and choir song.
+    if (currentTab === 'settings' && profileView === 'home') void loadTabData('special-numbers');
     // A song's Coming up list includes Song Numbers, Choir and Practice.
     if (currentTab === 'songs') void loadTabData('special-numbers');
     if (currentTab !== 'home') return;
@@ -749,7 +751,7 @@ export default function App() {
     }
   }, []);
   const clearSongNumberRequest = useCallback(() => setSongNumberRequest(null), []);
-  const [scheduleEntryRequest, setScheduleEntryRequest] = useState<{ subtab: 'practice'; id: string } | null>(null);
+  const [scheduleEntryRequest, setScheduleEntryRequest] = useState<{ subtab: 'choir' | 'practice' | 'schedules'; id?: string } | null>(null);
   const clearScheduleEntryRequest = useCallback(() => setScheduleEntryRequest(null), []);
   useEffect(() => { clearSongNumberRequest(); clearActivityRequest(); }, [currentUser?.id, clearSongNumberRequest, clearActivityRequest]);
   const [isNotepadOpen, setNotepadOpen] = useState(false);
@@ -1733,13 +1735,15 @@ export default function App() {
           onOpenNotifications={offlineReadOnly ? undefined : () => { setNotificationInboxOpen(true); void notifications.refresh(); }}
           onOpenDuty={openNotificationItem}
           setlists={setlists}
-          birthdays={birthdays}
-          anniversaries={anniversaries}
+          songs={songs}
+          specialNumbers={loadedSectionsRef.current.has('special-numbers') ? linkedSpecialNumbers : null}
+          choirEntries={loadedSectionsRef.current.has('special-numbers') ? linkedChoirEntries : null}
           onOpenSetlist={openAssignedSetlist}
-          onOpenCelebrants={() => openCalendarNotification('birthday')}
-          onOpenOutline={openOutline}
+          onOpenSetlists={() => handleNavigateTab('home')}
+          onOpenSongNumbers={() => { setScheduleEntryRequest({ subtab: 'schedules' }); handleNavigateTab('special-numbers'); }}
+          onOpenSongNumber={openSongNumberNotification}
+          onOpenChoir={id => { setScheduleEntryRequest({ subtab: 'choir', id }); handleNavigateTab('special-numbers'); }}
           onOpenVerse={ref => { setBibleRequest({ notificationId: '', ref, language: 'both' }); handleNavigateTab('outlines'); }}
-          onOpenReadingPlans={() => { handleNavigateTab('outlines'); setBibleModeRequest({ mode: 'Reading Plans' }); }}
           onOpenBibleTool={mode => { handleNavigateTab('outlines'); setBibleModeRequest({ mode }); }}
         />}
         {currentTab === 'settings' && profileView === 'settings' && !isSettingsSectionOpen && <header className="mb-4">
@@ -1848,6 +1852,7 @@ export default function App() {
             songs={songs}
             setlists={linkedSetlists}
             specialNumbers={linkedSpecialNumbers}
+            choirEntries={linkedChoirEntries}
             practiceEntries={linkedPracticeEntries}
             onOpenAppearance={item => {
               if (item.kind === 'setlist') openAssignedSetlist(item.id);

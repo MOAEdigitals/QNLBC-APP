@@ -94,6 +94,11 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
   const languageAlternate = version.language === 'tl' ? english : tagalog;
   const otherVersion = bibleVersions.find(item => item.id === reading.parallelVersion && item.id !== version.id) ?? languageAlternate;
   const bible = books[version.id];
+  // Profile's Sunday checklist asks "Read your Bible today"; a chapter shown in the reader counts (Manila date, this device).
+  useEffect(() => {
+    if (mode !== 'Reader' || !bible) return;
+    try { localStorage.setItem(`qnlbc-bible-read:${userId}`, new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date())); } catch { /* storage unavailable */ }
+  }, [mode, bible, userId, reading.position.book, reading.position.chapter]);
   const canonical = books[tagalog?.id ?? ''] ?? bible;
   const primaryVerses = chapterVerses(bible, ref);
   const secondaryVerses = reading.parallel

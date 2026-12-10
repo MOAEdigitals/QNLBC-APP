@@ -9,8 +9,7 @@ test('Schedules keeps every subtab label visible on one line on mobile', () => {
   const source = read('src/components/SpecialNumberTab.tsx');
   const styles = read('src/index.css');
   assert.match(source, /aria-label="Schedules sections" className="app-subtabs/);
-  assert.match(source, /'Activities',[\s\S]*?'Song Numbers',[\s\S]*?'Practice',/);
-  assert.doesNotMatch(source, /\['choir', 'Choir'/);
+  assert.match(source, /'Activities',[\s\S]*?'Song Numbers',[\s\S]*?'Choir',[\s\S]*?'Practice',/);
   assert.match(source, /aria-pressed=\{activeSubTab === key\}/);
   assert.match(styles, /\.app-subtab-label \{ white-space: nowrap; \}/);
   assert.doesNotMatch(styles, /\[aria-pressed="true"\] \.app-subtab-label/);

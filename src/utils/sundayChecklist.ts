@@ -1,0 +1,70 @@
+import type { ChoirEntry, Setlist, Song, SpecialNumberEntry } from '../types';
+import { setlistReadiness } from './setlistDraft.ts';
+import { songResolver } from './linkedSongs.ts';
+
+export type ChecklistAction =
+  | { kind: 'setlists' }
+  | { kind: 'setlist'; id: string }
+  | { kind: 'song-numbers' }
+  | { kind: 'song-number'; id: string }
+  | { kind: 'choir' }
+  | { kind: 'choir-entry'; id: string }
+  | { kind: 'outlines' }
+  | { kind: 'bible' };
+export interface ChecklistItem { id: string; label: string; detail: string; action: ChecklistAction }
+
+const listNames = (names: string[], max = 3) => names.length <= max ? names.join(', ') : `${names.slice(0, max).join(', ')} and ${names.length - max} more`;
+
+/**
+ * What is still missing for a Sunday, checked from the data (nothing to tick by hand).
+ * Only unfinished items are returned; an empty list means all set.
+ */
+export function sundayChecklist(input: {
+  sunday: string;
+  setlist?: Setlist;
+  songs: Song[];
+  specialNumbers?: SpecialNumberEntry[] | null; // null: not loaded, so skip these checks
+  choir?: ChoirEntry[] | null;                   // null: not loaded
+  hasOutline?: boolean | null;                 // null: not loaded
+  readBibleToday: boolean;
+  readingHint?: string;
+}): ChecklistItem[] {
+  const items: ChecklistItem[] = [];
+  const { sunday, setlist, songs } = input;
+  if (!setlist) items.push({ id: 'setlist', label: 'Make the setlist', detail: 'No setlist for this Sunday yet', action: { kind: 'setlists' } });
+  else {
+    const missing = [...new Set(setlistReadiness(setlist, songs).filter(issue => issue.detail === 'Minus One missing').map(issue => issue.label))];
+    if (missing.length) items.push({ id: 'minus-one', label: `Add a Minus One for ${missing.length} song${missing.length === 1 ? '' : 's'}`, detail: listNames(missing), action: { kind: 'setlist', id: setlist.id } });
+  }
+  if (input.specialNumbers) {
+    const resolve = songResolver(songs);
+    const numbers = input.specialNumbers.filter(entry => (entry.scheduledDate || entry.scheduled_date) === sunday && entry.status !== 'cancelled');
+    if (!numbers.length) items.push({ id: 'special-number', label: 'Schedule the special number', detail: 'No special number for this Sunday yet', action: { kind: 'song-numbers' } });
+    for (const entry of numbers) {
+      const mode = entry.lyricsMode || entry.lyrics_mode;
+      const song = resolve(entry.songId || entry.song_id, entry.songTitle || entry.song_title);
+      const lyrics = mode && mode !== 'live' ? entry.lyricsSnapshot ?? entry.lyrics_snapshot ?? entry.lyrics : song?.lyrics ?? entry.lyrics;
+      const title = entry.songTitle || entry.song_title;
+      const who = entry.performerName || entry.performer_name || 'Special number';
+      if (!title?.trim()) items.push({ id: `sn-song-${entry.id}`, label: 'Pick the special number song', detail: who, action: { kind: 'song-number', id: entry.id } });
+      else if (!lyrics?.trim()) items.push({ id: `sn-lyrics-${entry.id}`, label: 'Add the special number lyrics', detail: `${who} · ${title}`, action: { kind: 'song-number', id: entry.id } });
+    }
+  }
+  if (input.choir) {
+    const resolve = songResolver(songs);
+    const entries = input.choir.filter(entry => (entry.date || entry.service_date) === sunday);
+    if (!entries.length) items.push({ id: 'choir', label: 'Add the choir song', detail: 'No choir song for this Sunday yet', action: { kind: 'choir' } });
+    for (const entry of entries) {
+      const mode = entry.lyricsMode || entry.lyrics_mode;
+      const song = resolve(entry.songId || entry.song_id, entry.songTitle || entry.song_title);
+      const lyrics = mode && mode !== 'live' ? entry.lyricsSnapshot ?? entry.lyrics_snapshot ?? entry.lyrics : song?.lyrics ?? entry.lyrics;
+      if (!lyrics?.trim()) items.push({ id: `choir-lyrics-${entry.id}`, label: 'Add the choir lyrics', detail: entry.songTitle || entry.song_title || 'Choir song', action: { kind: 'choir-entry', id: entry.id } });
+    }
+  }
+  if (input.hasOutline === false) items.push({ id: 'outline', label: 'Save the sermon outline', detail: 'No outline for this Sunday yet', action: { kind: 'outlines' } });
+  if (!input.readBibleToday) items.push({ id: 'bible', label: 'Read your Bible today', detail: input.readingHint || 'Open the Bible', action: { kind: 'bible' } });
+  return items;
+}
+
+/** Device record of the last day the person opened a Bible chapter (Manila date). */
+export const bibleReadKey = (userId: string) => `qnlbc-bible-read:${userId}`;
