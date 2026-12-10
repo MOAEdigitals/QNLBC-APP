@@ -2,6 +2,11 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish the signed APK as a GitHub release download
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -9,6 +14,8 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -71,6 +78,22 @@ jobs:
 
       - name: Rename APK
         run: cp android/app/build/outputs/apk/release/app-release.apk QNLBC-App.apk
+
+      - name: Publish GitHub release
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: 1.0.${{ github.run_number }}
+        run: |
+          cp QNLBC-App.apk "QNLBC-App-$VERSION.apk"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Release v$VERSION already exists; not overwriting it."
+            exit 1
+          fi
+          gh release create "v$VERSION" "QNLBC-App-$VERSION.apk" \
+            --target "$GITHUB_SHA" \
+            --title "QNLBC App $VERSION" \
+            --notes "Signed Android APK built from ${GITHUB_SHA::7}. Download QNLBC-App-$VERSION.apk on the phone and open it to install or update."
 
       - name: Upload installable APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
