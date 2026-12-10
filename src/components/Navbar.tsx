@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { UserAccount, AppTab } from '../types';
-import { Search, X, NotebookPen, Settings } from 'lucide-react';
+import { ChevronLeft, Search, X, NotebookPen, Settings } from 'lucide-react';
 import { BellIcon } from './AnimatedIcons';
 import { useHeaderSearchContext } from './HeaderSearch';
 import { useBackLayer } from '../hooks/useBackLayer';
@@ -23,6 +23,9 @@ interface NavbarProps {
   onOpenNotepad?: () => void;
   onOpenSettings?: () => void;
   title?: string;
+  /** A back chevron left of the title, for screens opened from another screen (Bible, Sermons, Settings). */
+  onBack?: () => void;
+  backLabel?: string;
   unreadNotifications?: number;
   online?: boolean;
 }
@@ -33,6 +36,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenNotepad,
   onOpenSettings,
   title,
+  onBack,
+  backLabel = 'Back',
   unreadNotifications = 0,
   online,
 }) => {
@@ -88,7 +93,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         ) : <div className="flex items-center space-x-3">
           <div>
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center gap-1">
+              {onBack && <button type="button" onClick={onBack} aria-label={backLabel} className="-ml-2 grid size-11 shrink-0 place-items-center rounded-lg text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"><ChevronLeft aria-hidden="true" className="size-6" /></button>}
               <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-white leading-tight">
                 {title ?? TAB_LABELS[currentTab]}
               </h1>

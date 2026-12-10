@@ -184,14 +184,14 @@ test('the reader opens the exact notification verse, retains it on language swit
     assert.match(document.getElementById('bible-verse-JHN.3.17')!.className, /emerald/);
     // Bible tools open from Profile tiles (modeRequest); the reader has no tool list of its own.
     await act(async () => root.render(React.createElement(exports.default, { userId: 'fixture', modeRequest: { mode: 'Reading Plans' }, onModeHandled() {}, onExitTool() {} })));
-    assert.ok([...document.querySelectorAll('button')].some(button => button.textContent === '← Profile'), 'a tool opened from Profile offers one ← Profile link');
+    // Back is the app's top bar chevron, so a tool opened from Profile draws no back link of its own.
+    assert.equal(document.querySelectorAll('button.ui-back').length, 0);
     const firstDay = () => document.querySelector<HTMLInputElement>('input[aria-label="Complete day 1: The Word Became Flesh"]')!;
     await act(async () => firstDay().click());
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('qnlbc-bible-plans:fixture')!).john, [0]);
     await click('Genesis 22:15–18');
     assert.equal(activeVerse(), 'bible-verse-GEN.22.15');
-    // A verse opened from a tool offers one back link, to that tool.
-    assert.deepEqual([...document.querySelectorAll('button.ui-back')].map(button => button.textContent), ['← Reading Plans']);
+    assert.equal(document.querySelectorAll('button.ui-back').length, 0);
     dom.window.localStorage.setItem('qnlbc-bible-study:another-account', JSON.stringify({ version: 'web', parallel: true, parallelVersion: 'web', position: parseReference('John 3:16') }));
     await act(async () => root.render(React.createElement(exports.default, { key: 'another-account', userId: 'another-account' })));
     assert.equal(document.querySelector<HTMLSelectElement>('select[aria-label="Translation"]')!.value, 'kjv');

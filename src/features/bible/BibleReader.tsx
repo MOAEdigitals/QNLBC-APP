@@ -292,11 +292,9 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const theme = reading.theme === 'light' ? 'bg-white text-slate-950' : reading.theme === 'dark' ? 'bg-slate-950 text-slate-100' : '';
 
   return <div className="space-y-4" aria-label="Bible">
-    <header className="flex min-w-0 items-center justify-between gap-2" aria-label="Bible controls">
-      {/* One back link: to the tool a verse came from, otherwise out to Profile (or the reader, when not opened from Profile). */}
-      {mode === 'Reader' && returnTo ? <button type="button" className="ui-back" onClick={backToTool}>← {returnTo}</button>
-        : onExitTool ? <button type="button" className="ui-back" onClick={onExitTool}>← Profile</button>
-        : mode !== 'Reader' && <button type="button" className="ui-back" onClick={() => setMode('Reader')}>← Reader</button>}
+    {(mode === 'Reader' || !onExitTool) && <header className="flex min-w-0 items-center justify-between gap-2" aria-label="Bible controls">
+      {/* Back lives in the top bar (a chevron by the title). It returns to the tool a verse came from, then to Profile. */}
+      {!onExitTool && mode !== 'Reader' && <button type="button" className="ui-back" onClick={() => setMode('Reader')}>← Reader</button>}
       <div className="ml-auto flex min-w-0 items-center gap-1.5">
         {mode === 'Reader' && <button type="button" className={action} aria-label="Search Bible" aria-expanded={searchOpen} onClick={() => setSearchOpen(open => !open)}><Search aria-hidden="true" className="size-4" /></button>}
         {mode === 'Reader' && <button type="button" className={action} aria-label="Reading settings" aria-haspopup="dialog" onClick={() => setPanel('tools')}><LibraryBig aria-hidden="true" className="size-4" /></button>}
@@ -304,7 +302,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
           {bibleVersions.map(item => <option key={item.id} value={item.id} aria-label={item.label}>{item.shortLabel}</option>)}
         </select>}
       </div>
-    </header>
+    </header>}
     {/* My Study, Topics and Reading Plans open from Profile tiles; this sheet keeps the reading settings. */}
     <BottomSheet open={panel === 'tools'} title="Reading settings" onClose={() => setPanel(null)}>
       <section className="space-y-3">

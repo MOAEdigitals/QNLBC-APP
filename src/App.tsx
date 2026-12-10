@@ -1711,6 +1711,9 @@ export default function App() {
           onOpenNotifications={offlineReadOnly || currentTab === 'outlines' || (currentTab === 'settings' && profileView === 'settings') ? undefined : () => { setNotificationInboxOpen(true); void notifications.refresh(); }}
           onOpenNotepad={() => { setSupperRequest(0); setNotepadOpen(true); }}
           unreadNotifications={notifications.unreadCount}
+          // Screens opened from Profile (or a Setlist) go back with the same history step as the phone's Back.
+          onBack={currentTab === 'outlines' || (currentTab === 'settings' && profileView === 'settings') ? () => window.history.back() : undefined}
+          backLabel={currentTab === 'outlines' && outlineFromSetlists ? 'Back to Setlists' : 'Back'}
         />
       )}
 
@@ -1752,9 +1755,6 @@ export default function App() {
           onOpenVerse={ref => { setBibleRequest({ notificationId: '', ref, language: 'both' }); handleNavigateTab('outlines'); }}
           onOpenBibleTool={mode => { handleNavigateTab('outlines'); setBibleModeRequest({ mode }); }}
         />}
-        {currentTab === 'settings' && profileView === 'settings' && !isSettingsSectionOpen && <header className="mb-4">
-          <button type="button" className="ui-back" onClick={() => setProfileView('home')}>← Profile</button>
-        </header>}
         <Suspense fallback={<TabLoadingSkeleton />}>
         {(!sectionFailed || sectionReady) && <>
         {currentTab === 'home' && (isLoadingCoreData ? <TabLoadingSkeleton /> : (
@@ -1878,10 +1878,6 @@ export default function App() {
         ))}
 
         {currentTab === 'outlines' && <div key={currentUser.id} className="space-y-4">
-          {/* The Bible draws its own single back link (to a tool or to Profile). */}
-          {outlinesSection === 'sermons' && (outlineFromSetlists
-            ? <button type="button" className="ui-back" onClick={() => handleNavigateTab('home')}>← Setlists</button>
-            : <button type="button" className="ui-back" onClick={() => handleNavigateTab('settings')}>← Profile</button>)}
           {outlinesSection === 'sermons' ? <SermonOutlines key={offlineReadOnly ? (offlineLibrary ? 'offline' : 'restoring') : 'online'} readOnly={offlineReadOnly} currentUser={currentUser} collapseSignal={collapseSignals.outlines}
             initialRows={offlineReadOnly ? offlineText?.outlines ?? [] : outlineCache.current?.userId === currentUser.id ? outlineCache.current.rows : undefined}
             onRowsChange={offlineReadOnly ? undefined : rows => { outlineCache.current = { userId: currentUser.id, rows }; }}

@@ -25,5 +25,6 @@ test('Sunday setlists link Pastor\'s outline for that date and list that week\'s
   const app = readFileSync('src/App.tsx', 'utf8');
   assert.match(app, /onOpenOutline=\{offlineReadOnly \? undefined : id => openOutline\(id, true\)\}/);
   assert.match(app, /setParentOverride\('outlines', outlineFromSetlists \? 'home' : null\)/);
-  assert.match(app, /← Setlists/);
+  // Back is the top bar chevron (history Back), labelled for Setlists when the outline came from one.
+  assert.match(app, /backLabel=\{currentTab === 'outlines' && outlineFromSetlists \? 'Back to Setlists' : 'Back'\}/);
 });
