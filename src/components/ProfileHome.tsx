@@ -80,6 +80,9 @@ const SundayLine: React.FC<{ icon: React.ElementType; label: string; detail: str
 };
 
 /** The Profile tab's own page: who is signed in, their numbers, personal tools and upcoming duties. Settings sits behind the header gear. */
+/** Pastor Ariel's account; he sees the sermon outline reminder without being an admin. */
+const PASTOR_USERNAME = 'qnlbcpastor';
+
 const lastSeen: { userId: string; sermons: SermonOutline[] | null; specialNumbers: SpecialNumberEntry[] | null; choir: ChoirEntry[] | null } = { userId: '', sermons: null, specialNumbers: null, choir: null };
 
 export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSermons, onOpenNotepad, onOpenNotifications, onOpenDuty, setlists, songs, specialNumbers, choirEntries, onOpenChoir, onOpenSetlist, onOpenSetlists, onOpenSongNumbers, onOpenSongNumber, onOpenVerse, onOpenBibleTool }) => {
@@ -115,6 +118,11 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
     readBibleToday,
     readingHint: reading ? `${reading.planName} · Day ${reading.dayIndex + 1} · ${passageLabel(reading.passage, 'en')}` : undefined,
   });
+  // Who sees what (Marius, Dec 10): Sunday prep items are for admins only; the sermon outline item is for admins and Pastor Ariel (account qnlbcpastor).
+  // The Bible reading reminder is personal, so everyone keeps it.
+  const isAdmin = currentUser.role === 'admin';
+  const isPastor = currentUser.username?.toLowerCase() === PASTOR_USERNAME;
+  const visibleChecklist = checklist.filter(item => isAdmin || item.id === 'bible' || (item.id === 'outline' && isPastor));
   const openItem = ({ action }: ChecklistItem) => {
     if (action.kind === 'setlists') onOpenSetlists();
     else if (action.kind === 'setlist') onOpenSetlist(action.id);
@@ -164,11 +172,11 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
       </div>
       {/* Notifications live in the header bell only; no second button here. */}
       <section aria-label="Sunday checklist" className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        {checklist.length
+        {visibleChecklist.length
           ? <>
             <h2 className="px-3 pt-3 text-sm font-bold text-slate-900 dark:text-white">Still to do for Sunday · {sundayFormat.format(new Date(`${sunday}T00:00:00Z`))}</h2>
             <div className="divide-y divide-slate-200 dark:divide-slate-800">
-              {checklist.map(item => <SundayLine key={item.id} icon={itemIcon(item)} label={item.label} detail={item.detail} onOpen={() => openItem(item)} />)}
+              {visibleChecklist.map(item => <SundayLine key={item.id} icon={itemIcon(item)} label={item.label} detail={item.detail} onOpen={() => openItem(item)} />)}
             </div>
           </>
           : <p className="flex min-h-14 items-center gap-3 px-3 py-2 text-sm font-semibold text-slate-900 dark:text-white">
@@ -189,7 +197,7 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
         </div>
         {duties.length === 0
           ? <p className="px-1 text-sm text-slate-500 dark:text-slate-400">No setlist assignments yet.</p>
-          // A timeline, soonest at the top: the next duty has a filled dot and "Next".
+          // A timeline, soonest at the top: role · service, then date · countdown. The next duty has a filled dot.
           : <ol aria-label="Setlist assignments" className="ml-2 border-l-2 border-slate-200 dark:border-slate-800">
             {duties.map((item, index) => {
               const date = new Date(`${item.date}T12:00:00+08:00`);
@@ -200,11 +208,10 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
                 <li key={item.setlistId} className="relative pl-5">
                   <span aria-hidden="true" className={`absolute -left-[7px] top-4 size-3 rounded-full border-2 ${next ? 'border-[var(--ui-primary)] bg-[var(--ui-primary)] ring-4 ring-[var(--ui-primary)]/20' : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-950'}`} />
                   <button type="button" onClick={() => onOpenSetlist(item.setlistId)} className="block w-full rounded-lg py-2.5 pr-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800/60">
-                    <span className={`block text-xs font-semibold ${next ? 'text-[var(--ui-primary)] dark:text-[var(--ui-accent)]' : 'text-slate-500 dark:text-slate-400'}`}>
-                      {weekdayFormat.format(date)}, {monthFormat.format(date)} {dayFormat.format(date)} · {next ? `Next · ${when}` : when}
+                    <span className="block text-base font-semibold text-slate-900 dark:text-white">{[...item.roles, item.label].join(' · ')}</span>
+                    <span className={`block text-sm ${next ? 'font-semibold text-[var(--ui-primary)] dark:text-[var(--ui-accent)]' : 'text-slate-500 dark:text-slate-400'}`}>
+                      {weekdayFormat.format(date)}, {monthFormat.format(date)} {dayFormat.format(date)} · {when}
                     </span>
-                    <span className="block text-base font-semibold text-slate-900 dark:text-white">{item.roles.join(' · ')}</span>
-                    <span className="block text-sm text-slate-500 dark:text-slate-400">{item.label}</span>
                   </button>
                 </li>
               );
