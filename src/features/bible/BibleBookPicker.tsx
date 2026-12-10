@@ -6,12 +6,22 @@ export default function BibleBookPicker({ bible, position, language, onOpen }: {
   bible: BibleText; position: VerseRef; language: string; onOpen: (ref: VerseRef) => void;
 }) {
   const [expandedBook, setExpandedBook] = useState(position.book);
+  // Old and New Testament are separate lists (Marius, Dec 10); opens on the testament of the book being read.
+  const newTestamentStart = bibleBooks.findIndex(book => book.id === 'MAT');
+  const isNew = (id: string) => bibleBooks.findIndex(book => book.id === id) >= newTestamentStart;
+  const [testament, setTestament] = useState<'old' | 'new'>(isNew(position.book) ? 'new' : 'old');
+  const shownBooks = bibleBooks.filter(book => isNew(book.id) === (testament === 'new'));
   const currentBook = useRef<HTMLButtonElement>(null);
   useEffect(() => { currentBook.current?.scrollIntoView?.({ block: 'nearest' }); }, []);
 
   return <>
+    <div role="tablist" aria-label="Testament" className="sticky top-0 z-10 mb-2 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+      {([['old', 'Old Testament'], ['new', 'New Testament']] as const).map(([value, label]) => (
+        <button key={value} type="button" role="tab" aria-selected={testament === value} className={`min-h-11 rounded-lg text-sm font-semibold ${testament === value ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-white' : 'text-slate-600 dark:text-slate-300'}`} onClick={() => setTestament(value)}>{label}</button>
+      ))}
+    </div>
     <ul className="divide-y divide-slate-200 dark:divide-slate-800">
-      {bibleBooks.map(book => {
+      {shownBooks.map(book => {
         const name = language === 'tl' ? book.tl : book.en;
         const expanded = expandedBook === book.id;
         const selected = position.book === book.id;
