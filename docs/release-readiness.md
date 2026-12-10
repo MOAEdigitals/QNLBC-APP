@@ -6,6 +6,8 @@ Use npm and `package-lock.json` for release builds. The web and Android workflow
 
 The Android workflow uses Java 21 and produces a signed APK for direct installation and a signed AAB for a Play internal track. Use the same Java major with the checked-in Gradle wrapper when building locally. Keep the appropriate upload key and configure Firebase for the destination environment. Verify native attachments, TalkBack, increased system text size, and offline sign-out on a test device.
 
+Run **Build Android APK** from the Actions tab to ship an update. By default it publishes the signed APK as a public GitHub release named `v1.0.<run number>`, so members can download it from the Releases page. Untick *Publish the signed APK* for a test build that only uploads workflow artifacts. Every build must use the same keystore saved in the `ANDROID_KEYSTORE_*` and `ANDROID_KEY_*` secrets; keep an offline backup of the keystore file and its passwords, because a different key cannot update installed copies.
+
 ## Store privacy materials
 
 Review the bundled privacy notice with the church administrator before publishing it. Confirm the official contact channel, retention periods, and handling of account deletion and backups. Publish a discoverable external request channel and verify the matching in-app path before submitting a Play listing. The current notice points members to their church administrator. No automated deletion flow is implied. [Google Play User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311)
