@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { supabase } from '../../supabase';
+import React, { useEffect, useMemo, useState } from 'react';
 import { parseReference, referenceLabel, type VerseRef } from './model';
-import { loadStrongEntries, loadVerseStudy } from './studyAssets';
+import { loadStrongEntries, loadTopics, loadVerseStudy } from './studyAssets';
+import { searchTopics, topicReference, type Topic } from './topics';
 
 const action = 'ui-secondary min-h-11';
 
@@ -64,28 +64,58 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
     <a className="inline-block py-2 text-sm underline" href="https://www.blueletterbible.org/commentaries/tbs/" target="_blank" rel="noreferrer">Browse The Bible Says commentary online</a>
   </div>;
 }
-export function BibleTopics({ open }: { open: (ref: VerseRef) => void }) {
+const suggestedTopics = ['Faith', 'Prayer', 'Love', 'Grace Of God', 'Hope', 'Forgiveness', 'Salvation', 'Holy Spirit'];
+
+function TopicReferences({ values, language, open }: { values: string[]; language: string; open: (ref: VerseRef) => void }) {
+  const links = values.map(value => topicReference(value, language)).filter(item => item !== null);
+  const button = ({ ref, label }: { ref: VerseRef; label: string }, index: number) =>
+    <button key={index} type="button" className={action} onClick={() => open(ref)}>{label}</button>;
+  return <>
+    <div className="flex flex-wrap gap-2">{links.slice(0, 12).map(button)}</div>
+    {links.length > 12 && <details><summary className="cursor-pointer py-2 text-sm">{links.length - 12} more references</summary><div className="flex flex-wrap gap-2">{links.slice(12).map((item, index) => button(item, index + 12))}</div></details>}
+  </>;
+}
+
+export function BibleTopics({ open, language = 'en' }: { open: (ref: VerseRef) => void; language?: string }) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<{ topic: string; reference: string }[] | null>(null);
-  const [error, setError] = useState(false);
   const [submitted, setSubmitted] = useState('');
+  const [topics, setTopics] = useState<Topic[] | null>(null);
+  const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    void (async () => {
-      const table = supabase.from('bible_topics').select('topic,reference').order('topic').limit(80);
-      const { data, error } = await (submitted ? table.ilike('topic', `%${submitted.replace(/[\\%_]/g, '\\$&')}%`) : table);
-      if (active) { setError(!!error); setResults(data ? [...new Map(data.map(item => [`${item.topic}:${item.reference}`, item])).values()] : []); }
-    })().catch(() => { if (active) setError(true); });
+    setError(false);
+    void loadTopics().then(value => { if (active) setTopics(value); }, () => { if (active) setError(true); });
     return () => { active = false; };
-  }, [submitted, attempt]);
+  }, [attempt]);
+  const results = useMemo(() => topics && submitted ? searchTopics(topics, submitted) : [], [topics, submitted]);
+  const find = (value: string) => { setQuery(value); setSubmitted(value.trim()); };
   return <div className="space-y-3">
-    <form className="flex gap-2" onSubmit={event => { event.preventDefault(); setSubmitted(query.trim()); setAttempt(value => value + 1); }}>
-      <input className="ui-input min-h-11 min-w-0 flex-1" aria-label="Search topical index" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search topical index" />
+    <form className="flex gap-2" onSubmit={event => { event.preventDefault(); find(query); }}>
+      <input className="ui-input min-h-11 min-w-0 flex-1" aria-label="Search topical index" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search topics, e.g. faith, prayer, Abraham" />
       <button className={action}>Find</button>
     </form>
-    {error ? <p role="status">Topics are unavailable. Connect and retry.</p> : results === null ? <p role="status">Loading topics…</p> : results.length === 0 ? <p>No matching topics are installed.</p> : <ul className="space-y-2">
-      {results.map(item => <li key={`${item.topic}:${item.reference}`} className="flex items-center justify-between gap-2 rounded-xl border border-slate-300/60 px-3 py-1"><span>{item.topic}</span><StudyReference value={item.reference} open={open} /></li>)}
-    </ul>}
+    {error ? <p role="status">Connect once to download the topical index. <button type="button" className={action} onClick={() => setAttempt(value => value + 1)}>Retry</button></p>
+      : topics === null ? <p role="status">Loading topics…</p>
+      : !submitted ? <div className="space-y-2">
+        <p className="text-sm">Search {topics.length.toLocaleString('en')} topics from Nave’s Topical Bible.</p>
+        <div className="flex flex-wrap gap-2">{suggestedTopics.map(name => <button key={name} type="button" className={action} onClick={() => find(name)}>{name}</button>)}</div>
+      </div>
+      : results.length === 0 ? <p>No topics match “{submitted}”.</p>
+      : <ul className="space-y-2">
+        {results.map(([title, sections], index) => <li key={title}>
+          <details open={index === 0 && results.length === 1} className="rounded-xl border border-slate-300/60 px-3">
+            <summary className="min-h-11 cursor-pointer py-3 font-semibold">{title}</summary>
+            <div className="space-y-3 pb-3">
+              {sections.map(([level, label, references, seeAlso], sectionIndex) => <div key={sectionIndex} className={level ? 'space-y-1 pl-4' : 'space-y-1'}>
+                {label && <p className={level ? 'text-sm' : 'text-sm font-semibold'}>{label}</p>}
+                {!!references.length && <TopicReferences values={references} language={language} open={open} />}
+                {!!seeAlso.length && <p className="text-sm">See also {seeAlso.map(name => <button key={name} type="button" className="min-h-9 px-1 underline" onClick={() => find(name)}>{name}</button>)}</p>}
+              </div>)}
+            </div>
+          </details>
+        </li>)}
+      </ul>}
+    <a href="https://crosswire.org/sword/modules/ModInfo.jsp?modName=Nave" target="_blank" rel="noreferrer" className="inline-block py-2 text-xs underline">Nave’s Topical Bible on CrossWire</a>
   </div>;
 }

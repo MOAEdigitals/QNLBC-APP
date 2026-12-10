@@ -8,7 +8,8 @@ import BibleReminders from './BibleReminders';
 import ReadingPlans from './ReadingPlans';
 import BibleBookPicker from './BibleBookPicker';
 import { BibleTopics, VerseStudy } from './VerseStudy';
-import { bilingualVerse, syncSavedBibleVerse, type BibleOpenRequest } from './notifications';
+import { bilingualVerse, loadBibleMarks, syncBibleMark, syncSavedBibleVerse, type BibleOpenRequest } from './notifications';
+import { isEmptyMark, mergeRemoteMarks, type DirtyMarks, type LocalMark } from './markSync';
 import {
   adjacentChapter, bibleVersions, chapterVerses, firstVerse, parseReference, referenceKey,
   referenceLabel, searchBible, type BibleText, type VerseRef,
@@ -22,13 +23,17 @@ const colors = {
   pink: 'bg-pink-100 dark:bg-pink-900/70',
   blue: 'bg-sky-100 dark:bg-sky-900/70',
 };
-type Mark = { ref: VerseRef; bookmark?: boolean; color?: keyof typeof colors; note?: string; tags?: string; collections?: string[] };
+type Mark = LocalMark;
 type QueuedVerse = { ref: VerseRef; active: boolean; id: string };
 type Study = {
   version: string; position: VerseRef; size: number; spacing: number; theme: 'app' | 'light' | 'dark';
   parallel: boolean; parallelVersion?: string; marks: Record<string, Mark>; pending: Record<string, QueuedVerse>;
+  /** Marks changed on this device that still need to reach the server. */
+  dirtyMarks: DirtyMarks;
+  /** Whether this device has merged its marks with the server at least once. */
+  marksSynced: boolean;
 };
-const defaults: Study = { version: 'kjv', position: firstVerse, size: 18, spacing: 1.6, theme: 'app', parallel: false, marks: {}, pending: {} };
+const defaults: Study = { version: 'kjv', position: firstVerse, size: 18, spacing: 1.6, theme: 'app', parallel: false, marks: {}, pending: {}, dirtyMarks: {}, marksSynced: false };
 const modes = ['Reader', 'My Study', 'Topics', 'Reading Plans', 'Reminders'] as const;
 
 function readStudy(key: string): Study {
@@ -69,6 +74,10 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
   const syncBusy = useRef(false);
   const [syncError, setSyncError] = useState('');
   const [syncAttempt, setSyncAttempt] = useState(0);
+  const markBusy = useRef(false);
+  const [marksPulled, setMarksPulled] = useState(false);
+  const [markAttempt, setMarkAttempt] = useState(0);
+  const [markSyncError, setMarkSyncError] = useState('');
   const ref = reading.position;
   const version = bibleVersions.find(item => item.id === reading.version) ?? bibleVersions[0];
   const alternate = bibleVersions.find(item => item.language !== version.language);
@@ -120,7 +129,7 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
     onRequestHandled?.();
   }, [openRequest, onRequestHandled]);
   useEffect(() => {
-    const resume = () => setSyncAttempt(count => count + 1);
+    const resume = () => { setSyncAttempt(count => count + 1); setMarkAttempt(count => count + 1); };
     window.addEventListener('online', resume);
     return () => window.removeEventListener('online', resume);
   }, []);
@@ -152,6 +161,45 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
     catch { setLocalError('This device could not save your Bible reading and study data.'); }
   }, [key, reading]);
   useEffect(() => {
+    if (readOnly || marksPulled || !navigator.onLine) return;
+    let active = true;
+    void loadBibleMarks(userId).then(remote => {
+      if (!active) return;
+      setReading(current => {
+        const merged = mergeRemoteMarks(current.marks, current.dirtyMarks, remote, !current.marksSynced, () => crypto.randomUUID());
+        return { ...current, marks: merged.marks, dirtyMarks: merged.dirty, marksSynced: true };
+      });
+      setMarksPulled(true);
+      setMarkSyncError('');
+    }, () => { if (active) setMarkSyncError('Your highlights and notes are saved on this device. They will sync to your other devices when you reconnect.'); });
+    return () => { active = false; };
+  }, [readOnly, marksPulled, userId, markAttempt]);
+  useEffect(() => {
+    if (readOnly || !marksPulled || markBusy.current) return;
+    const entry = Object.entries(reading.dirtyMarks)[0];
+    if (!entry) return;
+    const [id, change] = entry;
+    const item = reading.marks[id];
+    const timer = setTimeout(() => {
+      if (!navigator.onLine || !item?.ref) return;
+      markBusy.current = true;
+      void syncBibleMark(userId, item.ref, isEmptyMark(item) ? null : item).then(() => {
+        markBusy.current = false;
+        setMarkSyncError('');
+        setReading(current => {
+          if (current.dirtyMarks[id] !== change) return { ...current };
+          const dirtyMarks = { ...current.dirtyMarks };
+          delete dirtyMarks[id];
+          return { ...current, dirtyMarks };
+        });
+      }, () => {
+        markBusy.current = false;
+        setMarkSyncError('Your highlights and notes are saved on this device. They will sync to your other devices when you reconnect.');
+      });
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [readOnly, marksPulled, reading.dirtyMarks, reading.marks, userId, markAttempt]);
+  useEffect(() => {
     if (!jump || !bible || mode !== 'Reader') return;
     const frame = requestAnimationFrame(() => {
       const id = referenceKey(jump);
@@ -179,8 +227,9 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
     const queued = changes.collections ? { ref: position, active: !!changes.collections.length, id: crypto.randomUUID() } : null;
     setReading(current => ({
       ...current, position,
-      marks: { ...current.marks, [id]: { ref: position, ...current.marks[id], ...changes } },
+      marks: { ...current.marks, [id]: { ref: position, ...current.marks[id], ...changes, updatedAt: Date.now() } },
       pending: queued ? { ...current.pending, [id]: queued } : current.pending,
+      dirtyMarks: { ...current.dirtyMarks, [id]: crypto.randomUUID() },
     }));
   }
   const displayedMarks = Object.values(reading.marks).filter(item => {
@@ -237,9 +286,10 @@ export default function BibleReader({ userId, isAdmin = false, readOnly = false,
     </BottomSheet>
     {localError && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{localError}</p>}
     {syncError && <p role="status" className="text-sm">{syncError} <button type="button" className={action} onClick={() => setSyncAttempt(count => count + 1)}>Retry sync</button></p>}
+    {markSyncError && <p role="status" className="text-sm">{markSyncError} <button type="button" className={action} onClick={() => setMarkAttempt(count => count + 1)}>Retry sync</button></p>}
     {mode === 'Reminders' ? <BibleReminders userId={userId} isAdmin={isAdmin} books={books} />
       : mode === 'Reading Plans' ? <section><h2 className="mb-3 text-lg font-bold">Reading Plans</h2><ReadingPlans userId={userId} language={version.language} onOpen={showVerse} /></section>
-      : mode === 'Topics' ? <BibleTopics open={showVerse} />
+      : mode === 'Topics' ? <BibleTopics open={showVerse} language={version.language} />
       : mode === 'My Study' ? <section className="space-y-3">
       <h2 className="text-lg font-bold">My Study</h2>
       <div className="grid grid-cols-2 gap-2">

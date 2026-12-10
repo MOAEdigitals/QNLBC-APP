@@ -9,6 +9,8 @@ import { parseBibleXml } from '../scripts/import-bible.mjs';
 import * as model from '../src/features/bible/model.ts';
 import { dailyBibleVerses, selectDailyVerse } from '../src/features/bible/daily.ts';
 import { readingPlans, upgradePlanProgress } from '../src/features/bible/readingPlanCatalog.ts';
+import * as markSync from '../src/features/bible/markSync.ts';
+import { searchTopics, topicReference, type Topic } from '../src/features/bible/topics.ts';
 const { adjacentChapter, bibleVersions, parseReference, referenceKey, searchBible } = model;
 
 const readBible = (id: string): model.BibleText => JSON.parse(readFileSync(new URL(`../public/bible/${id}.json`, import.meta.url), 'utf8'));
@@ -111,7 +113,13 @@ test('the reader opens the exact notification verse, retains it on language swit
     'lucide-react': new Proxy({}, { get: () => () => null }),
     './model': model,
     './data': { loadBible: async ({ id }: { id: string }) => books[id] },
-    './notifications': {},
+    './notifications': {
+      loadBibleMarks: async (userId: string) => userId === 'fixture' ? [{
+        book: 'JHN', chapter: 3, verse: 17, bookmark: false, color: 'green', note: 'From my phone', tags: '', collections: [], updated_at: '2026-12-01T00:00:00Z',
+      }] : [],
+      syncBibleMark: async (userId: string, ref: model.VerseRef, mark: unknown) => { uploads.push({ userId, key: referenceKey(ref), mark }); },
+    },
+    './markSync': markSync,
     './share': {},
     './BibleReminders': () => null,
     './ReadingPlans': () => null,
@@ -120,6 +128,7 @@ test('the reader opens the exact notification verse, retains it on language swit
     './VerseStudy': {},
     '../../services/clipboard': {},
   };
+  const uploads: { userId: string; key: string; mark: any }[] = [];
   const exports: any = {};
   const planExports: any = {};
   const planSource = readFileSync('src/features/bible/ReadingPlans.tsx', 'utf8');
@@ -132,6 +141,7 @@ test('the reader opens the exact notification verse, retains it on language swit
   runInNewContext(ts.transpileModule(buffer, { compilerOptions }).outputText, {
     exports, require: (name: string) => mocks[name], window: dom.window, document, navigator, localStorage: dom.window.localStorage,
     requestAnimationFrame: (callback: () => void) => { callback(); return 1; }, cancelAnimationFrame() {},
+    setTimeout, clearTimeout, crypto,
   });
   let inserted = '';
   const click = async (name: string) => {
@@ -167,6 +177,9 @@ test('the reader opens the exact notification verse, retains it on language swit
     await click('Insert in outline');
     assert.match(inserted, /Juan 3:16 \(ADB\)/);
     await click('Bookmark');
+    await act(() => new Promise(resolve => setTimeout(resolve, 900)));
+    assert.deepEqual(uploads.map(({ userId, key, mark }) => [userId, key, mark?.bookmark]), [['fixture', 'JHN.3.16', true]]);
+    assert.match(document.getElementById('bible-verse-JHN.3.17')!.className, /emerald/);
     await click('Bible tools');
     await click('Reading Plans');
     const firstDay = () => document.querySelector<HTMLInputElement>('input[aria-label="Complete day 1: The Word Became Flesh"]')!;
@@ -189,4 +202,72 @@ test('the reader opens the exact notification verse, retains it on language swit
     dom.window.close();
     keys.forEach((key, index) => { if (previous[index]) Object.defineProperty(globalThis, key, previous[index]!); else delete (globalThis as any)[key]; });
   }
+});
+
+test('marks merge with the server copy without losing unsynced or first-sync changes', () => {
+  let ids = 0;
+  const newId = () => `id-${++ids}`;
+  const ref = (key: string) => { const [book, chapter, verse] = key.split('.'); return { book, chapter: Number(chapter), verse: Number(verse) }; };
+  const remote = (key: string, note: string, updated: string): markSync.RemoteMark => ({ ...ref(key), bookmark: false, color: null, note, tags: '', collections: [], updated_at: updated });
+  const local = {
+    'JHN.3.16': { ref: ref('JHN.3.16'), note: 'newer here', updatedAt: Date.parse('2026-12-02T00:00:00Z') },
+    'JHN.3.17': { ref: ref('JHN.3.17'), note: 'older here', updatedAt: Date.parse('2026-11-01T00:00:00Z') },
+    'PSA.23.1': { ref: ref('PSA.23.1'), bookmark: true, updatedAt: 1 },
+    'ROM.8.28': { ref: ref('ROM.8.28'), color: 'blue' as const, updatedAt: 1 },
+  };
+  const server = [remote('JHN.3.16', 'server', '2026-12-01T00:00:00Z'), remote('JHN.3.17', 'server wins', '2026-12-01T00:00:00Z'), remote('GEN.1.1', 'only on server', '2026-12-01T00:00:00Z')];
+  const first = markSync.mergeRemoteMarks(local, {}, server, true, newId);
+  assert.equal(first.marks['JHN.3.16'].note, 'newer here');
+  assert.equal(first.marks['JHN.3.17'].note, 'server wins');
+  assert.equal(first.marks['GEN.1.1'].note, 'only on server');
+  assert.equal(first.marks['PSA.23.1'].bookmark, true);
+  assert.deepEqual(Object.keys(first.dirty).sort(), ['JHN.3.16', 'PSA.23.1', 'ROM.8.28']);
+  const later = markSync.mergeRemoteMarks(first.marks, { 'ROM.8.28': 'pending' }, server, false, newId);
+  assert.equal(later.marks['PSA.23.1'], undefined, 'a mark removed on another device is removed here');
+  assert.equal(later.marks['ROM.8.28'].color, 'blue', 'an unsynced change is kept');
+  assert.deepEqual(later.dirty, { 'ROM.8.28': 'pending' });
+  assert.equal(markSync.isEmptyMark({ ref: ref('GEN.1.1'), note: '  ', collections: [] }), true);
+  assert.deepEqual(markSync.toRemoteMark({ ref: ref('GEN.1.1'), color: 'pink', updatedAt: 0 }), {
+    book: 'GEN', chapter: 1, verse: 1, bookmark: false, color: 'pink', note: '', tags: '', collections: [], updated_at: '1970-01-01T00:00:00.000Z',
+  });
+});
+
+test('Tagalog book names follow the reading plan catalog and older spellings still resolve', () => {
+  const names = Object.fromEntries(model.bibleBooks.map(book => [book.id, book.tl]));
+  assert.equal(names.EST, 'Ester');
+  assert.equal(names.OBA, 'Abdias');
+  assert.equal(names.REV, 'Pahayag');
+  assert.equal(names['1TH'], '1 Mga Taga-Tesalonica');
+  for (const [old, current] of [['Apocalipsis 21:4', 'Pahayag 21:4'], ['Obadias 1:4', 'Abdias 1:4'], ['Esther 4:14', 'Ester 4:14'], ['Mga Taga Roma 8:28', 'Mga Taga-Roma 8:28']]) {
+    assert.ok(parseReference(old), old);
+    assert.deepEqual(parseReference(old), parseReference(current));
+  }
+  assert.equal(model.referenceLabel(parseReference('Romans 8:28')!, 'tl'), 'Mga Taga-Roma 8:28');
+});
+
+test('the bundled topical index is searchable and every reference opens a bundled verse', () => {
+  const { topics }: { topics: Topic[] } = JSON.parse(readFileSync(new URL('../public/bible/study/topics.json', import.meta.url), 'utf8'));
+  assert.ok(topics.length > 5000);
+  assert.equal(searchTopics(topics, 'faith')[0][0], 'Faith');
+  assert.ok(searchTopics(topics, 'prayer').some(([title]) => title === 'Prayer'));
+  assert.ok(searchTopics(topics, 'without ceasing').length > 0, 'sub-topic wording is searchable');
+  assert.deepEqual(searchTopics(topics, '  '), []);
+  const kjv = readBible('kjv');
+  const titles = new Set(topics.map(([title]) => title));
+  let references = 0;
+  for (const [, sections] of topics) {
+    for (const [, , refs] of sections) {
+      for (const value of refs) {
+        const link = topicReference(value);
+        assert.ok(link, value);
+        assert.ok(kjv.books[link.ref.book][link.ref.chapter].some(([verse]) => verse === link.ref.verse), value);
+        references++;
+      }
+    }
+  }
+  assert.ok(references > 70000);
+  assert.ok(titles.has('Grace Of God'));
+  assert.deepEqual(topicReference('PSA.34.1-8'), { ref: { book: 'PSA', chapter: 34, verse: 1 }, label: 'Psalms 34:1–8' });
+  assert.equal(topicReference('GEN.1.26-2.3', 'tl')!.label, 'Genesis 1:26–2:3');
+  assert.equal(topicReference('PSA.23')!.label, 'Psalms 23');
 });
