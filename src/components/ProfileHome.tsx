@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, BookMarked, CalendarCheck, Cake, ChevronRight, FileText, ListMusic, NotebookPen, Send, Tags } from 'lucide-react';
-import type { AnniversaryCelebrant, BirthdayCelebrant, Setlist, UserAccount } from '../types';
+import { BookOpen, BookMarked, CalendarCheck, CheckCircle2, ChevronRight, FileText, ListMusic, Mic2, NotebookPen, Send, Tags, Users } from 'lucide-react';
+import type { ChoirEntry, Setlist, Song, SpecialNumberEntry, UserAccount } from '../types';
 import type { SermonOutline } from '../features/sermons/model';
 import { nextPlanReading, passageLabel, readingPlanStorageKey, upgradePlanProgress } from '../features/bible/readingPlanCatalog';
 import type { VerseRef } from '../features/bible/model';
 import { philippineDate } from '../utils/serviceCompletion';
-import { namesPreview, setlistRoles, sundaySetlist, upcomingSunday, weekCelebrants } from '../utils/thisSunday';
+import { sundaySetlist, upcomingSunday } from '../utils/thisSunday';
+import { bibleReadKey, sundayChecklist, type ChecklistItem } from '../utils/sundayChecklist';
 import type { AssignmentNotification } from '../services/assignmentNotifications';
 import { notificationCopy, notificationDone } from '../utils/notificationPresentation';
 import { supabase, isSupabaseConfigured } from '../supabase';
@@ -42,15 +43,18 @@ interface ProfileHomeProps {
   onEditProfile: () => void;
   onOpenNotifications?: () => void;
   onOpenDuty: (item: AssignmentNotification) => void;
-  /** This Sunday card: setlists, celebrants and the openers for each line. */
+  /** Sunday checklist: the data it checks and where each unfinished item is fixed. */
   setlists: Setlist[];
-  birthdays: BirthdayCelebrant[];
-  anniversaries: AnniversaryCelebrant[];
+  songs: Song[];
+  /** null while Schedules data is not loaded; the special number checks wait for it. */
+  specialNumbers: SpecialNumberEntry[] | null;
+  choirEntries: ChoirEntry[] | null;
+  onOpenChoir: (id?: string) => void;
   onOpenSetlist: (id: string) => void;
-  onOpenCelebrants: () => void;
-  onOpenOutline: (id: string) => void;
+  onOpenSetlists: () => void;
+  onOpenSongNumbers: () => void;
+  onOpenSongNumber: (id: string) => void;
   onOpenVerse: (ref: VerseRef, title: string) => void;
-  onOpenReadingPlans: () => void;
   /** Bible tools as Profile tiles; Send verse is for admins. */
   onOpenBibleTool: (mode: 'My Study' | 'Topics' | 'Reading Plans' | 'Send verse') => void;
 }
@@ -78,7 +82,7 @@ const SundayLine: React.FC<{ icon: React.ElementType; label: string; detail: str
 };
 
 /** The Profile tab's own page: who is signed in, their numbers, personal tools and upcoming duties. Settings sits behind the header gear. */
-export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSavedVerses, onOpenSermons, onOpenNotepad, onEditProfile, onOpenNotifications, onOpenDuty, setlists, birthdays, anniversaries, onOpenSetlist, onOpenCelebrants, onOpenOutline, onOpenVerse, onOpenReadingPlans, onOpenBibleTool }) => {
+export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSavedVerses, onOpenSermons, onOpenNotepad, onEditProfile, onOpenNotifications, onOpenDuty, setlists, songs, specialNumbers, choirEntries, onOpenChoir, onOpenSetlist, onOpenSetlists, onOpenSongNumbers, onOpenSongNumber, onOpenVerse, onOpenBibleTool }) => {
   const name = currentUser.displayName || currentUser.username;
   const avatar = currentUser.avatar || currentUser.avatarUrl;
   const role = currentUser.role === 'admin' ? 'Admin' : 'Member';
@@ -98,12 +102,26 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   const today = philippineDate();
   const sunday = upcomingSunday(today);
   const setlist = sundaySetlist(setlists, sunday);
-  const roles = setlist ? setlistRoles(setlist, [currentUser.displayName, currentUser.username]) : [];
-  const celebrants = useMemo(() => weekCelebrants(birthdays, anniversaries), [birthdays, anniversaries]);
-  const celebrantNames = [...celebrants.birthdays.map(item => item.name), ...celebrants.anniversaries.map(item => item.title)];
-  const outline = sermons?.find(row => row.service_date === sunday);
   const reading = useMemo(() => nextPlanReading(readPlanProgress(currentUser.id)), [currentUser.id]);
-  const todaysVerse = notifications.find(item => item.kind === 'bible_verse' && item.bible_reference && philippineDate(new Date(item.created_at)) === today);
+  const readBibleToday = useMemo(() => { try { return localStorage.getItem(bibleReadKey(currentUser.id)) === today; } catch { return false; } }, [currentUser.id, today]);
+  const checklist = sundayChecklist({
+    sunday, setlist, songs, specialNumbers: offline ? null : specialNumbers, choir: offline ? null : choirEntries,
+    hasOutline: offline || !sermons ? null : sermons.some(row => row.service_date === sunday),
+    readBibleToday,
+    readingHint: reading ? `${reading.planName} · Day ${reading.dayIndex + 1} · ${passageLabel(reading.passage, 'en')}` : undefined,
+  });
+  const openItem = ({ action }: ChecklistItem) => {
+    if (action.kind === 'setlists') onOpenSetlists();
+    else if (action.kind === 'setlist') onOpenSetlist(action.id);
+    else if (action.kind === 'song-numbers') onOpenSongNumbers();
+    else if (action.kind === 'song-number') onOpenSongNumber(action.id);
+    else if (action.kind === 'choir') onOpenChoir();
+    else if (action.kind === 'choir-entry') onOpenChoir(action.id);
+    else if (action.kind === 'outlines') onOpenSermons();
+    else if (reading) onOpenVerse({ book: reading.passage.book, chapter: reading.passage.startChapter, verse: reading.passage.startVerse ?? 1 }, reading.title);
+    else onOpenBible();
+  };
+  const itemIcon = (item: ChecklistItem) => item.id === 'bible' ? BookOpen : item.id === 'outline' ? FileText : item.id.startsWith('choir') ? Users : item.id.startsWith('sn') || item.id === 'special-number' ? Mic2 : ListMusic;
 
   const stats: Array<[string, number | null, () => void]> = [
     ['Duties', offline ? null : duties.length, () => onOpenNotifications?.()],
@@ -143,23 +161,17 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
       </div>
       {/* Notifications live in the header bell only; no second button here. */}
       <button type="button" className="ui-secondary w-full" onClick={onEditProfile}>Edit profile</button>
-      <section aria-label="This Sunday" className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="px-3 pt-3 text-sm font-bold text-slate-900 dark:text-white">This Sunday · {sundayFormat.format(new Date(`${sunday}T00:00:00Z`))}</h2>
-        <div className="divide-y divide-slate-200 dark:divide-slate-800">
-          <SundayLine icon={ListMusic} label={setlist ? (setlist.title || 'Sunday Service') : 'No setlist yet'}
-            detail={setlist ? [roles.length ? `You: ${roles.join(', ')}` : '', setlist.presider ? `Presider: ${setlist.presider}` : ''].filter(Boolean).join(' · ') || 'Order of service' : 'The setlist for this Sunday is not posted yet.'}
-            onOpen={setlist ? () => onOpenSetlist(setlist.id) : undefined} />
-          {!offline && <SundayLine icon={Cake} label={celebrantNames.length ? `${celebrantNames.length} celebrant${celebrantNames.length === 1 ? '' : 's'} this week` : 'No celebrants this week'}
-            detail={celebrantNames.length ? namesPreview(celebrantNames) : 'Birthdays and anniversaries'} onOpen={onOpenCelebrants} />}
-          {!offline && <SundayLine icon={FileText} label={outline ? outline.title : 'No outline yet'}
-            detail={outline ? `Sermon outline · ${outline.preacher}` : 'Not posted yet for this Sunday.'}
-            onOpen={outline ? () => onOpenOutline(outline.id) : undefined} />}
-          {todaysVerse && <SundayLine icon={BookOpen} label="Today’s verse" detail={todaysVerse.bible_reference!} onOpen={() => onOpenDuty(todaysVerse)} />}
-          {reading
-            ? <SundayLine icon={BookOpen} label={`Continue: ${reading.planName}`} detail={`Day ${reading.dayIndex + 1} · ${passageLabel(reading.passage, 'en')}`}
-              onOpen={() => onOpenVerse({ book: reading.passage.book, chapter: reading.passage.startChapter, verse: reading.passage.startVerse ?? 1 }, reading.title)} />
-            : <SundayLine icon={BookOpen} label="Start a reading plan" detail="Daily Bible reading for devotions" onOpen={onOpenReadingPlans} />}
-        </div>
+      <section aria-label="Sunday checklist" className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        {checklist.length
+          ? <>
+            <h2 className="px-3 pt-3 text-sm font-bold text-slate-900 dark:text-white">Still to do for Sunday · {sundayFormat.format(new Date(`${sunday}T00:00:00Z`))}</h2>
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              {checklist.map(item => <SundayLine key={item.id} icon={itemIcon(item)} label={item.label} detail={item.detail} onOpen={() => openItem(item)} />)}
+            </div>
+          </>
+          : <p className="flex min-h-14 items-center gap-3 px-3 py-2 text-sm font-semibold text-slate-900 dark:text-white">
+            <CheckCircle2 aria-hidden="true" className="size-5 shrink-0 text-emerald-500" />All set for Sunday · {sundayFormat.format(new Date(`${sunday}T00:00:00Z`))}
+          </p>}
       </section>
       <nav aria-label="My tools" className="grid grid-cols-3 gap-2">
         {tools.map(([label, hint, Icon, open]) => (

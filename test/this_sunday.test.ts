@@ -45,10 +45,7 @@ test('Continue reading picks the next unread day of the plan with the most progr
   assert.equal(nextPlanReading({ psalms: finished }), null);
 });
 
-test('Profile shows the This Sunday card, and outlines open by id', () => {
-  const profile = readFileSync('src/components/ProfileHome.tsx', 'utf8');
-  assert.match(profile, /aria-label="This Sunday"/);
-  for (const opener of ['onOpenSetlist(setlist.id)', 'onOpenCelebrants', 'onOpenOutline(outline.id)', 'onOpenReadingPlans']) assert.ok(profile.includes(opener), opener);
+test('outlines open by id', () => {
   const app = readFileSync('src/App.tsx', 'utf8');
   assert.match(app, /openId=\{outlineOpenId\} onOpenHandled=\{\(\) => setOutlineOpenId\(null\)\}/);
   const outlines = readFileSync('src/features/sermons/SermonOutlines.tsx', 'utf8');

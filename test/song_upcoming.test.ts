@@ -25,7 +25,7 @@ test('Songs shows Coming up and opens Choir or Practice entries in Schedules', (
   const songs = readFileSync('src/components/SongsTab.tsx', 'utf8');
   assert.match(songs, /aria-label="Coming up"/);
   const schedules = readFileSync('src/components/SpecialNumberTab.tsx', 'utf8');
-  assert.match(schedules, /if \(entryRequest\.subtab === 'practice'\) setSelectedPracticeId\(entryRequest\.id\);/);
+  assert.match(schedules, /else if \(entryRequest\.subtab === 'practice'\) setSelectedPracticeId\(id\);/);
   const app = readFileSync('src/App.tsx', 'utf8');
   assert.match(app, /setScheduleEntryRequest\(\{ subtab: item\.kind, id: item\.id \}\)/);
 });

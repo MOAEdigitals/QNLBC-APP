@@ -112,7 +112,7 @@ interface SpecialNumberTabProps {
   songNumberRequest?: { id: string } | null;
   onSongNumberRequestHandled?: () => void;
   /** Opens one Choir or Practice entry (from a song's Coming up list). */
-  entryRequest?: { subtab: 'choir' | 'practice'; id: string } | null;
+  entryRequest?: { subtab: 'choir' | 'practice' | 'schedules'; id?: string } | null;
   onEntryRequestHandled?: () => void;
   readOnly?: boolean;
   offlineActivities?: ChurchActivity[];
@@ -248,10 +248,12 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
   useEffect(() => {
     if (!entryRequest) return;
     setActiveSubTab(entryRequest.subtab);
-    if (entryRequest.subtab === 'practice') setSelectedPracticeId(entryRequest.id);
-    else {
-      setSelectedChoirId(entryRequest.id);
-      window.setTimeout(() => document.getElementById(`choir-card-${entryRequest.id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120);
+    const id = entryRequest.id;
+    if (!id) { /* just the sub-tab (Profile's Sunday checklist) */ }
+    else if (entryRequest.subtab === 'practice') setSelectedPracticeId(id);
+    else if (entryRequest.subtab === 'choir') {
+      setSelectedChoirId(id);
+      window.setTimeout(() => document.getElementById(`choir-card-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120);
     }
     onEntryRequestHandled?.();
   }, [entryRequest, setActiveSubTab, onEntryRequestHandled]);
