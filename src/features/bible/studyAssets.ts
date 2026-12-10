@@ -104,3 +104,17 @@ export async function loadStrongEntries(numbers: string[]) {
 export async function loadTopics() {
   return (await loadOnce(topicRequests, 'topics')).topics;
 }
+
+// Which commentaries each account wants in verse study (Marius, Dec 10: some want one, some several, some all).
+// Saved per account on the device, like the other personal Bible preferences. Default: all of them.
+const enabledKey = (userId: string) => `qnlbc-bible-commentaries:${userId}`;
+export function enabledCommentaries(userId: string): CommentaryId[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(enabledKey(userId)) ?? 'null');
+    if (Array.isArray(saved)) return commentaries.map(item => item.id).filter(id => saved.includes(id));
+  } catch { /* unreadable: fall back to all */ }
+  return commentaries.map(item => item.id);
+}
+export function setEnabledCommentaries(userId: string, ids: CommentaryId[]) {
+  try { localStorage.setItem(enabledKey(userId), JSON.stringify(ids)); } catch { /* private mode */ }
+}

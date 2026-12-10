@@ -1,9 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { parseReference, referenceLabel, type VerseRef } from './model';
-import { commentariesFor, loadCommentary, loadStrongEntries, loadTopics, loadVerseStudy, type CommentaryId, type CommentaryNote } from './studyAssets';
+import { commentariesFor, enabledCommentaries, loadCommentary, loadStrongEntries, loadTopics, loadVerseStudy, type CommentaryId, type CommentaryNote } from './studyAssets';
 import { searchTopics, topicReference, type Topic } from './topics';
 
 const action = 'ui-secondary min-h-11';
+
+/** What was open in a verse's Study when the reader tapped a link, so Back can show it the same way again. */
+export type StudyView = { crossRefs?: boolean; moreRefs?: boolean; expanded?: string[]; see?: Record<string, string>; scroll?: number };
+const ViewContext = createContext<StudyView>({});
 const sectionHeading = 'border-t border-slate-300/60 pt-3 text-xs font-bold uppercase tracking-wider text-sky-700 dark:border-slate-700 dark:text-sky-300';
 
 function StudyReference({ value, open }: { value: string; open: (ref: VerseRef) => void }) {
@@ -58,12 +62,22 @@ function RichText({ text, book, open, onSee, openSee, nested }: { text: string; 
   return <>{out}</>;
 }
 
-function CommentaryBody({ text, kind, book, open, nested = false }: { text: string; kind: CommentaryId; book: string; open: (ref: VerseRef) => void; nested?: boolean }) {
-  const [seeRef, setSeeRef] = useState<VerseRef | null>(null);
+function CommentaryBody({ text, kind, book, open, nested = false, viewKey = '' }: { text: string; kind: CommentaryId; book: string; open: (ref: VerseRef) => void; nested?: boolean; viewKey?: string }) {
+  const view = useContext(ViewContext);
+  const [seeRef, setSeeRefState] = useState<VerseRef | null>(() => (!nested && viewKey && parseReference(view.see?.[viewKey] ?? '')) || null);
+  const setSeeRef = (update: (current: VerseRef | null) => VerseRef | null) => setSeeRefState(current => {
+    const next = update(current);
+    if (viewKey) view.see = { ...view.see, [viewKey]: next ? `${next.book}.${next.chapter}.${next.verse}` : '' };
+    return next;
+  });
   const [linked, setLinked] = useState<CommentaryNote | 'loading' | 'missing' | null>(null);
   const long = !nested && text.length > 900;
-  const [expanded, setExpanded] = useState(false);
-  useEffect(() => { setExpanded(false); setSeeRef(null); }, [text]);
+  const [expanded, setExpandedState] = useState(() => !!viewKey && !!view.expanded?.includes(viewKey));
+  const setExpanded = (update: (value: boolean) => boolean) => setExpandedState(value => {
+    const next = update(value);
+    if (viewKey) view.expanded = [...(view.expanded ?? []).filter(key => key !== viewKey), ...(next ? [viewKey] : [])];
+    return next;
+  });
   useEffect(() => {
     if (!seeRef) { setLinked(null); return; }
     let active = true;
@@ -98,31 +112,34 @@ function CommentaryBody({ text, kind, book, open, nested = false }: { text: stri
   </div>;
 }
 
-const COMMENTARY_CHOICE_KEY = 'qnlbc-bible-commentary';
+const choiceKey = (userId: string) => `qnlbc-bible-commentary:${userId}`;
 type LoadedCommentary = { id: CommentaryId; name: string; note: CommentaryNote };
 
-/** The commentaries Marius chose (Dec 10): pick one with the chips; the choice is remembered on this device. */
-function Commentaries({ reference, open }: { reference: string; open: (ref: VerseRef) => void }) {
+/** The commentaries this account turned on in Settings > Bible commentary. With more than one, chips pick which note
+ *  to read; the choice is remembered per account. */
+function Commentaries({ reference, open, userId }: { reference: string; open: (ref: VerseRef) => void; userId: string }) {
+  const view = useContext(ViewContext);
   const [book, chapter, verse] = reference.split('.');
   const [found, setFound] = useState<LoadedCommentary[] | 'error' | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [choice, setChoice] = useState<string>(() => { try { return localStorage.getItem(COMMENTARY_CHOICE_KEY) ?? 'clarke'; } catch { return 'clarke'; } });
+  const [choice, setChoice] = useState<string>(() => { try { return localStorage.getItem(choiceKey(userId)) ?? 'clarke'; } catch { return 'clarke'; } });
   useEffect(() => {
     let active = true;
     setFound(null);
-    const sources = commentariesFor(book);
+    const enabled = enabledCommentaries(userId);
+    const sources = commentariesFor(book).filter(item => enabled.includes(item.id));
     void Promise.allSettled(sources.map(item => loadCommentary(item.id, book, Number(chapter), Number(verse)))).then(results => {
       if (!active) return;
       const loaded = results.flatMap((result, index) => result.status === 'fulfilled' && (result.value.text || result.value.intro) ? [{ id: sources[index].id, name: sources[index].name, note: result.value }] : []);
       setFound(!loaded.length && results.some(result => result.status === 'rejected') ? 'error' : loaded);
     });
     return () => { active = false; };
-  }, [book, chapter, verse, attempt]);
+  }, [book, chapter, verse, attempt, userId]);
   if (found === null) return <p role="status" className="text-sm">Loading commentary…</p>;
   if (found === 'error') return <p role="status" className="text-sm">Connect to load commentary for this chapter. <button className={action} type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>;
   if (!found.length) return null;
   const shown = found.find(item => item.id === choice) ?? found[0];
-  const pick = (id: CommentaryId) => { setChoice(id); try { localStorage.setItem(COMMENTARY_CHOICE_KEY, id); } catch { /* private mode */ } };
+  const pick = (id: CommentaryId) => { setChoice(id); try { localStorage.setItem(choiceKey(userId), id); } catch { /* private mode */ } };
   const { intro, text, range } = shown.note;
   return <section className="space-y-2">
     <h4 className={sectionHeading}>Commentary</h4>
@@ -131,13 +148,26 @@ function Commentaries({ reference, open }: { reference: string; open: (ref: Vers
         className="min-h-9 rounded-full border border-slate-300 px-3 text-sm font-medium aria-pressed:border-sky-600 aria-pressed:bg-sky-600 aria-pressed:text-white dark:border-slate-600 dark:aria-pressed:border-sky-500 dark:aria-pressed:bg-sky-500 dark:aria-pressed:text-slate-950">{item.name}</button>)}
     </div>}
     {found.length === 1 && <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{shown.name}</p>}
-    {intro && <details className="rounded-xl border border-slate-300/60 px-3 dark:border-slate-700"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Chapter {chapter} introduction</summary><div className="pb-3"><CommentaryBody key={`i${shown.id}${reference}`} text={intro} kind={shown.id} book={book} open={open} /></div></details>}
+    {intro && <details className="rounded-xl border border-slate-300/60 px-3 dark:border-slate-700" open={!!view.expanded?.includes(`intro:${shown.id}`)}
+      onToggle={event => { const key = `intro:${shown.id}`; view.expanded = [...(view.expanded ?? []).filter(item => item !== key), ...(event.currentTarget.open ? [key] : [])]; }}>
+      <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Chapter {chapter} introduction</summary><div className="pb-3"><CommentaryBody key={`i${shown.id}${reference}`} viewKey={`i:${shown.id}`} text={intro} kind={shown.id} book={book} open={open} /></div></details>}
     {range !== null && <p className="text-xs text-slate-500 dark:text-slate-400">This note covers a passage starting at verse {range}.</p>}
-    {text && <CommentaryBody key={`${shown.id}${reference}`} text={text} kind={shown.id} book={book} open={open} />}
+    {text && <CommentaryBody key={`${shown.id}${reference}`} viewKey={`n:${shown.id}`} text={text} kind={shown.id} book={book} open={open} />}
   </section>;
 }
 
-export function VerseStudy({ reference, open }: { reference: string; open: (ref: VerseRef) => void }) {
+export function VerseStudy({ reference, open: openVerse, userId, initialView }: { reference: string; open: (ref: VerseRef, view: StudyView) => void; userId: string; initialView?: StudyView }) {
+  const view = useRef<StudyView>({ ...initialView }).current;
+  const root = useRef<HTMLDivElement>(null);
+  const scroller = () => { let node = root.current?.parentElement; while (node && !(node.scrollHeight > node.clientHeight && /(auto|scroll)/.test(getComputedStyle(node).overflowY))) node = node.parentElement; return node; };
+  // Every link in Study goes through here, so Back can come back to this verse exactly as it was.
+  const open = (ref: VerseRef) => openVerse(ref, { ...view, scroll: scroller()?.scrollTop ?? 0 });
+  useEffect(() => {
+    if (!initialView?.scroll) return;
+    // Commentary and study files load asynchronously; keep restoring the scroll until the content is tall enough.
+    const timers = [0, 150, 400, 800, 1500].map(delay => setTimeout(() => { const node = scroller(); if (node) node.scrollTop = initialView.scroll!; }, delay));
+    return () => timers.forEach(clearTimeout);
+  }, []);
   const [data, setData] = useState<Awaited<ReturnType<typeof loadVerseStudy>>>();
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -165,11 +195,11 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
     return () => { active = false; };
   }, [selected]);
 
-  return <div className="space-y-3">
+  return <ViewContext.Provider value={view}><div ref={root} className="space-y-3">
     {error && <p role="status" className="text-sm">Connect to load study sources for this book. <button className={action} type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>}
     {!data && !error && <p role="status" className="text-sm">Loading study sources…</p>}
     {/* Order (Marius, Dec 10): Commentary on top and open, then Original word, then Cross-references collapsed. */}
-    <Commentaries reference={reference} open={open} />
+    <Commentaries reference={reference} open={open} userId={userId} />
     {data && <>
       {data.words.some(Array.isArray) && <section className="space-y-2">
         <h4 className={sectionHeading}>Original word</h4>
@@ -183,13 +213,13 @@ export function VerseStudy({ reference, open }: { reference: string; open: (ref:
             : definitions.map(({ number, details: [headword, definition] }) => <div key={number} className="mb-2 rounded-xl border border-slate-300/60 p-3 text-sm"><strong>{number} · {headword}</strong><p className="mt-1">{definition.replace(/\n/g, ' ')}</p></div>)}
         </div>}
       </section>}
-      {!!data.refs.length && <details className="space-y-2">
+      {!!data.refs.length && <details className="space-y-2" open={view.crossRefs} onToggle={event => { view.crossRefs = event.currentTarget.open; }}>
         <summary className="min-h-11 cursor-pointer border-t border-slate-300/60 pt-3 text-xs font-bold uppercase tracking-wider text-sky-700 dark:border-slate-700 dark:text-sky-300">Cross-references <span className="font-normal text-slate-500 dark:text-slate-400">({data.refs.length})</span></summary>
         <div className="flex flex-wrap gap-2">{data.refs.slice(0, 12).map(target => <StudyReference key={target} value={target} open={open} />)}</div>
-        {data.refs.length > 12 && <details><summary className="cursor-pointer py-2 text-sm">More cross-references</summary><div className="flex flex-wrap gap-2">{data.refs.slice(12).map(target => <StudyReference key={target} value={target} open={open} />)}</div></details>}
+        {data.refs.length > 12 && <details open={view.moreRefs} onToggle={event => { view.moreRefs = event.currentTarget.open; }}><summary className="cursor-pointer py-2 text-sm">More cross-references</summary><div className="flex flex-wrap gap-2">{data.refs.slice(12).map(target => <StudyReference key={target} value={target} open={open} />)}</div></details>}
       </details>}
     </>}
-  </div>;
+  </div></ViewContext.Provider>;
 }
 const suggestedTopics = ['Faith', 'Prayer', 'Love', 'Grace Of God', 'Hope', 'Forgiveness', 'Salvation', 'Holy Spirit'];
 

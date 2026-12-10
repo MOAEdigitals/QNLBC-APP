@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useBackLayer } from '../../hooks/useBackLayer';
+import { isBackLayerTransitioning, useBackLayer } from '../../hooks/useBackLayer';
 import { useHeaderSearch } from '../../components/HeaderSearch';
 import { swipeDirection } from '../../utils/swipeNavigation';
 import { BookOpen, ChevronLeft, ChevronRight, Copy, Eraser, X, FileInput, GraduationCap, Image as ImageIcon, LibraryBig, NotebookPen, Share2 } from 'lucide-react';
@@ -9,7 +9,7 @@ import { loadBible } from './data';
 import { makeVerseCard, shareVerseImage, shareVerseText } from './share';
 import ReadingPlans from './ReadingPlans';
 import BibleBookPicker from './BibleBookPicker';
-import { BibleTopics, VerseStudy } from './VerseStudy';
+import { BibleTopics, VerseStudy, type StudyView } from './VerseStudy';
 import { bilingualVerse, loadBibleMarks, syncBibleMark, syncSavedBibleVerse, type BibleOpenRequest } from './notifications';
 import { isEmptyMark, mergeRemoteMarks, type DirtyMarks, type LocalMark } from './markSync';
 import {
@@ -82,9 +82,19 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const press = useRef<{ x: number; y: number; held: boolean } | null>(null);
   const [verseTool, setVerseTool] = useState<'share' | 'note' | 'study' | null>(null);
+  // A verse opened from Study (a cross-reference or a commentary link) remembers where it came from, so Back returns
+  // to that verse with Study open, the same sections expanded and the same scroll (Marius, Dec 10). Taps can chain.
+  const studyTrail = useRef<{ position: VerseRef; verse: string; scrollY: number; view: StudyView }[]>([]);
+  const [studyDepth, setStudyDepth] = useState(0);
+  const restoring = useRef<{ scrollY: number; view: StudyView } | null>(null);
+  const [studyView, setStudyView] = useState<StudyView | undefined>();
   useEffect(() => {
-    setVerseTool(null);
-    if (openVerse) document.getElementById(`bible-verse-${openVerse}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    const back = restoring.current;
+    restoring.current = null;
+    setVerseTool(back ? 'study' : null);
+    setStudyView(back?.view);
+    if (back) requestAnimationFrame(() => window.scrollTo({ top: back.scrollY }));
+    else if (openVerse) document.getElementById(`bible-verse-${openVerse}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   }, [openVerse]);
   const [books, setBooks] = useState<Record<string, BibleText>>({});
   const [retry, setRetry] = useState(0);
@@ -286,6 +296,24 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     requestAnimationFrame(() => window.scrollTo({ top }));
   }
   useBackLayer(mode === 'Reader' && !!returnTo, backToTool);
+  function openFromStudy(target: VerseRef, view: StudyView) {
+    if (!openVerse) return;
+    studyTrail.current.push({ position: reading.position, verse: openVerse, scrollY: window.scrollY, view });
+    showVerse(target);
+    // Closing the verse sheet steps its own history entry back first; add the return entry only after that.
+    const arm = () => isBackLayerTransitioning() ? requestAnimationFrame(arm) : setStudyDepth(studyTrail.current.length);
+    requestAnimationFrame(arm);
+  }
+  function backToStudy() {
+    const last = studyTrail.current.pop();
+    setStudyDepth(studyTrail.current.length);
+    if (!last) return;
+    restoring.current = { scrollY: last.scrollY, view: last.view };
+    setReading(current => ({ ...current, position: last.position }));
+    setPassageTitle('');
+    setOpenVerse(last.verse);
+  }
+  useBackLayer(mode === 'Reader' && studyDepth > 0, backToStudy);
   const chapterSwipe = useRef<{ x: number; y: number; time: number } | null>(null);
   const typed = React.useDeferredValue(query).trim();
   const typedRef = typed ? parseReference(typed) : null;
@@ -393,7 +421,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
           }}><ImageIcon aria-hidden="true" className="size-4" />{image?.key === sheetImageKey ? 'Share image' : preparingImage ? 'Preparing…' : 'Image card'}</button>
         </div>}
         {verseTool === 'note' && <label className="grid gap-1 text-sm">Verse note<textarea autoFocus className={`${field} py-2`} rows={3} maxLength={8000} value={sheetMark?.note ?? ''} onChange={event => mark(sheetPosition, { note: event.target.value })} /></label>}
-        {verseTool === 'study' && <VerseStudy key={openVerse} reference={openVerse} open={target => { setOpenVerse(null); showVerse(target); }} />}
+        {verseTool === 'study' && <VerseStudy key={openVerse} reference={openVerse} userId={userId} initialView={studyView} open={openFromStudy} />}
       </div>}
     </BottomSheet>
     {localError && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{localError}</p>}

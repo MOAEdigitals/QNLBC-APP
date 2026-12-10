@@ -93,7 +93,14 @@ test('Back from a verse opened in a Bible tool returns to that tool, and Profile
   assert.doesNotMatch(study, /Source: |Strong’s lookup|Matthew Henry/);
   assert.doesNotMatch(study, /Scofield|Robertson|Spurgeon/);
   assert.ok(study.indexOf('<Commentaries reference') < study.indexOf('Original word</h4>') && study.indexOf('Original word</h4>') < study.indexOf('Cross-references <span'), 'Commentary, then Original word, then cross-references');
-  assert.match(study, /<details className="space-y-2">\s*<summary[^>]*>Cross-references/);
+  assert.match(study, /<details className="space-y-2" open=\{view.crossRefs\}[\s\S]{0,120}?<summary[^>]*>Cross-references/);
+  // Back from a verse opened in Study returns to that verse with Study open as it was (Marius, Dec 10).
+  assert.match(reader, /useBackLayer\(mode === 'Reader' && studyDepth > 0, backToStudy\)/);
+  assert.match(reader, /setVerseTool\(back \? 'study' : null\)/);
+  assert.match(study, /const open = \(ref: VerseRef\) => openVerse\(ref, \{ \.\.\.view, scroll:/);
+  // Settings > Bible commentary: each account turns commentaries on or off; Study shows only those.
+  assert.match(readFileSync('src/components/SettingsTab.tsx', 'utf8'), /commentary: 'Bible commentary'/);
+  assert.match(study, /commentariesFor\(book\)\.filter\(item => enabled\.includes\(item\.id\)\)/);
 });
 
 test('commentary text has a clear hierarchy', () => {
