@@ -1740,7 +1740,6 @@ export default function App() {
           onOpenSavedVerses={() => { handleNavigateTab('outlines'); setBibleModeRequest({ mode: 'My Study', filter: 'collections' }); }}
           onOpenSermons={() => { handleNavigateTab('outlines'); setOutlinesSection('sermons'); }}
           onOpenNotepad={() => { setSupperRequest(0); setNotepadOpen(true); }}
-          onEditProfile={() => openSettingsPage(offlineReadOnly ? null : 'account')}
           onOpenNotifications={offlineReadOnly ? undefined : () => { setNotificationInboxOpen(true); void notifications.refresh(); }}
           onOpenDuty={openNotificationItem}
           setlists={setlists}

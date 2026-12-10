@@ -41,7 +41,6 @@ interface ProfileHomeProps {
   onOpenSavedVerses: () => void;
   onOpenSermons: () => void;
   onOpenNotepad: () => void;
-  onEditProfile: () => void;
   onOpenNotifications?: () => void;
   onOpenDuty: (item: AssignmentNotification) => void;
   /** Sunday checklist: the data it checks and where each unfinished item is fixed. */
@@ -85,7 +84,7 @@ const SundayLine: React.FC<{ icon: React.ElementType; label: string; detail: str
 /** The Profile tab's own page: who is signed in, their numbers, personal tools and upcoming duties. Settings sits behind the header gear. */
 const lastSeen: { userId: string; sermons: SermonOutline[] | null; specialNumbers: SpecialNumberEntry[] | null; choir: ChoirEntry[] | null } = { userId: '', sermons: null, specialNumbers: null, choir: null };
 
-export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSavedVerses, onOpenSermons, onOpenNotepad, onEditProfile, onOpenNotifications, onOpenDuty, setlists, songs, specialNumbers, choirEntries, onOpenChoir, onOpenSetlist, onOpenSetlists, onOpenSongNumbers, onOpenSongNumber, onOpenVerse, onOpenBibleTool }) => {
+export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSavedVerses, onOpenSermons, onOpenNotepad, onOpenNotifications, onOpenDuty, setlists, songs, specialNumbers, choirEntries, onOpenChoir, onOpenSetlist, onOpenSetlists, onOpenSongNumbers, onOpenSongNumber, onOpenVerse, onOpenBibleTool }) => {
   const name = currentUser.displayName || currentUser.username;
   const avatar = currentUser.avatar || currentUser.avatarUrl;
   const role = currentUser.role === 'admin' ? 'Admin' : 'Member';
@@ -168,7 +167,6 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
         <p className="text-sm text-slate-500 dark:text-slate-400">{role} · QNLBC Music Ministry</p>
       </div>
       {/* Notifications live in the header bell only; no second button here. */}
-      <button type="button" className="ui-secondary w-full" onClick={onEditProfile}>Edit profile</button>
       <section aria-label="Sunday checklist" className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         {checklist.length
           ? <>
