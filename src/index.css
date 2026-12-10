@@ -425,6 +425,7 @@ body:has(.ui-bottom-sheet-backdrop) { overflow: hidden; }
 .ui-bottom-sheet { display: flex; flex-direction: column; width: 100%; max-width: 36rem; max-height: 100%; min-height: 0; border: 1px solid var(--ui-border); border-bottom: 0; border-radius: 1.25rem 1.25rem 0 0; background: var(--ui-surface); color: #0f172a; box-shadow: 0 -12px 48px #0003; padding-bottom: var(--app-safe-bottom, 0px); animation: ui-sheet-rise 220ms cubic-bezier(.22,1,.36,1); transition: transform 180ms ease-out; }
 .dark .ui-bottom-sheet { color: #fff; }
 .ui-bottom-sheet[data-leaving] { transform: translateY(100%) !important; }
+.ui-bottom-sheet-backdrop[data-light] { background: #0003; }
 .ui-bottom-sheet-backdrop[data-leaving] { background: #0000; transition: background 180ms ease-out; }
 .ui-sheet-header { flex-shrink: 0; padding: 0 1rem .5rem; border-bottom: 1px solid var(--ui-border); touch-action: none; user-select: none; }
 .ui-sheet-handle { height: 4px; width: 40px; margin: 12px auto 8px; border-radius: 999px; background: #64748b; }

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useBackLayer } from '../../hooks/useBackLayer';
 import { useHeaderSearch } from '../../components/HeaderSearch';
 import { swipeDirection } from '../../utils/swipeNavigation';
-import { BookOpen, Bookmark, ChevronLeft, ChevronRight, Copy, LibraryBig } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, FileInput, FolderPlus, GraduationCap, Image as ImageIcon, LibraryBig, NotebookPen, Share2, Tags } from 'lucide-react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { copyWithFeedback } from '../../services/clipboard';
 import { loadBible } from './data';
@@ -73,7 +73,17 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const [filter, setFilter] = useState('all');
   const [collection, setCollection] = useState('');
   const [openVerse, setOpenVerse] = useState<string | null>(null);
-  const [openStudy, setOpenStudy] = useState<string | null>(null);
+  // Verse actions sheet (Marius, Dec 10): one-tap highlight dots and an icon grid; Note, Tags, Collection and Study open only when tapped.
+  // Verse gestures (Marius, Dec 10): tap opens the actions sheet, double-tap toggles a highlight (last colour used), hold copies.
+  const lastColor = useRef<Mark['color']>((() => { try { return (localStorage.getItem('qnlbc-bible-last-color') as Mark['color']) || 'yellow'; } catch { return 'yellow'; } })());
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const press = useRef<{ x: number; y: number; held: boolean } | null>(null);
+  const [verseTool, setVerseTool] = useState<'note' | 'tags' | 'collection' | 'study' | null>(null);
+  useEffect(() => {
+    setVerseTool(null);
+    if (openVerse) document.getElementById(`bible-verse-${openVerse}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  }, [openVerse]);
   const [books, setBooks] = useState<Record<string, BibleText>>({});
   const [retry, setRetry] = useState(0);
   const [loadError, setLoadError] = useState('');
@@ -257,8 +267,8 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const displayedMarks = Object.values(reading.marks).filter(item => {
     const searchable = [referenceLabel(item.ref), referenceLabel(item.ref, 'tl'), item.tags, item.note, ...(item.collections ?? [])].join(' ').toLowerCase();
     if (!searchable.includes(collection.trim().toLowerCase())) return false;
-    if (filter === 'bookmarks') return item.bookmark;
-    if (filter === 'highlights') return item.color;
+    // Bookmark and highlight are one thing now (Marius, Dec 10): older bookmark-only verses count as highlights.
+    if (filter === 'highlights' || filter === 'bookmarks') return item.color || item.bookmark;
     if (filter === 'notes') return item.note?.trim();
     if (filter === 'collections') return item.collections?.length;
     return item.bookmark || item.color || item.note?.trim() || item.tags?.trim() || item.collections?.length;
@@ -274,7 +284,6 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     requestAnimationFrame(() => window.scrollTo({ top }));
   }
   useBackLayer(mode === 'Reader' && !!returnTo, backToTool);
-  useBackLayer(mode === 'Reader' && !!openVerse, () => setOpenVerse(null));
   const chapterSwipe = useRef<{ x: number; y: number; time: number } | null>(null);
   const typed = React.useDeferredValue(query).trim();
   const typedRef = typed ? parseReference(typed) : null;
@@ -287,6 +296,20 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     : mode === 'My Study' ? { value: collection, onChange: setCollection, placeholder: 'Search notes, tags, collections', label: 'Search My Study' }
     : null);
   const activeRef = referenceKey(ref);
+  function highlightWith(position: VerseRef, color: Mark['color'] | undefined) {
+    if (color) { lastColor.current = color; try { localStorage.setItem('qnlbc-bible-last-color', color); } catch { /* private mode */ } }
+    mark(position, { color, bookmark: false });
+  }
+  const shownColor = (item?: Mark) => item?.color ?? (item?.bookmark ? 'yellow' : undefined);
+  const sheetNumber = mode === 'Reader' && openVerse ? Number(openVerse.split('.').pop()) : 0;
+  const sheetPosition = sheetNumber && referenceKey({ ...ref, verse: sheetNumber }) === openVerse ? { ...ref, verse: sheetNumber } : null;
+  const sheetMark = openVerse ? reading.marks[openVerse] : undefined;
+  const sheetText = sheetPosition ? primaryText.get(sheetNumber) : undefined;
+  const sheetCaption = sheetPosition ? `${referenceLabel(sheetPosition, version.language)} (${version.shortLabel})` : '';
+  const sheetQuote = sheetText ? `${sheetText}\n— ${sheetCaption}` : '';
+  const sheetImageKey = openVerse ? `${version.id}:${openVerse}` : '';
+  const verseTile = 'relative flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl px-1 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 dark:hover:bg-slate-800 dark:aria-pressed:bg-blue-950 dark:aria-pressed:text-blue-200';
+  const dotFill: Record<string, string> = { yellow: 'bg-amber-300', green: 'bg-emerald-400', pink: 'bg-pink-400', blue: 'bg-sky-400' };
   const toolMode = mode !== 'Reader' ? mode : returnTo;
   const chapterLabel = referenceLabel(ref, version.language).replace(/:\d+$/, '');
   const versionChip = `${field} font-semibold`;
@@ -320,6 +343,52 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     <BottomSheet open={panel === 'books'} title="Books" onClose={() => setPanel(null)}>
       {panel === 'books' && canonical && <BibleBookPicker bible={canonical} position={ref} language={version.language} onOpen={position => { setPanel(null); showVerse(position); }} />}
     </BottomSheet>
+    <BottomSheet open={!!sheetPosition} light title={sheetCaption || 'Verse'} onClose={() => setOpenVerse(null)}>
+      {sheetPosition && openVerse && <div className="space-y-3">
+        {sheetText && <p className="line-clamp-2 font-serif text-sm opacity-80">{sheetText}</p>}
+        <p className="text-xs text-slate-500 dark:text-slate-400">Double-tap a verse to highlight. Hold a verse to copy.</p>
+        <div className="flex items-center gap-3" role="group" aria-label="Highlight color">
+          <button type="button" aria-label="No highlight" aria-pressed={!shownColor(sheetMark)} onClick={() => highlightWith(sheetPosition, undefined)} className="grid size-9 place-items-center rounded-full border-2 border-slate-300 text-slate-400 aria-pressed:border-blue-500 dark:border-slate-600">✕</button>
+          {Object.keys(colors).map(color => <button key={color} type="button" aria-label={`Highlight ${color}`} aria-pressed={shownColor(sheetMark) === color} onClick={() => highlightWith(sheetPosition, shownColor(sheetMark) === color ? undefined : color as Mark['color'])} className={`size-9 rounded-full ${dotFill[color]} ring-offset-2 ring-offset-[var(--ui-surface)] aria-pressed:ring-2 aria-pressed:ring-blue-500`} />)}
+        </div>
+        <div className="grid grid-cols-4 gap-1">
+          <button type="button" className={verseTile} disabled={!sheetQuote} aria-label="Share text" onClick={() => void shareVerseText(sheetCaption, sheetQuote).catch(error => {
+            if (error?.name !== 'AbortError') setNotice('Could not open sharing. You can still copy the verse.');
+          })}><Share2 className="size-5" />Share</button>
+          <button type="button" className={verseTile} disabled={!sheetText || preparingImage} aria-label={image?.key === sheetImageKey ? 'Share or download image' : 'Create image card'} onClick={async () => {
+            if (!sheetText) return;
+            try {
+              if (image?.key === sheetImageKey) await shareVerseImage(sheetCaption, image.file);
+              else {
+                setPreparingImage(true);
+                setImage({ key: sheetImageKey, file: await makeVerseCard(sheetCaption, sheetText) });
+              }
+            } catch { setNotice('Could not share the verse image.'); }
+            finally { setPreparingImage(false); }
+          }}><ImageIcon className="size-5" />{image?.key === sheetImageKey ? 'Share image' : preparingImage ? 'Preparing…' : 'Image'}</button>
+          <button type="button" className={verseTile} aria-pressed={verseTool === 'note'} onClick={() => setVerseTool(tool => tool === 'note' ? null : 'note')}><NotebookPen className="size-5" />Note{sheetMark?.note && <span aria-hidden="true" className="absolute right-3 top-2 size-1.5 rounded-full bg-blue-500" />}</button>
+          <button type="button" className={verseTile} aria-pressed={verseTool === 'tags'} onClick={() => setVerseTool(tool => tool === 'tags' ? null : 'tags')}><Tags className="size-5" />Tags{sheetMark?.tags && <span aria-hidden="true" className="absolute right-3 top-2 size-1.5 rounded-full bg-blue-500" />}</button>
+          <button type="button" className={verseTile} aria-pressed={verseTool === 'collection'} onClick={() => setVerseTool(tool => tool === 'collection' ? null : 'collection')}><FolderPlus className="size-5" />Collection{!!sheetMark?.collections?.length && <span aria-hidden="true" className="absolute right-3 top-2 size-1.5 rounded-full bg-blue-500" />}</button>
+          <button type="button" className={verseTile} aria-pressed={verseTool === 'study'} aria-label="Study tools" onClick={() => setVerseTool(tool => tool === 'study' ? null : 'study')}><GraduationCap className="size-5" />Study</button>
+          {onInsertVerse && <button type="button" className={verseTile} disabled={!sheetQuote} aria-label="Insert in outline" onClick={() => onInsertVerse(sheetQuote)}><FileInput className="size-5" />Outline</button>}
+        </div>
+        {verseTool === 'note' && <label className="grid gap-1 text-sm">Verse note<textarea autoFocus className={`${field} py-2`} rows={3} maxLength={8000} value={sheetMark?.note ?? ''} onChange={event => mark(sheetPosition, { note: event.target.value })} /></label>}
+        {verseTool === 'tags' && <label className="grid gap-1 text-sm">Tags<input autoFocus className={field} maxLength={250} placeholder="e.g. faith, prayer" value={sheetMark?.tags ?? ''} onChange={event => mark(sheetPosition, { tags: event.target.value })} /></label>}
+        {verseTool === 'collection' && <div className="space-y-2">
+          <form className="flex items-end gap-2" onSubmit={event => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const name = String(new FormData(form).get('collection') ?? '').trim();
+            if (!name) return;
+            mark(sheetPosition, { collections: [...new Set([...(sheetMark?.collections ?? []), name])] });
+            form.reset();
+          }}><label className="grid min-w-0 flex-1 gap-1 text-sm">Save to collection<input autoFocus className={field} name="collection" maxLength={100} placeholder="Collection name" list="bible-collections" required /></label><button className={action}>Save</button></form>
+          <datalist id="bible-collections">{[...new Set(Object.values(reading.marks).flatMap(mark => mark.collections ?? []))].sort().map(name => <option key={name} value={name} />)}</datalist>
+          {!!sheetMark?.collections?.length && <div className="flex flex-wrap gap-2" aria-label="Verse collections">{sheetMark.collections.map(name => <button key={name} className={action} type="button" aria-label={`Remove from ${name}`} onClick={() => mark(sheetPosition, { collections: sheetMark.collections?.filter(value => value !== name) })}>{name} ×</button>)}</div>}
+        </div>}
+        {verseTool === 'study' && <VerseStudy key={openVerse} reference={openVerse} open={target => { setOpenVerse(null); showVerse(target); }} />}
+      </div>}
+    </BottomSheet>
     {localError && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{localError}</p>}
     {syncError && <p role="status" className="text-sm">{syncError} <button type="button" className={action} onClick={() => setSyncAttempt(count => count + 1)}>Retry sync</button></p>}
     {markSyncError && <p role="status" className="text-sm">{markSyncError} <button type="button" className={action} onClick={() => setMarkAttempt(count => count + 1)}>Retry sync</button></p>}
@@ -329,7 +398,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
       <h2 className="text-lg font-bold">My Study</h2>
       <div className="grid gap-2">
         <select aria-label="Filter study entries" className={field} value={filter} onChange={event => setFilter(event.target.value)}>
-          <option value="all">All entries</option><option value="bookmarks">Bookmarks</option><option value="highlights">Highlights</option><option value="notes">Notes</option><option value="collections">Collections</option>
+          <option value="all">All entries</option><option value="highlights">Highlights</option><option value="notes">Notes</option><option value="collections">Collections</option>
         </select>
       </div>
       {displayedMarks.length === 0 && <p className="text-sm text-slate-500">No matching study entries.</p>}
@@ -382,58 +451,43 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
           const caption = `${referenceLabel(position, version.language)} (${version.shortLabel})`;
           const quote = text ? `${text}\n— ${caption}` : '';
           const imageKey = `${version.id}:${id}`;
-          return <article id={`bible-verse-${id}`} key={id} data-current-verse={activeRef === id || undefined} className={`scroll-mt-20 rounded-lg ${item?.color ? colors[item.color] : ''}`}>
-            <button type="button" className={`block w-full rounded-lg px-2 py-1 text-left ${(activeRef === id && number !== 1) || openVerse === id ? 'ring-1 ring-inset ring-blue-500/60' : ''}`} aria-expanded={openVerse === id} onClick={() => {
-              setReading(current => ({ ...current, position }));
-              setOpenVerse(current => current === id ? null : id);
-            }}>
+          return <article id={`bible-verse-${id}`} key={id} data-current-verse={activeRef === id || undefined} className={`scroll-mt-20 rounded-lg ${shownColor(item) ? colors[shownColor(item)!] : ''}`}>
+            <button type="button" className={`block w-full select-none rounded-lg px-2 py-1 text-left ${(activeRef === id && number !== 1) || openVerse === id ? 'ring-1 ring-inset ring-blue-500/60' : ''}`} aria-expanded={openVerse === id} style={{ WebkitTouchCallout: 'none' }}
+              onContextMenu={event => event.preventDefault()}
+              onPointerDown={event => {
+                press.current = { x: event.clientX, y: event.clientY, held: false };
+                if (holdTimer.current) clearTimeout(holdTimer.current);
+                holdTimer.current = setTimeout(() => {
+                  if (!press.current) return;
+                  press.current.held = true;
+                  if (quote) { navigator.vibrate?.(15); void copyWithFeedback(quote, 'Verse copied.'); }
+                }, 500);
+              }}
+              onPointerMove={event => {
+                const start = press.current;
+                if (start && !start.held && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10 && holdTimer.current) { clearTimeout(holdTimer.current); holdTimer.current = null; }
+              }}
+              onPointerUp={() => { if (holdTimer.current) clearTimeout(holdTimer.current); holdTimer.current = null; }}
+              onPointerCancel={() => { if (holdTimer.current) clearTimeout(holdTimer.current); holdTimer.current = null; press.current = null; }}
+              onClick={() => {
+                if (press.current?.held) { press.current = null; return; }
+                press.current = null;
+                if (tapTimer.current) {
+                  clearTimeout(tapTimer.current); tapTimer.current = null;
+                  highlightWith(position, shownColor(item) ? undefined : lastColor.current);
+                  return;
+                }
+                tapTimer.current = setTimeout(() => {
+                  tapTimer.current = null;
+                  setReading(current => ({ ...current, position }));
+                  setOpenVerse(current => current === id ? null : id);
+                }, 260);
+              }}>
               <span className={`grid gap-2 font-serif ${reading.parallel ? 'sm:grid-cols-2' : ''}`} style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
                 <span>{number === 1 && !reading.parallel && <span aria-hidden="true" className="float-left mr-2 text-4xl leading-none opacity-65">{ref.chapter}</span>}<sup className={`mr-1.5 font-sans text-xs opacity-75 ${number === 1 && !reading.parallel ? 'sr-only' : ''}`}>{number}</sup>{text ?? '—'}</span>
                 {reading.parallel && otherVersion && <span className="border-s border-slate-400/35 ps-3">{secondaryText.get(number) ?? '—'}</span>}
               </span>
             </button>
-            {openVerse === id && <div className="space-y-3 p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className={action} aria-pressed={!!item?.bookmark} onClick={() => mark(position, { bookmark: !item?.bookmark })}><Bookmark className="size-4" />{item?.bookmark ? 'Bookmarked' : 'Bookmark'}</button>
-                <button type="button" className={action} disabled={!quote} onClick={() => void copyWithFeedback(quote, 'Verse copied.')}><Copy className="size-4" />Copy</button>
-                <button type="button" className={action} disabled={!quote} onClick={() => void shareVerseText(caption, quote).catch(error => {
-                  if (error?.name !== 'AbortError') setNotice('Could not open sharing. You can still copy the verse.');
-                })}>Share text</button>
-                <button type="button" className={action} disabled={!text || preparingImage} onClick={async () => {
-                  if (!text) return;
-                  try {
-                    if (image?.key === imageKey) await shareVerseImage(caption, image.file);
-                    else {
-                      setPreparingImage(true);
-                      setImage({ key: imageKey, file: await makeVerseCard(caption, text) });
-                    }
-                  } catch { setNotice('Could not share the verse image.'); }
-                  finally { setPreparingImage(false); }
-                }}>{image?.key === imageKey ? 'Share or download image' : preparingImage ? 'Preparing image…' : 'Create image card'}</button>
-                {onInsertVerse && <button type="button" className={action} disabled={!quote} onClick={() => onInsertVerse(quote)}>Insert in outline</button>}
-                <select className={field} aria-label="Highlight color" value={item?.color ?? ''} onChange={event => mark(position, { color: (event.target.value || undefined) as Mark['color'] })}>
-                  <option value="">No highlight</option>{Object.keys(colors).map(color => <option key={color} value={color}>{color}</option>)}
-                </select>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <label className="grid text-sm sm:col-span-2">Verse note<textarea className={`${field} py-2`} rows={2} maxLength={8000} value={item?.note ?? ''} onChange={event => mark(position, { note: event.target.value })} /></label>
-                <label className="grid text-sm">Tags<input className={field} maxLength={250} value={item?.tags ?? ''} onChange={event => mark(position, { tags: event.target.value })} /></label>
-                <form className="flex items-end gap-2" onSubmit={event => {
-                  event.preventDefault();
-                  const form = event.currentTarget;
-                  const name = String(new FormData(form).get('collection') ?? '').trim();
-                  if (!name) return;
-                  mark(position, { collections: [...new Set([...(item?.collections ?? []), name])] });
-                  form.reset();
-                }}><label className="grid min-w-0 flex-1 text-sm">Save to collection<input className={field} name="collection" maxLength={100} placeholder="Collection name" list="bible-collections" required /></label><button className={action}>Save</button></form>
-              </div>
-              <datalist id="bible-collections">{[...new Set(Object.values(reading.marks).flatMap(mark => mark.collections ?? []))].sort().map(name => <option key={name} value={name} />)}</datalist>
-              {!!item?.collections?.length && <div className="flex flex-wrap gap-2" aria-label="Verse collections">{item.collections.map(name => <button key={name} className={action} type="button" aria-label={`Remove from ${name}`} onClick={() => mark(position, { collections: item.collections?.filter(value => value !== name) })}>{name} ×</button>)}</div>}
-              <details onToggle={event => setOpenStudy(event.currentTarget.open ? id : null)}>
-                <summary className="cursor-pointer py-2 text-sm font-semibold">Study tools</summary>
-                {openStudy === id && <VerseStudy key={id} reference={id} open={showVerse} />}
-              </details>
-            </div>}
           </article>;
         })}
       </section>}
