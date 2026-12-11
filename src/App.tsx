@@ -21,7 +21,7 @@ import type { SermonOutline } from './features/sermons/model';
 import { loadSermons } from './features/sermons/data';
 import { parseReference } from './features/bible/model';
 import type { BibleOpenRequest } from './features/bible/notifications';
-import type { BibleModeRequest } from './features/bible/BibleReader';
+import type { BibleMode, BibleModeRequest } from './features/bible/BibleReader';
 import type { SongNavigationRequest } from './utils/songMediaNavigation';
 import { isBackLayerMounted, useBackLayer } from './hooks/useBackLayer';
 import React, { lazy, Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
@@ -190,9 +190,10 @@ export default function App() {
   const exitGuard = useAppExitGuard(currentTab, tab => setCurrentTab(tab as AppTab));
   const [isSettingsSectionOpen, setIsSettingsSectionOpen] = useState(false);
   const [outlinesSection, setOutlinesSection] = useState<'sermons' | 'bible'>('bible');
-  const [pendingOutlineVerse, setPendingOutlineVerse] = useState('');
   const [bibleRequest, setBibleRequest] = useState<BibleOpenRequest | null>(null);
   const [bibleModeRequest, setBibleModeRequest] = useState<BibleModeRequest | null>(null);
+  // The Bible screen on show, so the top bar reads "< My Study" or "< Topics" rather than "< Bible" (Marius, Dec 11).
+  const [bibleMode, setBibleMode] = useState<BibleMode>('Reader');
   const [outlineOpenId, setOutlineOpenId] = useState<string | null>(null);
   // An outline opened from a Setlist returns to Setlists on Back, not to Profile.
   const [outlineFromSetlists, setOutlineFromSetlists] = useState(false);
@@ -342,7 +343,6 @@ export default function App() {
     setSetlistJourney(null);
     setNotepadOpen(false);
     setOutlinesSection('bible');
-    setPendingOutlineVerse('');
     setBibleRequest(null);
     setNotificationInboxOpen(false);
     setIsStatusModalOpen(false);
@@ -850,7 +850,6 @@ export default function App() {
     (newTab: AppTab, options?: { instantScroll?: boolean; preserveSongSelection?: boolean }) => {
       if (newTab === 'outlines') {
         setOutlinesSection('bible');
-        setPendingOutlineVerse('');
       }
       if (newTab === currentTab) {
         setCollapseSignals((prev) => ({
@@ -937,7 +936,6 @@ export default function App() {
         }
         if (targetTab === 'outlines' && currentTab !== 'outlines') {
           setOutlinesSection('bible');
-          setPendingOutlineVerse('');
         }
         setCurrentTab(targetTab);
         if (!isReturningToSetlist) {
@@ -1706,7 +1704,7 @@ export default function App() {
         <Navbar
           online={isAndroidOfflineLibrary() ? !offlineReadOnly : undefined}
           currentTab={currentTab}
-          title={currentTab === 'settings' && profileView === 'settings' ? 'Settings' : currentTab === 'outlines' && outlinesSection === 'sermons' ? 'Sermon outlines' : undefined}
+          title={currentTab === 'settings' && profileView === 'settings' ? 'Settings' : currentTab === 'outlines' && outlinesSection === 'sermons' ? 'Sermon outlines' : currentTab === 'outlines' && bibleMode !== 'Reader' ? bibleMode : undefined}
           onOpenSettings={currentTab === 'settings' && profileView === 'home' ? () => openSettingsPage() : undefined}
           onOpenNotifications={offlineReadOnly || currentTab === 'outlines' || (currentTab === 'settings' && profileView === 'settings') ? undefined : () => { setNotificationInboxOpen(true); void notifications.refresh(); }}
           onOpenNotepad={() => { setSupperRequest(0); setNotepadOpen(true); }}
@@ -1879,11 +1877,8 @@ export default function App() {
           {outlinesSection === 'sermons' ? <SermonOutlines key={offlineReadOnly ? (offlineLibrary ? 'offline' : 'restoring') : 'online'} readOnly={offlineReadOnly} currentUser={currentUser} collapseSignal={collapseSignals.outlines}
             initialRows={offlineReadOnly ? offlineText?.outlines ?? [] : outlineCache.current?.userId === currentUser.id ? outlineCache.current.rows : undefined}
             onRowsChange={offlineReadOnly ? undefined : rows => { outlineCache.current = { userId: currentUser.id, rows }; }}
-            pendingVerse={pendingOutlineVerse} onVerseHandled={() => setPendingOutlineVerse('')} openId={outlineOpenId} onOpenHandled={() => setOutlineOpenId(null)} onContentChanged={scheduleOfflineSync} />
-            : <BibleReader userId={currentUser.id} isAdmin={currentUser.role === 'admin'} readOnly={offlineReadOnly} openRequest={bibleRequest} onRequestHandled={() => setBibleRequest(null)} modeRequest={bibleModeRequest} onModeHandled={() => setBibleModeRequest(null)} onExitTool={() => handleNavigateTab('settings')} onInsertVerse={!offlineReadOnly && currentUser.active && (currentUser.role === 'admin' || currentUser.permissions?.canAdd || currentUser.permissions?.canEdit) ? text => {
-              setPendingOutlineVerse(text);
-              setOutlinesSection('sermons');
-            } : undefined} />}
+            openId={outlineOpenId} onOpenHandled={() => setOutlineOpenId(null)} onContentChanged={scheduleOfflineSync} />
+            : <BibleReader userId={currentUser.id} isAdmin={currentUser.role === 'admin'} readOnly={offlineReadOnly} openRequest={bibleRequest} onRequestHandled={() => setBibleRequest(null)} modeRequest={bibleModeRequest} onModeHandled={() => setBibleModeRequest(null)} onExitTool={() => handleNavigateTab('settings')} onModeChange={setBibleMode} />}
         </div>}
         {currentTab === 'settings' && profileView === 'settings' && offlineReadOnly && <button type="button" className="ui-secondary" onClick={() => void handleSignOut()}>Sign out</button>}
         {currentTab === 'settings' && profileView === 'settings' && !offlineReadOnly && (!loadedSectionsRef.current.has('settings') ? <TabLoadingSkeleton /> : (
