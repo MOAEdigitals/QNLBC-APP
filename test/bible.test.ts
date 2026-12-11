@@ -10,7 +10,7 @@ import * as model from '../src/features/bible/model.ts';
 import { dailyBibleVerses, selectDailyVerse } from '../src/features/bible/daily.ts';
 import { linkedPlanDays, passageLabel, readingPlanStorageKey, readingPlans, setPlanDay, upgradePlanProgress } from '../src/features/bible/readingPlanCatalog.ts';
 import * as markSync from '../src/features/bible/markSync.ts';
-import { searchTopics, topicReference, type Topic } from '../src/features/bible/topics.ts';
+import { searchTopics, topicOutline, topicPassageText, topicReference, type Topic } from '../src/features/bible/topics.ts';
 const { adjacentChapter, bibleVersions, parseReference, referenceKey, searchBible } = model;
 
 const readBible = (id: string): model.BibleText => JSON.parse(readFileSync(new URL(`../public/bible/${id}.json`, import.meta.url), 'utf8'));
@@ -180,7 +180,6 @@ test('the reader opens the exact notification verse, retains it on language swit
     requestAnimationFrame: (callback: () => void) => { callback(); return 1; }, cancelAnimationFrame() {},
     setTimeout, clearTimeout, crypto,
   });
-  let inserted = '';
   const click = async (name: string) => {
     const button = [...document.querySelectorAll('button')].find(item => item.textContent === name || item.getAttribute('aria-label') === name);
     assert.ok(button, `Expected ${name} button`);
@@ -190,7 +189,6 @@ test('the reader opens the exact notification verse, retains it on language swit
   try {
     await act(async () => root.render(React.createElement(exports.default, {
       userId: 'fixture', openRequest: { notificationId: 'one', ref: parseReference('Juan 3:16'), language: 'en' },
-      onInsertVerse: (text: string) => { inserted = text; },
     })));
     assert.equal(activeVerse(), 'bible-verse-JHN.3.16');
     assert.match(document.getElementById('bible-verse-JHN.3.16')!.textContent!, /God so loved the world/i);
@@ -214,8 +212,11 @@ test('the reader opens the exact notification verse, retains it on language swit
     assert.match(verse.textContent!, /believeth on him/i);
     // One tap opens the verse actions sheet right away.
     await act(async () => verse.querySelector('button')!.click());
-    await click('Insert in outline');
-    assert.match(inserted, /Juan 3:16 \(ADB\)/);
+    // Per-verse notes and Send to Outline are gone (Marius, Dec 11): the sheet has Share and Study only.
+    const sheetTiles = [...document.querySelectorAll('button')].map(item => item.getAttribute('aria-label') ?? item.textContent);
+    assert.ok(sheetTiles.includes('Study tools'));
+    for (const gone of ['Insert in outline', 'Note', 'Outline']) assert.equal(sheetTiles.includes(gone), false, gone);
+    assert.equal(document.querySelector('textarea'), null);
     // Bookmark and highlight are one: a colour dot in the sheet saves the verse.
     await click('Highlight green');
     await act(() => new Promise(resolve => setTimeout(resolve, 900)));
@@ -235,7 +236,10 @@ test('the reader opens the exact notification verse, retains it on language swit
     assert.equal(document.querySelector('[aria-label="Selected verses"]'), null);
     assert.match(document.getElementById('bible-verse-JHN.3.17')!.className, /emerald/);
     // Bible tools open from Profile tiles (modeRequest); the reader has no tool list of its own.
-    await act(async () => root.render(React.createElement(exports.default, { userId: 'fixture', modeRequest: { mode: 'Reading Plans' }, onModeHandled() {}, onExitTool() {} })));
+    let shownMode = '';
+    await act(async () => root.render(React.createElement(exports.default, { userId: 'fixture', modeRequest: { mode: 'Reading Plans' }, onModeHandled() {}, onExitTool() {}, onModeChange: (mode: string) => { shownMode = mode; } })));
+    // The top bar names the tool that was tapped ("< Reading Plans"), not "< Bible" (Marius, Dec 11).
+    assert.equal(shownMode, 'Reading Plans');
     // Back is the app's top bar chevron, so a tool opened from Profile draws no back link of its own.
     assert.equal(document.querySelectorAll('button.ui-back').length, 0);
     // Plans page (Marius, Dec 11): "Today first" list or "Plan covers" grid; a plan opens to a grid of days.
@@ -367,4 +371,26 @@ test('the same reading in two plans is checked in both (Marius, Dec 10)', () => 
   assert.equal(linkedPlanDays('characters-major', day('characters-major', 'Joseph')).length, 1);
   // Progress saved before linking is shared when loaded.
   assert.ok(upgradePlanProgress({ 'characters-minor': [day('characters-minor', 'Hagar')] })['women-of-the-bible'].includes(day('women-of-the-bible', 'Hagar')));
+});
+
+test('a topic opens as a short contents page with plain headings and every reference kept', () => {
+  const { topics }: { topics: Topic[] } = JSON.parse(readFileSync(new URL('../public/bible/study/topics.json', import.meta.url), 'utf8'));
+  const faith = topics.find(([title]) => title === 'Faith')!;
+  const outline = topicOutline(faith);
+  const labels = outline.groups.map(group => group.label);
+  assert.ok(outline.groups.length <= 12, `Faith has ${outline.groups.length} sections`);
+  assert.deepEqual(labels.slice(0, 3), ['What the Bible says', 'Commanded', 'Lived out']);
+  assert.ok(labels.includes('Examples of Faith') && labels.includes('Trial of Faith'));
+  // Printed sub-entries imported one level too high stay inside their examples group.
+  assert.ok(!labels.includes('In the battle with the Canaanites'));
+  assert.ok(outline.related.includes('Doubting'));
+  for (const topic of topics) {
+    const total = topic[1].reduce((sum, [, , references]) => sum + references.length, 0);
+    assert.equal(topicOutline(topic).count, total, `${topic[0]} keeps every reference`);
+  }
+  const bible = { version: 'x', books: { HEB: { 11: [[1, 'Now faith is'], [2, 'For by it'], [3, 'Through faith']] } } } as never;
+  assert.equal(topicPassageText(bible, 'HEB.11.1'), 'Now faith is');
+  assert.equal(topicPassageText(bible, 'HEB.11.1-2'), 'Now faith is For by it');
+  assert.equal(topicPassageText(bible, 'HEB.11'), 'Now faith is For by it Through faith');
+  assert.equal(topicPassageText(undefined, 'HEB.11.1'), '');
 });

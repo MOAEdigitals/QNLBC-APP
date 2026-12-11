@@ -43,7 +43,8 @@ function Bar({ value, className = 'bg-[#1d63ed] dark:bg-[#8bb0ff]', track = 'bg-
   return <div className={`h-1.5 overflow-hidden rounded-full ${track}`}><div className={`h-full rounded-full ${className}`} style={{ width: `${Math.round(value * 100)}%` }} /></div>;
 }
 
-export default function ReadingPlans({ userId, language, onOpen }: { userId: string; language: string; onOpen: (ref: VerseRef, title: string) => void }) {
+// showTitle is false when the app top bar already names the screen (opened from Profile).
+export default function ReadingPlans({ userId, language, onOpen, showTitle = true }: { userId: string; language: string; onOpen: (ref: VerseRef, title: string) => void; showTitle?: boolean }) {
   const key = readingPlanStorageKey(userId);
   const [progress, setProgress] = useState<Record<string, number[]>>(() => {
     try { return upgradePlanProgress(JSON.parse(localStorage.getItem(key) ?? '{}')); }
@@ -132,7 +133,8 @@ export default function ReadingPlans({ userId, language, onOpen }: { userId: str
       <button key={value} type="button" aria-label={label} title={label} aria-pressed={layout === value} onClick={() => setLayout(value)}
         className={`grid size-9 place-items-center rounded-lg ${layout === value ? 'bg-[#1d63ed] text-white' : muted}`}><Icon aria-hidden="true" className="size-4" /></button>)}
   </div>;
-  const heading = <div className="mb-3 flex items-center justify-between gap-2"><h2 className="text-lg font-bold">Reading Plans</h2>{toggle}</div>;
+  const heading = <div className="mb-3 flex items-center justify-between gap-2">
+    {showTitle ? <h2 className="text-lg font-bold">Reading Plans</h2> : <p className={`text-sm ${muted}`}>{readingPlans.length} plans{started.length ? ` · ${started.length} in progress` : ''}</p>}{toggle}</div>;
 
   if (layout === 'grid') {
     const shown = readingPlans.filter(item => filter === 'All' || (filter === 'In progress' ? started.includes(item) : topicOf(item) === filter));

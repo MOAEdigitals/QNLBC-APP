@@ -57,7 +57,9 @@ test('Profile numbers are personal (Verses, Plans, Streak), and a one-time swipe
  const app=readFileSync('src/App.tsx','utf8');
  assert.match(app,/<SwipeTip tab=\{currentTab\} \/>/);
  const reader=readFileSync('src/features/bible/BibleReader.tsx','utf8');
- assert.match(reader,/if \(modeRequest\.filter\) \{ setFilter\(modeRequest\.filter\)/);
+ // My Study is the list of highlighted verses (Marius, Dec 11); it has no filter, so Profile's Verses opens straight to it.
+ assert.doesNotMatch(reader,/setFilter|Filter study entries/);
+ assert.match(reader,/return item\.bookmark \|\| item\.color;/);
  const swipe=readFileSync('src/components/SwipeNavigation.tsx','utf8');
  assert.match(swipe,/markSwipeTipSeen\(\);/);
  const nav=readFileSync('src/components/BottomNav.tsx','utf8');

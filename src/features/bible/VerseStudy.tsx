@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { parseReference, referenceLabel, type VerseRef } from './model';
+import { parseReference, referenceLabel, type BibleText, type VerseRef } from './model';
 import { commentariesFor, enabledCommentaries, loadCommentary, loadStrongEntries, loadTopics, loadVerseStudy, type CommentaryId, type CommentaryNote } from './studyAssets';
-import { searchTopics, topicReference, type Topic } from './topics';
+import { searchTopics, topicOutline, topicPassageText, topicReference, type Topic, type TopicGroup } from './topics';
+import { useBackLayer } from '../../hooks/useBackLayer';
 
 const action = 'ui-secondary min-h-11';
 
@@ -226,18 +227,28 @@ export function VerseStudy({ reference, open: openVerse, userId, initialView }: 
 }
 const suggestedTopics = ['Faith', 'Prayer', 'Love', 'Grace Of God', 'Hope', 'Forgiveness', 'Salvation', 'Holy Spirit'];
 
-function TopicReferences({ values, language, open }: { values: string[]; language: string; open: (ref: VerseRef) => void }) {
-  const links = values.map(value => topicReference(value, language)).filter(item => item !== null);
-  const button = ({ ref, label }: { ref: VerseRef; label: string }, index: number) =>
-    <button key={index} type="button" className={action} onClick={() => open(ref)}>{label}</button>;
-  return <>
-    <div className="flex flex-wrap gap-2">{links.slice(0, 12).map(button)}</div>
-    {links.length > 12 && <details><summary className="cursor-pointer py-2 text-sm">{links.length - 12} more references</summary><div className="flex flex-wrap gap-2">{links.slice(12).map((item, index) => button(item, index + 12))}</div></details>}
-  </>;
+const PAGE = 20;
+const rowClass = 'flex min-h-12 w-full items-center justify-between gap-3 border-b border-slate-200 px-1 py-3 text-left dark:border-slate-700';
+const groupHeading = 'mb-1 mt-4 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
+const plural = (count: number, word: string) => `${count.toLocaleString('en')} ${word}${count === 1 ? '' : 's'}`;
+
+function TopicVerse({ value, bible, language, open }: { value: string; bible?: BibleText; language: string; open: (ref: VerseRef) => void }) {
+  const link = topicReference(value, language);
+  if (!link) return null;
+  const text = topicPassageText(bible, value);
+  return <button type="button" className="block w-full rounded-xl border border-slate-200 p-3 text-left dark:border-slate-700" onClick={() => open(link.ref)}>
+    <span className="block text-sm font-bold text-sky-700 dark:text-sky-300">{link.label}</span>
+    {text && <span className="mt-1 line-clamp-3 text-sm leading-relaxed">{text}</span>}
+  </button>;
 }
 
-/** Topics search. With query/onQueryChange the search box lives in the app's top bar and results follow typing. */
-export function BibleTopics({ open, language = 'en', query: controlledQuery, onQueryChange }: { open: (ref: VerseRef) => void; language?: string; query?: string; onQueryChange?: (value: string) => void }) {
+/**
+ * Topics (Nave's). Marius (Dec 11) found one topic too long with no hierarchy, and picked "contents, then drill in":
+ * a topic opens as a short contents page (sections with counts, related topics), and a section opens its own page
+ * of verses with their text, 20 at a time. Back steps out one level. With query/onQueryChange the search box lives
+ * in the app's top bar and results follow typing.
+ */
+export function BibleTopics({ open, language = 'en', bible, visible = true, query: controlledQuery, onQueryChange }: { open: (ref: VerseRef) => void; language?: string; bible?: BibleText; visible?: boolean; query?: string; onQueryChange?: (value: string) => void }) {
   const [ownQuery, setOwnQuery] = useState('');
   const [ownSubmitted, setSubmitted] = useState('');
   const controlled = onQueryChange !== undefined;
@@ -248,6 +259,10 @@ export function BibleTopics({ open, language = 'en', query: controlledQuery, onQ
   const [topics, setTopics] = useState<Topic[] | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // The open topic, then the open section of it; each remembers the scroll of the page under it for Back.
+  const [trail, setTrail] = useState<{ title: string; scroll: number }[]>([]);
+  const [section, setSection] = useState<{ index: number; scroll: number } | null>(null);
+  const [shown, setShown] = useState(PAGE);
   useEffect(() => {
     let active = true;
     setError(false);
@@ -255,7 +270,64 @@ export function BibleTopics({ open, language = 'en', query: controlledQuery, onQ
     return () => { active = false; };
   }, [attempt]);
   const results = useMemo(() => topics && submitted ? searchTopics(topics, submitted) : [], [topics, submitted]);
+  const current = trail.at(-1);
+  const topic = useMemo(() => current && topics?.find(([title]) => title === current.title), [current, topics]);
+  const outline = useMemo(() => topic ? topicOutline(topic) : null, [topic]);
+  const group = section && outline?.groups[section.index];
+  const titles = useMemo(() => new Set(topics?.map(([title]) => title)), [topics]);
+  // A new search starts from the results again.
+  useEffect(() => { setTrail([]); setSection(null); }, [submitted]);
+  const toTop = () => requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+  const restore = (scroll: number) => requestAnimationFrame(() => window.scrollTo({ top: scroll }));
+  const openTopic = (title: string) => { setTrail(value => [...value, { title, scroll: window.scrollY }]); setSection(null); toTop(); };
+  const openSection = (index: number) => { setSection({ index, scroll: window.scrollY }); setShown(PAGE); toTop(); };
+  const closeSection = () => { if (section) restore(section.scroll); setSection(null); };
+  const closeTopic = () => { if (current) restore(current.scroll); setTrail(value => value.slice(0, -1)); };
+  useBackLayer(visible && !!section, closeSection);
+  useBackLayer(visible && !section && trail.length > 0, closeTopic);
   const find = (value: string) => { setQuery(value); setSubmitted(value.trim()); };
+  const back = (label: string, onClick: () => void) => <button type="button" className="ui-back" onClick={onClick}>← {label}</button>;
+
+  if (topics && current && outline && group && section) {
+    const verses: { heading?: string; value: string }[] = [
+      ...group.references.map(value => ({ value })),
+      ...group.items.flatMap(item => item.references.map((value, index) => ({ heading: index === 0 ? item.label : undefined, value }))),
+    ];
+    return <div className="space-y-3">
+      {back(current.title, closeSection)}
+      <div><h2 className="text-lg font-bold">{group.label}</h2><p className="text-sm text-slate-500 dark:text-slate-400">{current.title} · {plural(group.count, 'verse')}</p></div>
+      <div className="space-y-2">
+        {verses.slice(0, shown).map(({ heading, value }, index) => <React.Fragment key={index}>
+          {heading && <h3 className="pt-2 text-sm font-semibold">{heading}</h3>}
+          <TopicVerse value={value} bible={bible} language={language} open={open} />
+        </React.Fragment>)}
+      </div>
+      {verses.length > shown && <button type="button" className={`${action} w-full`} onClick={() => setShown(value => value + PAGE)}>Show {Math.min(PAGE, verses.length - shown)} more of {verses.length - shown}</button>}
+    </div>;
+  }
+
+  if (topics && current && outline) {
+    const teaching = outline.groups.map((item, index) => [item, index] as const).filter(([item]) => item.kind === 'teaching');
+    const examples = outline.groups.map((item, index) => [item, index] as const).filter(([item]) => item.kind === 'examples');
+    const row = ([item, index]: readonly [TopicGroup, number]) => <button key={index} type="button" className={rowClass} onClick={() => openSection(index)}>
+      <span className="min-w-0">{item.label}</span>
+      <span className="shrink-0 text-sm text-slate-500 dark:text-slate-400">{item.count} ›</span>
+    </button>;
+    const related = outline.related.filter(name => titles.has(name));
+    return <div className="space-y-3">
+      {back(trail.length > 1 ? trail[trail.length - 2].title : submitted ? 'Results' : 'Topics', closeTopic)}
+      <div className="rounded-2xl bg-gradient-to-br from-sky-600 to-indigo-600 p-4 text-white">
+        <h2 className="text-xl font-bold">{current.title}</h2>
+        <p className="text-sm opacity-90">{plural(outline.count, 'verse')} in {plural(outline.groups.length, 'section')}</p>
+      </div>
+      {!!teaching.length && <div><h3 className={groupHeading}>Teaching</h3>{teaching.map(row)}</div>}
+      {!!examples.length && <div><h3 className={groupHeading}>People and examples</h3>{examples.map(row)}</div>}
+      {!!related.length && <div><h3 className={groupHeading}>Related topics</h3>
+        <div className="flex flex-wrap gap-2">{related.map(name => <button key={name} type="button" className={action} onClick={() => openTopic(name)}>{name}</button>)}</div>
+      </div>}
+    </div>;
+  }
+
   return <div className="space-y-3">
     {!controlled && <form className="flex gap-2" onSubmit={event => { event.preventDefault(); find(query); }}>
       <input className="ui-input min-h-11 min-w-0 flex-1" aria-label="Search topical index" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search topics, e.g. faith, prayer, Abraham" />
@@ -265,22 +337,12 @@ export function BibleTopics({ open, language = 'en', query: controlledQuery, onQ
       : topics === null ? <p role="status">Loading topics…</p>
       : !submitted ? <div className="space-y-2">
         <p className="text-sm">{controlled ? `Tap the search icon above to search ${topics.length.toLocaleString('en')} topics, or pick one:` : `Search ${topics.length.toLocaleString('en')} topics from Nave’s Topical Bible.`}</p>
-        <div className="flex flex-wrap gap-2">{suggestedTopics.map(name => <button key={name} type="button" className={action} onClick={() => find(name)}>{name}</button>)}</div>
+        <div className="flex flex-wrap gap-2">{suggestedTopics.filter(name => titles.has(name)).map(name => <button key={name} type="button" className={action} onClick={() => openTopic(name)}>{name}</button>)}</div>
       </div>
       : results.length === 0 ? <p>No topics match “{submitted}”.</p>
-      : <ul className="space-y-2">
-        {results.map(([title, sections], index) => <li key={title}>
-          <details open={index === 0 && results.length === 1} className="rounded-xl border border-slate-300/60 px-3">
-            <summary className="min-h-11 cursor-pointer py-3 font-semibold">{title}</summary>
-            <div className="space-y-3 pb-3">
-              {sections.map(([level, label, references, seeAlso], sectionIndex) => <div key={sectionIndex} className={level ? 'space-y-1 pl-4' : 'space-y-1'}>
-                {label && <p className={level ? 'text-sm' : 'text-sm font-semibold'}>{label}</p>}
-                {!!references.length && <TopicReferences values={references} language={language} open={open} />}
-                {!!seeAlso.length && <p className="text-sm">See also {seeAlso.map(name => <button key={name} type="button" className="min-h-9 px-1 underline" onClick={() => find(name)}>{name}</button>)}</p>}
-              </div>)}
-            </div>
-          </details>
-        </li>)}
-      </ul>}
+      : <div>{results.map(item => <button key={item[0]} type="button" className={rowClass} onClick={() => openTopic(item[0])}>
+        <span className="min-w-0 font-semibold">{item[0]}</span>
+        <span className="shrink-0 text-sm text-slate-500 dark:text-slate-400">{plural(topicOutline(item).count, 'verse')} ›</span>
+      </button>)}</div>}
   </div>;
 }
