@@ -1,4 +1,4 @@
-import { bibleBooks, referenceLabel, type VerseRef } from './model.ts';
+import { bibleBooks, referenceLabel, type BibleText, type VerseRef } from './model.ts';
 
 export type TopicSection = [level: number, label: string, references: string[], seeAlso: string[]];
 export type Topic = [title: string, sections: TopicSection[]];
@@ -29,4 +29,71 @@ export function topicReference(value: string, language = 'en'): { ref: VerseRef;
   const start = referenceLabel(ref, language);
   const label = !verse ? start.replace(/:\d+$/, '') : !endVerse ? start : endChapter ? `${start}–${endChapter}:${endVerse}` : `${start}–${endVerse}`;
   return { ref, label };
+}
+
+export type TopicEntry = { label: string; references: string[] };
+export type TopicGroup = TopicEntry & { kind: 'teaching' | 'examples'; items: TopicEntry[]; count: number };
+export type TopicOutline = { groups: TopicGroup[]; related: string[]; count: number };
+
+// Nave's labels read like an index ("General scriptures concerning", "Enjoined", "Instances Of Trial Of").
+// Marius (Dec 11) wanted plain headings, so they are reworded and put in sentence case, and "… of" names the topic.
+const properWords = new Set(['god', "god's", 'christ', "christ's", 'jesus', 'lord', "lord's", 'holy', 'spirit', 'ghost', 'israel', 'israelites', 'satan', 'jews', 'gentiles', 'sabbath', 'bible']);
+const isTitleCase = (text: string) => text.split(/\s+/).filter(word => /^[a-z]/i.test(word)).every(word => /^[A-Z0-9]/.test(word));
+const sentenceCase = (text: string) => text.split(' ').map((word, index) => index && !properWords.has(word.toLowerCase().replace(/[^a-z']/g, '')) ? word.toLowerCase() : word).join(' ');
+const plainLabel = (label: string, topic: string) => {
+  let text = label.trim().replace(/^0f /, 'Of ');
+  if (!text || /^general scriptures concerning$/i.test(text) || /^unclassified scriptures relating to$/i.test(text)) return 'What the Bible says';
+  if (/^enjoined$/i.test(text)) return 'Commanded';
+  if (/^exemplified$/i.test(text)) return 'Lived out';
+  if (/^instances of$/i.test(text)) return `Examples of ${topic.split(',')[0]}`;
+  if (/\s/.test(text) && isTitleCase(text)) text = sentenceCase(text);
+  text = text.replace(/^Instances of /i, 'Examples of ');
+  return / of$/i.test(text) ? `${text} ${topic.split(',')[0]}` : text;
+};
+
+/**
+ * One topic as a short contents page (Marius picked "contents, then drill in", Dec 11): each top-level entry becomes
+ * a group with its own verses and its sub-entries, groups with nothing to read are left out, and every "see also"
+ * is gathered once at the end as a related topic.
+ */
+export function topicOutline([title, sections]: Topic): TopicOutline {
+  const groups: TopicGroup[] = [];
+  const related: string[] = [];
+  let current: TopicGroup | null = null;
+  for (const [level, label, references, seeAlso] of sections) {
+    for (const name of seeAlso) if (!related.includes(name)) related.push(name);
+    // Some printed sub-entries were imported one level too high ("In the battle with the Canaanites" under the people
+    // of faith). Inside an examples group, a top-level entry written as a sentence stays one of its people or events.
+    const misplaced = level === 0 && current?.kind === 'examples' && !isTitleCase(label.trim());
+    if ((level === 0 && !misplaced) || !current) {
+      const text = plainLabel(level === 0 ? label : '', title);
+      current = { label: text, references: level === 0 ? [...references] : [], items: [], count: 0, kind: /^(people|examples)\b/i.test(text) ? 'examples' : 'teaching' };
+      groups.push(current);
+      if (level === 0) continue;
+    }
+    // Entries with nothing to read ("See FAITH, TRIAL OF, below", a name heading a misplaced list) are left out.
+    if (!references.length) continue;
+    if (label.trim()) current.items.push({ label: label.trim(), references: [...references] });
+    else current.references.push(...references);
+  }
+  const kept = groups.filter(group => (group.count = group.references.length + group.items.reduce((sum, item) => sum + item.references.length, 0)) > 0);
+  // Two groups can end up with the same plain heading (e.g. two "What the Bible says"); merge them so the contents stay short.
+  const merged: TopicGroup[] = [];
+  for (const group of kept) {
+    const same = merged.find(item => item.label === group.label);
+    if (same) { same.references.push(...group.references); same.items.push(...group.items); same.count += group.count; }
+    else merged.push(group);
+  }
+  return { groups: merged, related, count: merged.reduce((sum, group) => sum + group.count, 0) };
+}
+
+/** The verse text behind a topic reference: the verse or verses of its range in that chapter, or a whole chapter's opening verses. */
+export function topicPassageText(bible: BibleText | undefined, value: string): string {
+  const match = /^([1-3]?[A-Z]{2,3})\.(\d+)(?:\.(\d+)(?:-(?:(\d+)\.)?(\d+))?)?$/.exec(value);
+  const verses = match ? bible?.books[match[1]]?.[Number(match[2])] : undefined;
+  if (!match || !verses) return '';
+  const [, , , start, endChapter, end] = match;
+  const first = Number(start ?? 1);
+  const last = !start ? first + 2 : endChapter ? Infinity : Number(end ?? first);
+  return verses.filter(([number]) => number >= first && number <= last).slice(0, 6).map(([, text]) => text).join(' ');
 }

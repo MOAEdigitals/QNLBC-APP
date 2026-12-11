@@ -10,7 +10,7 @@ import * as model from '../src/features/bible/model.ts';
 import { dailyBibleVerses, selectDailyVerse } from '../src/features/bible/daily.ts';
 import { linkedPlanDays, passageLabel, readingPlanStorageKey, readingPlans, setPlanDay, upgradePlanProgress } from '../src/features/bible/readingPlanCatalog.ts';
 import * as markSync from '../src/features/bible/markSync.ts';
-import { searchTopics, topicReference, type Topic } from '../src/features/bible/topics.ts';
+import { searchTopics, topicOutline, topicPassageText, topicReference, type Topic } from '../src/features/bible/topics.ts';
 const { adjacentChapter, bibleVersions, parseReference, referenceKey, searchBible } = model;
 
 const readBible = (id: string): model.BibleText => JSON.parse(readFileSync(new URL(`../public/bible/${id}.json`, import.meta.url), 'utf8'));
@@ -346,4 +346,26 @@ test('the same reading in two plans is checked in both (Marius, Dec 10)', () => 
   assert.equal(linkedPlanDays('characters-major', day('characters-major', 'Joseph')).length, 1);
   // Progress saved before linking is shared when loaded.
   assert.ok(upgradePlanProgress({ 'characters-minor': [day('characters-minor', 'Hagar')] })['women-of-the-bible'].includes(day('women-of-the-bible', 'Hagar')));
+});
+
+test('a topic opens as a short contents page with plain headings and every reference kept', () => {
+  const { topics }: { topics: Topic[] } = JSON.parse(readFileSync(new URL('../public/bible/study/topics.json', import.meta.url), 'utf8'));
+  const faith = topics.find(([title]) => title === 'Faith')!;
+  const outline = topicOutline(faith);
+  const labels = outline.groups.map(group => group.label);
+  assert.ok(outline.groups.length <= 12, `Faith has ${outline.groups.length} sections`);
+  assert.deepEqual(labels.slice(0, 3), ['What the Bible says', 'Commanded', 'Lived out']);
+  assert.ok(labels.includes('Examples of Faith') && labels.includes('Trial of Faith'));
+  // Printed sub-entries imported one level too high stay inside their examples group.
+  assert.ok(!labels.includes('In the battle with the Canaanites'));
+  assert.ok(outline.related.includes('Doubting'));
+  for (const topic of topics) {
+    const total = topic[1].reduce((sum, [, , references]) => sum + references.length, 0);
+    assert.equal(topicOutline(topic).count, total, `${topic[0]} keeps every reference`);
+  }
+  const bible = { version: 'x', books: { HEB: { 11: [[1, 'Now faith is'], [2, 'For by it'], [3, 'Through faith']] } } } as never;
+  assert.equal(topicPassageText(bible, 'HEB.11.1'), 'Now faith is');
+  assert.equal(topicPassageText(bible, 'HEB.11.1-2'), 'Now faith is For by it');
+  assert.equal(topicPassageText(bible, 'HEB.11'), 'Now faith is For by it Through faith');
+  assert.equal(topicPassageText(undefined, 'HEB.11.1'), '');
 });
