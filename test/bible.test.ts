@@ -171,7 +171,7 @@ test('the reader opens the exact notification verse, retains it on language swit
   const planSource = readFileSync('src/features/bible/ReadingPlans.tsx', 'utf8');
   const compilerOptions = { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true };
   runInNewContext(ts.transpileModule(planSource, { compilerOptions }).outputText, {
-    exports: planExports, require: (name: string) => name === './readingPlanCatalog' ? { passageLabel, readingPlanStorageKey, readingPlans, setPlanDay, upgradePlanProgress } : mocks[name], localStorage: dom.window.localStorage,
+    exports: planExports, require: (name: string) => name === './readingPlanCatalog' ? { passageLabel, readingPlanStorageKey, readingPlans, setPlanDay, upgradePlanProgress } : mocks[name], localStorage: dom.window.localStorage, window: dom.window,
   });
   mocks['./ReadingPlans'] = planExports;
   const buffer = readFileSync('src/features/bible/BibleReader.tsx', 'utf8');
@@ -238,11 +238,23 @@ test('the reader opens the exact notification verse, retains it on language swit
     await act(async () => root.render(React.createElement(exports.default, { userId: 'fixture', modeRequest: { mode: 'Reading Plans' }, onModeHandled() {}, onExitTool() {} })));
     // Back is the app's top bar chevron, so a tool opened from Profile draws no back link of its own.
     assert.equal(document.querySelectorAll('button.ui-back').length, 0);
+    // Plans page (Marius, Dec 11): "Today first" list or "Plan covers" grid; a plan opens to a grid of days.
+    const openPlan = async (name: string) => {
+      const button = [...document.querySelectorAll('button')].find(item => item.textContent!.includes(name));
+      assert.ok(button, `Expected plan ${name}`);
+      await act(async () => button.click());
+    };
     const firstDay = () => document.querySelector<HTMLInputElement>('input[aria-label="Complete day 1: The Word Became Flesh"]')!;
+    assert.equal(document.querySelector('button[aria-label="Today first"]')!.getAttribute('aria-pressed'), 'true');
+    await click('Plan covers');
+    assert.equal(dom.window.localStorage.getItem('qnlbc-bible-plan-layout:fixture'), 'grid');
+    await openPlan('21 Days in John');
     await act(async () => firstDay().click());
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('qnlbc-bible-plans:fixture')!).john, [0]);
-    await click('Genesis 22:15–18');
-    assert.equal(activeVerse(), 'bible-verse-GEN.22.15');
+    assert.match(document.querySelector('button[aria-label^="Day 1:"]')!.getAttribute('aria-label')!, /done$/);
+    await click('Day 2: The Wedding at Cana');
+    await click('Juan 2');
+    assert.equal(activeVerse(), 'bible-verse-JHN.2.1');
     assert.equal(document.querySelectorAll('button.ui-back').length, 0);
     dom.window.localStorage.setItem('qnlbc-bible-study:another-account', JSON.stringify({ version: 'web', parallel: true, parallelVersion: 'web', position: parseReference('John 3:16') }));
     await act(async () => root.render(React.createElement(exports.default, { key: 'another-account', userId: 'another-account' })));
@@ -250,9 +262,18 @@ test('the reader opens the exact notification verse, retains it on language swit
     assert.equal(document.querySelector<HTMLSelectElement>('select[aria-label="Compare with"]')!.value, 'adb1905');
     assert.equal(activeVerse(), 'bible-verse-JHN.3.16');
     await act(async () => root.render(React.createElement(exports.default, { key: 'another-account', userId: 'another-account', modeRequest: { mode: 'Reading Plans' }, onModeHandled() {} })));
+    assert.equal(document.querySelector('button[aria-label="Today first"]')!.getAttribute('aria-pressed'), 'true');
+    await openPlan('21 Days in John');
     assert.equal(firstDay().checked, false);
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('qnlbc-bible-study:another-account')!).marks, {});
     assert.equal(JSON.parse(dom.window.localStorage.getItem('qnlbc-bible-study:fixture')!).marks['JHN.3.16'].color, 'green');
+    // The layout choice is kept per account, and a started plan becomes Today's reading on the list layout.
+    const planRoot = createRoot(document.body.appendChild(document.createElement('div')));
+    await act(async () => planRoot.render(React.createElement(planExports.default, { userId: 'fixture', language: 'en', onOpen() {} })));
+    assert.equal(document.querySelector('button[aria-label="Plan covers"]')!.getAttribute('aria-pressed'), 'true');
+    await click('Today first');
+    assert.match(document.body.textContent!, /Today · 21 Days in John · Day 2/);
+    await act(async () => planRoot.unmount());
   } finally {
     await act(() => root.unmount());
     dom.window.close();

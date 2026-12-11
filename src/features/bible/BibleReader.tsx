@@ -427,7 +427,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     {localError && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{localError}</p>}
     {syncError && <p role="status" className="text-sm">{syncError} <button type="button" className={action} onClick={() => setSyncAttempt(count => count + 1)}>Retry sync</button></p>}
     {markSyncError && <p role="status" className="text-sm">{markSyncError} <button type="button" className={action} onClick={() => setMarkAttempt(count => count + 1)}>Retry sync</button></p>}
-    {toolMode && <div hidden={mode === 'Reader'}>{toolMode === 'Reading Plans' ? <section><h2 className="mb-3 text-lg font-bold">Reading Plans</h2><ReadingPlans userId={userId} language={version.language} onOpen={showVerse} /></section>
+    {toolMode && <div hidden={mode === 'Reader'}>{toolMode === 'Reading Plans' ? <ReadingPlans userId={userId} language={version.language} onOpen={showVerse} />
       : toolMode === 'Topics' ? <BibleTopics open={showVerse} language={version.language} query={topicQuery} onQueryChange={setTopicQuery} />
       : <section className="space-y-3">
       <h2 className="text-lg font-bold">My Study</h2>
