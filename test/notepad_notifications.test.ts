@@ -122,39 +122,70 @@ test('directory search and inline rename preserve failed edits and cancel additi
   });
 });
 
-test('personal notepad creates cards, preserves schedule whitespace and retains failed-save text', async()=>{
-  const notes:any[]=[]; let writes=0,fail=false;
-  const services={loadNotes:async()=>notes,saveNote:async(user_id:string,id:string,title:string,body:string)=>{
-    writes++;if(fail)throw Error('Connection failed; note retained');const note={user_id,id,title,body,revision:1,deleted_at:null,updated_at:'2026-10-26T08:00:00Z'};notes.push(note);return note;
+const setValue=(dom:JSDOM,element:HTMLInputElement|HTMLTextAreaElement,value:string)=>{
+  const proto=element instanceof dom.window.HTMLTextAreaElement?dom.window.HTMLTextAreaElement.prototype:dom.window.HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(element,value);element.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+};
+
+test('personal notepad saves on Back like sticky notes, preserves schedule whitespace and retains failed-save text', async()=>{
+  const notes:any[]=[]; let writes=0,fail=false,asked=0;
+  const services={confirmAction:async()=>{asked++;return false;},loadNotes:async()=>notes,saveNote:async(user_id:string,id:string,fields:any,original?:any)=>{
+    writes++;if(fail)throw Error('Connection failed; note retained');const note={user_id,id,...fields,revision:(original?.revision||0)+1,deleted_at:null,updated_at:'2026-10-26T08:00:00Z'};notes.splice(0,notes.length,...notes.filter(n=>n.id!==id),note);return note;
   }};
   await fixture('src/features/notepad/Notepad.tsx',services,async(exports,root,dom)=>{
     await act(async()=>root.render(React.createElement(exports.default,{userId:'owner',onClose(){}})));
     await act(()=>label('Add note').click());
     const title=()=>document.querySelector<HTMLInputElement>('[aria-label="Note title"]')!;
     const body=()=>document.querySelector<HTMLTextAreaElement>('[aria-label="Note text"]')!;
+    assert.equal([...document.querySelectorAll('button')].some(x=>x.textContent==='Save'),false,'no Save button: notes save themselves');
     const schedule='PRAYER ADVANCE\n\nFirst Part\n6:00 - 6:10 Singspiration\n\t6:10 - 6:20 Self Searching\n';
-    await act(()=>{
-      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value')!.set!.call(title(),'PRAYER ADVANCE');title().dispatchEvent(new dom.window.Event('input',{bubbles:true}));
-      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype,'value')!.set!.call(body(),schedule);body().dispatchEvent(new dom.window.Event('input',{bubbles:true}));
-    });
-    await act(async()=>{const save=Array.from(document.querySelectorAll('button')).find(x=>x.textContent==='Save')!;save.click();save.click();});
-    assert.equal(writes,1); assert.equal(notes[0].body,schedule);assert.equal(notes[0].user_id,'owner');
+    await act(()=>{setValue(dom,title(),'PRAYER ADVANCE');setValue(dom,body(),schedule);});
+    await act(async()=>{label('Back to notes').click();label('Back to notes').click();});
+    assert.equal(writes,1); assert.equal(notes[0].body,schedule);assert.equal(notes[0].user_id,'owner');assert.equal(notes[0].color,'default');
+    assert.equal(document.querySelector('[aria-label="Note text"]'),null,'Back closes the note after saving');
     await act(()=>Array.from(document.querySelectorAll('article button')).find(x=>x.textContent?.includes('PRAYER ADVANCE'))!.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true})));
     assert.equal(body().value,schedule);fail=true;
-    await act(()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype,'value')!.set!.call(body(),schedule+'More notes');body().dispatchEvent(new dom.window.Event('input',{bubbles:true}));});
-    await act(async()=>Array.from(document.querySelectorAll('button')).find(x=>x.textContent==='Save')!.click());
+    await act(()=>setValue(dom,body(),schedule+'More notes'));
+    await act(async()=>label('Back to notes').click());
+    assert.equal(asked,1,'a failed save asks before discarding');
     assert.equal(body().value,schedule+'More notes');assert.match(document.querySelector('[role="alert"]')!.textContent!,/retained/);
   });
 });
 
-test('an open note draft survives an Android network drop and can be saved after reconnect', async () => {
+test('checklists, colours and pins are saved with the note and pinned notes sit on top', async()=>{
+  const notes:any[]=[{user_id:'owner',id:'old',title:'Older note',body:'Plain',revision:1,deleted_at:null,updated_at:'2026-10-26T08:00:00Z'}]; const saved:any[]=[];
+  const services={loadNotes:async()=>notes,saveNote:async(user_id:string,id:string,fields:any)=>{
+    saved.push(fields);const note={user_id,id,...fields,revision:1,deleted_at:null,updated_at:'2026-12-11T08:00:00Z'};notes.unshift(note);return note;
+  }};
+  await fixture('src/features/notepad/Notepad.tsx',services,async(exports,root,dom)=>{
+    await act(async()=>root.render(React.createElement(exports.default,{userId:'owner',onClose(){}})));
+    await act(()=>label('Add list').click());
+    const item=document.querySelector<HTMLInputElement>('[aria-label="List item"]')!;
+    await act(()=>setValue(dom,item,'Bring Bible'));
+    await act(()=>label('Note colour').click());
+    await act(()=>label('Yellow').click());
+    await act(()=>label('Pin note').click());
+    await act(async()=>label('Back to notes').click());
+    assert.deepEqual({...saved[0]},{title:'',body:'[ ] Bring Bible',color:'yellow',pinned:true,checklist:true});
+    const headings=[...document.querySelectorAll('h3')].map(h=>h.textContent);
+    assert.deepEqual(headings.filter(h=>h==='Pinned'||h==='Others'),['Pinned','Others']);
+    assert.match(document.querySelector('article')!.className,/fff8b8/);
+    assert.match(document.querySelector('article')!.textContent!,/Bring Bible/);
+  });
+  const { parseChecklist, toChecklist, fromChecklist } = await (async()=>{const exports:any={};runInNewContext(ts.transpileModule(readFileSync('src/features/notepad/Notepad.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText,{exports,require:(name:string)=>name==='react'?React:{}});return exports;})();
+  assert.equal(toChecklist('Milk\n\nEggs'),'[ ] Milk\n[ ] Eggs');
+  assert.deepEqual(JSON.parse(JSON.stringify(parseChecklist('[x] Done\n[ ] Todo\nloose'))),[{checked:true,text:'Done'},{checked:false,text:'Todo'},{checked:false,text:'loose'}]);
+  assert.equal(fromChecklist('[x] Done\n[ ] Todo'),'Done\nTodo');
+});
+
+test('an open note draft survives an Android network drop and is saved after reconnect', async () => {
   const writes: string[] = [];
   const draft = 'Choir notes 🎵\nFirst line';
   await fixture('src/features/notepad/Notepad.tsx', {
     loadNotes: async () => [],
-    saveNote: async (user_id: string, id: string, title: string, body: string) => {
-      writes.push(body);
-      return { user_id, id, title, body, revision: 1, updated_at: '2026-12-01T08:00:00Z' };
+    saveNote: async (user_id: string, id: string, fields: any) => {
+      writes.push(fields.body);
+      return { user_id, id, ...fields, revision: 1, updated_at: '2026-12-01T08:00:00Z' };
     },
   }, async (exports, root, dom) => {
     const render = (offline: boolean) => act(() => root.render(React.createElement(exports.default, {
@@ -163,20 +194,16 @@ test('an open note draft survives an Android network drop and can be saved after
     await render(false);
     await act(() => label('Add note').click());
     const body = document.querySelector<HTMLTextAreaElement>('[aria-label="Note text"]')!;
-    await act(() => {
-      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(body, draft);
-      body.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-    });
+    await act(() => setValue(dom, body, draft));
     await render(true);
     assert.equal(body.value, draft);
     assert.equal(body.readOnly, true);
     assert.match(document.querySelector('[role="status"]')!.textContent!, /draft is still open/);
-    assert.equal([...document.querySelectorAll('button')].some(button => button.textContent === 'Save'), false);
     assert.deepEqual(writes, []);
     await render(false);
     assert.equal(body.value, draft);
     assert.equal(body.readOnly, false);
-    await act(() => [...document.querySelectorAll('button')].find(button => button.textContent === 'Save')!.click());
+    await act(async () => label('Back to notes').click());
     assert.deepEqual(writes, [draft]);
   });
 });

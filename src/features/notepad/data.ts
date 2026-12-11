@@ -12,6 +12,7 @@ export async function openSupperNote(userId: string): Promise<PersonalNote> {
 export interface PersonalNote {
   supper_note?: boolean;
   id: string; user_id: string; title: string; body: string; revision: number;
+  color?: string | null; pinned?: boolean | null; checklist?: boolean | null;
   created_at: string; updated_at: string; deleted_at: string | null;
 }
 export async function loadNotes(userId: string): Promise<PersonalNote[]> {
@@ -22,16 +23,21 @@ export async function loadNotes(userId: string): Promise<PersonalNote[]> {
       return data as PersonalNote[];
     });
 }
-export async function saveNote(userId: string, id: string, title: string, body: string, original?: PersonalNote): Promise<PersonalNote> {
+/** Everything the Keep-style editor saves for one note. */
+export interface NoteFields { title: string; body: string; color: string; pinned: boolean; checklist: boolean }
+export async function saveNote(userId: string, id: string, fields: NoteFields, original?: PersonalNote): Promise<PersonalNote> {
   const finish = beginReadMutation(`notes:${userId}`);
   try {
+    const { title, body, color, pinned, checklist } = fields;
     if (!title.trim() && !body.trim()) throw new Error('Write a title or note first.');
-    const payload = { title: title.trim() || body.trim().split(/\r?\n/)[0].slice(0, 200), body };
+    const payload = { title: title.trim().slice(0, 200), body, color, pinned, checklist };
+    const same = (row: PersonalNote) => !row.deleted_at && row.title === payload.title && row.body === body
+      && (row.color || 'default') === color && !!row.pinned === pinned && !!row.checklist === checklist;
     if (!original) {
       const prior = await supabase.from('personal_notes').select('*').eq('id', id).eq('user_id', userId).maybeSingle();
       if (prior.error) throw new Error('Unable to check the note. Your text is still here.');
       if (prior.data) {
-        if (!prior.data.deleted_at && prior.data.title === payload.title && prior.data.body === body) return prior.data;
+        if (same(prior.data)) return prior.data;
         throw new Error('This note already changed. Close and refresh before editing it.');
       }
     }
