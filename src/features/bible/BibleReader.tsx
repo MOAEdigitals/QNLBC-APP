@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { isBackLayerTransitioning, useBackLayer } from '../../hooks/useBackLayer';
 import { useHeaderSearch } from '../../components/HeaderSearch';
 import { swipeDirection } from '../../utils/swipeNavigation';
-import { BookOpen, ChevronLeft, ChevronRight, Copy, Eraser, X, FileInput, GraduationCap, Image as ImageIcon, LibraryBig, NotebookPen, Share2 } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Copy, Eraser, X, GraduationCap, Image as ImageIcon, LibraryBig, Share2 } from 'lucide-react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { copyWithFeedback } from '../../services/clipboard';
 import { loadBible } from './data';
@@ -38,6 +38,7 @@ type Study = {
 const defaults: Study = { version: 'kjv', position: firstVerse, size: 18, spacing: 1.6, theme: 'app', parallel: false, marks: {}, pending: {}, dirtyMarks: {}, marksSynced: false };
 // Daily-verse reminder settings live in Settings → Notifications; admins send verses from here.
 const modes = ['Reader', 'My Study', 'Topics', 'Reading Plans'] as const;
+export type BibleMode = typeof modes[number];
 
 function readStudy(key: string): Study {
   try {
@@ -51,17 +52,21 @@ function readStudy(key: string): Study {
   catch { return defaults; }
 }
 
-/** Opens a Bible screen other than the reader, such as My Study filtered to saved verses (Profile's Verses number). */
-export type BibleModeRequest = { mode: 'My Study' | 'Topics' | 'Reading Plans'; filter?: 'all' | 'highlights' | 'notes' };
+/** Opens a Bible screen other than the reader, such as My Study (Profile's Verses number). */
+export type BibleModeRequest = { mode: 'My Study' | 'Topics' | 'Reading Plans' };
 
-export default function BibleReader({ userId, readOnly = false, openRequest, onRequestHandled, modeRequest, onModeHandled, onExitTool, onInsertVerse }: {
+export default function BibleReader({ userId, readOnly = false, openRequest, onRequestHandled, modeRequest, onModeHandled, onExitTool, onModeChange }: {
   userId: string; isAdmin?: boolean; readOnly?: boolean; openRequest?: BibleOpenRequest | null; onRequestHandled?: () => void; modeRequest?: BibleModeRequest | null; onModeHandled?: () => void;
   /** Bible tools open from Profile tiles; leaving one returns to Profile, not to the reader. */
-  onExitTool?: () => void; onInsertVerse?: (text: string) => void;
+  onExitTool?: () => void;
+  /** The screen shown (Reader, My Study, Topics, Reading Plans), so the top bar can name the tool that was tapped. */
+  onModeChange?: (mode: BibleMode) => void;
 }) {
   const key = `qnlbc-bible-study:${userId}`;
   const [reading, setReading] = useState(() => readStudy(key));
   const [mode, setMode] = useState<typeof modes[number]>('Reader');
+  // The top bar shows "< My Study", "< Topics" and so on, not "< Bible" (Marius, Dec 11).
+  useEffect(() => { onModeChange?.(mode); }, [mode, onModeChange]);
   // The tool (Topics, Reading Plans, My Study) a verse was opened from. Back returns to it as it was left.
   const [returnTo, setReturnTo] = useState<Exclude<typeof modes[number], 'Reader'> | null>(null);
   const toolScroll = useRef(0);
@@ -70,10 +75,10 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const [query, setQuery] = useState('');
   // Search lives in the top bar (the app's one search bar), per screen: Bible text, Topics, or My Study.
   const [topicQuery, setTopicQuery] = useState('');
-  const [filter, setFilter] = useState('all');
   const [collection, setCollection] = useState('');
   const [openVerse, setOpenVerse] = useState<string | null>(null);
-  // Verse actions sheet (Marius, Dec 10): one-tap highlight dots and an icon grid; Share, Note and Study open only when tapped.
+  // Verse actions sheet (Marius, Dec 10): one-tap highlight dots and an icon grid; Share and Study open only when tapped.
+  // Per-verse notes and Send to Outline were removed (Marius, Dec 11); notes already saved stay in the data and show read-only under a highlighted verse in My Study.
   // Verse gestures (Marius, Dec 10): tap opens the actions sheet right away; hold starts selecting verses,
   // then taps add or remove verses, and a bar highlights, copies or shares them all at once.
   const [picked, setPicked] = useState<number[]>([]);
@@ -81,7 +86,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   useEffect(() => { setPicked([]); }, [reading.position.book, reading.position.chapter, reading.version]);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const press = useRef<{ x: number; y: number; held: boolean } | null>(null);
-  const [verseTool, setVerseTool] = useState<'share' | 'note' | 'study' | null>(null);
+  const [verseTool, setVerseTool] = useState<'share' | 'study' | null>(null);
   // A verse opened from Study (a cross-reference or a commentary link) remembers where it came from, so Back returns
   // to that verse with Study open, the same sections expanded and the same scroll (Marius, Dec 10). Taps can chain.
   const studyTrail = useRef<{ position: VerseRef; verse: string; scrollY: number; view: StudyView }[]>([]);
@@ -180,7 +185,6 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     if (!modeRequest) return;
     setReturnTo(null);
     setMode(modeRequest.mode);
-    if (modeRequest.filter) { setFilter(modeRequest.filter); setCollection(''); }
     onModeHandled?.();
   }, [modeRequest, onModeHandled]);
   useEffect(() => {
@@ -226,7 +230,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
       });
       setMarksPulled(true);
       setMarkSyncError('');
-    }, () => { if (active) setMarkSyncError('Your highlights and notes are saved on this device. They will sync to your other devices when you reconnect.'); });
+    }, () => { if (active) setMarkSyncError('Your highlights are saved on this device. They will sync to your other devices when you reconnect.'); });
     return () => { active = false; };
   }, [readOnly, marksPulled, userId, markAttempt]);
   useEffect(() => {
@@ -249,7 +253,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
         });
       }, () => {
         markBusy.current = false;
-        setMarkSyncError('Your highlights and notes are saved on this device. They will sync to your other devices when you reconnect.');
+        setMarkSyncError('Your highlights are saved on this device. They will sync to your other devices when you reconnect.');
       });
     }, 800);
     return () => clearTimeout(timer);
@@ -280,10 +284,9 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     // Tags and Collections are gone from the app (Marius, Dec 10); old ones stay in the data but are not shown.
     const searchable = [referenceLabel(item.ref), referenceLabel(item.ref, 'tl'), item.note].join(' ').toLowerCase();
     if (!searchable.includes(collection.trim().toLowerCase())) return false;
-    // Bookmark and highlight are one thing now (Marius, Dec 10): older bookmark-only verses count as highlights.
-    if (filter === 'highlights' || filter === 'bookmarks') return item.color || item.bookmark;
-    if (filter === 'notes') return item.note?.trim();
-    return item.bookmark || item.color || item.note?.trim();
+    // My Study is the list of highlighted verses (Marius, Dec 11). Bookmark and highlight are one thing (Dec 10),
+    // so older bookmark-only verses count as highlights. Old note-only verses stay in the data but are not listed.
+    return item.bookmark || item.color;
   });
   // Back (Android, browser or the header link) closes the innermost Bible screen first:
   // verse tools, then search results, then the search box, then a Study/Topics/Plans screen.
@@ -325,7 +328,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const results = React.useMemo(() => bible && submitted ? searchBible(bible, submitted) : [], [bible, submitted]);
   useHeaderSearch(mode === 'Reader' ? { value: query, onChange: setQuery, placeholder: 'Juan 3:16 or keyword', label: 'Search Bible' }
     : mode === 'Topics' ? { value: topicQuery, onChange: setTopicQuery, placeholder: 'Search topics, e.g. faith, Abraham', label: 'Search topics' }
-    : mode === 'My Study' ? { value: collection, onChange: setCollection, placeholder: 'Search notes or verses', label: 'Search My Study' }
+    : mode === 'My Study' ? { value: collection, onChange: setCollection, placeholder: 'Search saved verses', label: 'Search My Study' }
     : null);
   const activeRef = referenceKey(ref);
   function highlightWith(position: VerseRef, color: Mark['color'] | undefined) {
@@ -398,11 +401,9 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
           {Object.keys(colors).map(color => <button key={color} type="button" aria-label={`Highlight ${color}`} aria-pressed={shownColor(sheetMark) === color} onClick={() => highlightWith(sheetPosition, shownColor(sheetMark) === color ? undefined : color as Mark['color'])} className={`size-9 rounded-full ${dotFill[color]} ring-offset-2 ring-offset-[var(--ui-surface)] aria-pressed:ring-2 aria-pressed:ring-blue-500`} />)}
         </div>
         {/* Marius, Dec 10: Tags, Collection and the separate Image tile removed; Share opens text or image sharing. */}
-        <div className={`grid gap-1 ${onInsertVerse ? 'grid-cols-4' : 'grid-cols-3'}`}>
+        <div className="grid grid-cols-2 gap-1">
           <button type="button" className={verseTile} disabled={!sheetQuote} aria-pressed={verseTool === 'share'} onClick={() => setVerseTool(tool => tool === 'share' ? null : 'share')}><Share2 className="size-5" />Share</button>
-          <button type="button" className={verseTile} aria-pressed={verseTool === 'note'} onClick={() => setVerseTool(tool => tool === 'note' ? null : 'note')}><NotebookPen className="size-5" />Note{sheetMark?.note && <span aria-hidden="true" className="absolute right-3 top-2 size-1.5 rounded-full bg-blue-500" />}</button>
           <button type="button" className={verseTile} aria-pressed={verseTool === 'study'} aria-label="Study tools" onClick={() => setVerseTool(tool => tool === 'study' ? null : 'study')}><GraduationCap className="size-5" />Study</button>
-          {onInsertVerse && <button type="button" className={verseTile} disabled={!sheetQuote} aria-label="Insert in outline" onClick={() => onInsertVerse(sheetQuote)}><FileInput className="size-5" />Outline</button>}
         </div>
         {verseTool === 'share' && <div className="grid grid-cols-2 gap-2" role="group" aria-label="Share verse">
           <button type="button" className={`${action} inline-flex items-center justify-center gap-2`} disabled={!sheetQuote} onClick={() => void shareVerseText(sheetCaption, sheetQuote).catch(error => {
@@ -420,26 +421,21 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
             finally { setPreparingImage(false); }
           }}><ImageIcon aria-hidden="true" className="size-4" />{image?.key === sheetImageKey ? 'Share image' : preparingImage ? 'Preparing…' : 'Image card'}</button>
         </div>}
-        {verseTool === 'note' && <label className="grid gap-1 text-sm">Verse note<textarea autoFocus className={`${field} py-2`} rows={3} maxLength={8000} value={sheetMark?.note ?? ''} onChange={event => mark(sheetPosition, { note: event.target.value })} /></label>}
         {verseTool === 'study' && <VerseStudy key={openVerse} reference={openVerse} userId={userId} initialView={studyView} open={openFromStudy} />}
       </div>}
     </BottomSheet>
     {localError && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{localError}</p>}
     {syncError && <p role="status" className="text-sm">{syncError} <button type="button" className={action} onClick={() => setSyncAttempt(count => count + 1)}>Retry sync</button></p>}
     {markSyncError && <p role="status" className="text-sm">{markSyncError} <button type="button" className={action} onClick={() => setMarkAttempt(count => count + 1)}>Retry sync</button></p>}
-    {toolMode && <div hidden={mode === 'Reader'}>{toolMode === 'Reading Plans' ? <section><h2 className="mb-3 text-lg font-bold">Reading Plans</h2><ReadingPlans userId={userId} language={version.language} onOpen={showVerse} /></section>
+    {toolMode && <div hidden={mode === 'Reader'}>{toolMode === 'Reading Plans' ? <section>{!onExitTool && <h2 className="mb-3 text-lg font-bold">Reading Plans</h2>}<ReadingPlans userId={userId} language={version.language} onOpen={showVerse} /></section>
       : toolMode === 'Topics' ? <BibleTopics open={showVerse} language={version.language} bible={bible} visible={mode !== 'Reader'} query={topicQuery} onQueryChange={setTopicQuery} />
       : <section className="space-y-3">
-      <h2 className="text-lg font-bold">My Study</h2>
-      <div className="grid gap-2">
-        <select aria-label="Filter study entries" className={field} value={filter} onChange={event => setFilter(event.target.value)}>
-          <option value="all">All entries</option><option value="highlights">Highlights</option><option value="notes">Notes</option>
-        </select>
-      </div>
-      {displayedMarks.length === 0 && <p className="text-sm text-slate-500">No matching study entries.</p>}
+      {!onExitTool && <h2 className="text-lg font-bold">My Study</h2>}
+      {displayedMarks.length === 0 && <p className="text-sm text-slate-500">No saved verses yet. Tap a verse and pick a highlight color to save it.</p>}
       {displayedMarks.map(item => <button key={referenceKey(item.ref)} type="button" className="block w-full rounded-xl border border-slate-200 p-3 text-left dark:border-slate-700" onClick={() => showVerse(item.ref)}>
-        <span className="block font-semibold">{referenceLabel(item.ref, version.language)}</span>
-        {item.note && <span className="block whitespace-pre-wrap text-sm">{item.note}</span>}
+        <span className="flex items-center gap-2 font-semibold"><span aria-hidden="true" className={`size-3 shrink-0 rounded-full ${dotFill[shownColor(item) ?? 'yellow']}`} />{referenceLabel(item.ref, version.language)}</span>
+        {(() => { const text = new Map(chapterVerses(bible, item.ref)).get(item.ref.verse); return text && <span className="mt-1 block font-serif text-sm line-clamp-3">{text}</span>; })()}
+        {item.note?.trim() && <span className="block whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">{item.note}</span>}
       </button>)}
     </section>}</div>}
     {mode === 'Reader' && <>
