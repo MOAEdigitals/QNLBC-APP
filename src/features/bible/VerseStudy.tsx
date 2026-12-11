@@ -245,7 +245,7 @@ function TopicVerse({ value, bible, language, open }: { value: string; bible?: B
 /**
  * Topics (Nave's). Marius (Dec 11) found one topic too long with no hierarchy, and picked "contents, then drill in":
  * a topic opens as a short contents page (sections with counts, related topics), and a section opens its own page
- * of verses with their text, 20 at a time. Back steps out one level. With query/onQueryChange the search box lives
+ * of verses with their text, 20 at a time. The top bar Back (and phone Back) steps out one level; no in-page back link (one back per screen). With query/onQueryChange the search box lives
  * in the app's top bar and results follow typing.
  */
 export function BibleTopics({ open, language = 'en', bible, visible = true, query: controlledQuery, onQueryChange }: { open: (ref: VerseRef) => void; language?: string; bible?: BibleText; visible?: boolean; query?: string; onQueryChange?: (value: string) => void }) {
@@ -286,7 +286,6 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
   useBackLayer(visible && !!section, closeSection);
   useBackLayer(visible && !section && trail.length > 0, closeTopic);
   const find = (value: string) => { setQuery(value); setSubmitted(value.trim()); };
-  const back = (label: string, onClick: () => void) => <button type="button" className="ui-back" onClick={onClick}>← {label}</button>;
 
   if (topics && current && outline && group && section) {
     const verses: { heading?: string; value: string }[] = [
@@ -294,7 +293,6 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
       ...group.items.flatMap(item => item.references.map((value, index) => ({ heading: index === 0 ? item.label : undefined, value }))),
     ];
     return <div className="space-y-3">
-      {back(current.title, closeSection)}
       <div><h2 className="text-lg font-bold">{group.label}</h2><p className="text-sm text-slate-500 dark:text-slate-400">{current.title} · {plural(group.count, 'verse')}</p></div>
       <div className="space-y-2">
         {verses.slice(0, shown).map(({ heading, value }, index) => <React.Fragment key={index}>
@@ -315,7 +313,6 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
     </button>;
     const related = outline.related.filter(name => titles.has(name));
     return <div className="space-y-3">
-      {back(trail.length > 1 ? trail[trail.length - 2].title : submitted ? 'Results' : 'Topics', closeTopic)}
       <div className="rounded-2xl bg-gradient-to-br from-sky-600 to-indigo-600 p-4 text-white">
         <h2 className="text-xl font-bold">{current.title}</h2>
         <p className="text-sm opacity-90">{plural(outline.count, 'verse')} in {plural(outline.groups.length, 'section')}</p>
