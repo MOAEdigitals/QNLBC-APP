@@ -103,8 +103,10 @@ test('Back from a verse opened in a Bible tool returns to that tool, and Profile
   assert.match(reader, /useBackLayer\(mode === 'Reader' && studyDepth > 0, backToStudy\)/);
   assert.match(reader, /setVerseTool\(back \? 'study' : null\)/);
   assert.match(study, /const open = \(ref: VerseRef\) => openVerse\(ref, \{ \.\.\.view, scroll:/);
-  // Settings > Bible commentary: each account turns commentaries on or off; Study shows only those.
-  assert.match(readFileSync('src/components/SettingsTab.tsx', 'utf8'), /commentary: 'Bible commentary'/);
+  // Reading settings > Commentary: each account turns commentaries on or off; Study shows only those.
+  // It moved out of Settings into the reader's Reading settings sheet (Marius, Dec 11).
+  assert.doesNotMatch(readFileSync('src/components/SettingsTab.tsx', 'utf8'), /CommentarySettings|Bible commentary/);
+  assert.match(reader, /<h3 id="reading-commentary"[^>]*>Commentary<\/h3>\s*\{panel === 'tools' && <CommentarySettings/);
   assert.match(study, /commentariesFor\(book\)\.filter\(item => enabled\.includes\(item\.id\)\)/);
 });
 

@@ -5,7 +5,6 @@ import { SheetSelect } from './SheetSelect';
 import { SongExport } from './SongExport';
 import { NotificationSoundSettings } from './NotificationSoundSettings';
 import BibleReminders from '../features/bible/BibleReminders';
-import CommentarySettings from '../features/bible/CommentarySettings';
 import { CopyDiagnostics } from './CopyDiagnostics';
 import { AdminAnnouncements } from './AdminAnnouncements';
 import { NotificationScheduleSettings } from './NotificationScheduleSettings';
@@ -147,7 +146,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const announcementBack = useRef<(() => void) | null>(null);
   const registerAnnouncementBack = useCallback((handler: (() => void) | null) => { announcementBack.current = handler; }, []);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
-  const sectionLabels: Record<string, string> = { account: 'My Account', notifications: 'Notifications', appearance: 'Appearance', commentary: 'Bible commentary', members: 'People & Accounts', data: 'Data management', connection: 'Connection details', announcements: 'Admin announcements', notificationSchedules: 'Notification schedules' };
+  const sectionLabels: Record<string, string> = { account: 'My Account', notifications: 'Notifications', appearance: 'Appearance', members: 'People & Accounts', data: 'Data management', connection: 'Connection details', announcements: 'Admin announcements', notificationSchedules: 'Notification schedules' };
   // Existing section content remains mounted while navigating settings.
   const isAccountCollapsed = false;
   const isAppearanceCollapsed = false;
@@ -749,7 +748,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <h2 className="text-2xl font-semibold">{selectedMemberId ? 'Member account' : settingsSection ? sectionLabels[settingsSection] : 'Settings'}</h2>
       </header>}
       {!settingsSection && <nav aria-label="Settings sections" className="divide-y divide-slate-200 dark:divide-slate-800">
-        {['account', 'notifications', 'appearance', 'commentary', ...(isAdmin ? ['members', 'announcements', 'notificationSchedules', 'data'] : [])].map(section => (
+        {['account', 'notifications', 'appearance', ...(isAdmin ? ['members', 'announcements', 'notificationSchedules', 'data'] : [])].map(section => (
           <button key={section} type="button" className="ui-settings-row" onClick={() => { if (section === 'members') setPeopleTab('accounts'); setSettingsSection(section); }}>
             <span>{sectionLabels[section]}</span><span aria-hidden="true">›</span>
           </button>
@@ -1118,7 +1117,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <NotificationSoundSettings key={currentUser.id} userId={currentUser.id} />
         <BibleReminders key={currentUser.id} userId={currentUser.id} isAdmin={false} books={{}} show="daily" />
       </div>}
-      {settingsSection === 'commentary' && <CommentarySettings key={currentUser.id} userId={currentUser.id} />}
       {isAdmin && settingsSection === 'announcements' && <AdminAnnouncements key={currentUser.id} onBackHandlerChange={registerAnnouncementBack} />}
       {isAdmin && settingsSection === 'notificationSchedules' && <NotificationScheduleSettings key={currentUser.id} />}
       {isAdmin && settingsSection === 'members' && peopleTab === 'directory' && <div id="people-directory-panel" role="tabpanel" aria-labelledby="people-directory-tab"><DirectoryManagement members={directoryMembers} onRefresh={refreshDirectory} /></div>}

@@ -9,6 +9,7 @@ import { loadBible } from './data';
 import { makeVerseCard, shareVerseImage, shareVerseText } from './share';
 import ReadingPlans from './ReadingPlans';
 import BibleBookPicker from './BibleBookPicker';
+import CommentarySettings from './CommentarySettings';
 import { BibleTopics, VerseStudy, type StudyView } from './VerseStudy';
 import { bilingualVerse, loadBibleMarks, syncBibleMark, syncSavedBibleVerse, type BibleOpenRequest } from './notifications';
 import { isEmptyMark, mergeRemoteMarks, type DirtyMarks, type LocalMark } from './markSync';
@@ -362,18 +363,21 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const toolMode = mode !== 'Reader' ? mode : returnTo;
   const chapterLabel = referenceLabel(ref, version.language).replace(/:\d+$/, '');
   const versionChip = `${field} font-semibold`;
+  const chapterShown = mode === 'Reader' && !!bible && !submitted;
+  const readerControls = <div className="flex shrink-0 items-center gap-1.5" aria-label={chapterShown ? 'Bible controls' : undefined} role={chapterShown ? 'group' : undefined}>
+    <button type="button" className={action} aria-label="Reading settings" aria-haspopup="dialog" onClick={() => setPanel('tools')}><LibraryBig aria-hidden="true" className="size-4" /></button>
+    <select className={versionChip} aria-label="Translation" title={version.label} value={version.id} onChange={event => setReading(current => ({ ...current, version: event.target.value }))}>
+      {bibleVersions.map(item => <option key={item.id} value={item.id} aria-label={item.label}>{item.shortLabel}</option>)}
+    </select>
+  </div>;
   const theme = reading.theme === 'light' ? 'bg-white text-slate-950' : reading.theme === 'dark' ? 'bg-slate-950 text-slate-100' : '';
 
   return <div className="space-y-4" aria-label="Bible">
-    {(mode === 'Reader' || !onExitTool) && <header className="flex min-w-0 items-center justify-between gap-2" aria-label="Bible controls">
+    {/* While a chapter is on screen, its title shares one row with these controls (Marius, Dec 11: no empty header row). */}
+    {((mode === 'Reader' && !chapterShown) || (!onExitTool && mode !== 'Reader')) && <header className="flex min-w-0 items-center justify-between gap-2" aria-label="Bible controls">
       {/* Back lives in the top bar (a chevron by the title). It returns to the tool a verse came from, then to Profile. */}
       {!onExitTool && mode !== 'Reader' && <button type="button" className="ui-back" onClick={() => setMode('Reader')}>← Reader</button>}
-      <div className="ml-auto flex min-w-0 items-center gap-1.5">
-        {mode === 'Reader' && <button type="button" className={action} aria-label="Reading settings" aria-haspopup="dialog" onClick={() => setPanel('tools')}><LibraryBig aria-hidden="true" className="size-4" /></button>}
-        {mode === 'Reader' && <select className={versionChip} aria-label="Translation" title={version.label} value={version.id} onChange={event => setReading(current => ({ ...current, version: event.target.value }))}>
-          {bibleVersions.map(item => <option key={item.id} value={item.id} aria-label={item.label}>{item.shortLabel}</option>)}
-        </select>}
-      </div>
+      {mode === 'Reader' && <div className="ml-auto">{readerControls}</div>}
     </header>}
     {/* My Study, Topics and Reading Plans open from Profile tiles; this sheet keeps the reading settings. */}
     <BottomSheet open={panel === 'tools'} title="Reading settings" onClose={() => setPanel(null)}>
@@ -387,6 +391,11 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
           <label className="grid text-sm">Line spacing <select className={field} value={reading.spacing} onChange={event => setReading(current => ({ ...current, spacing: Number(event.target.value) }))}><option value={1.35}>Compact</option><option value={1.6}>Normal</option><option value={1.95}>Relaxed</option></select></label>
           <label className="grid text-sm">Theme <select className={field} value={reading.theme} onChange={event => setReading(current => ({ ...current, theme: event.target.value as Study['theme'] }))}><option value="app">Follow app</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
         </div>
+      </section>
+      {/* Commentary choices live here, next to the other reading settings (Marius, Dec 11); they were in Settings before. */}
+      <section className="mt-5 space-y-2" aria-labelledby="reading-commentary">
+        <h3 id="reading-commentary" className="text-sm font-semibold">Commentary</h3>
+        {panel === 'tools' && <CommentarySettings key={userId} userId={userId} />}
       </section>
     </BottomSheet>
     <BottomSheet open={panel === 'books'} title="Books" onClose={() => setPanel(null)}>
@@ -467,14 +476,18 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
         const target = direction === 1 ? next : direction === -1 ? previous : null;
         if (target) { event.preventDefault(); showVerse(target); }
       }} className={`mx-auto max-w-3xl scroll-mt-16 rounded-xl px-2 pb-3 sm:px-6 ${theme}`}>
-        <h2 className="px-2 pt-4 pb-3 font-serif text-2xl font-semibold">{passageTitle || chapterLabel}</h2>
+        <div className="flex items-center justify-between gap-2 px-2 pt-1 pb-2">
+          <h2 className="min-w-0 font-serif text-2xl font-semibold">{passageTitle || chapterLabel}</h2>
+          {readerControls}
+        </div>
         {!primaryText.has(ref.verse) && <p className="py-2 text-sm" role="status">{referenceLabel(ref, version.language)} is not in the main text of {version.shortLabel}.</p>}
         {reading.parallel && otherVersion && !books[otherVersion.id] && <p role="status">Parallel text is unavailable until {otherVersion.shortLabel} has loaded.</p>}
-        {reading.parallel && otherVersion && <div aria-label="Parallel translations" className="grid grid-cols-[auto_1fr] items-center gap-2 px-2 pb-2 text-sm font-semibold sm:grid-cols-2">
-          <span>{version.shortLabel}</span>
-          <label className="flex flex-wrap items-center gap-x-2"><span>Compare with</span><select aria-label="Compare with" value={otherVersion.id} className={field} onChange={event => setReading(current => ({ ...current, parallelVersion: event.target.value }))}>
+        {/* One small line: "ADB + KJV▾" (Marius, Dec 11). On wide screens each label sits over its column. */}
+        {reading.parallel && otherVersion && <div aria-label="Parallel translations" className="flex items-center gap-2 px-2 pb-1 text-xs font-semibold opacity-80 sm:grid sm:grid-cols-2">
+          <span>{version.shortLabel} <span aria-hidden="true" className="sm:hidden">+</span></span>
+          <select aria-label="Compare with" value={otherVersion.id} className="min-h-9 w-fit rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900" onChange={event => setReading(current => ({ ...current, parallelVersion: event.target.value }))}>
             {bibleVersions.filter(item => item.id !== version.id).map(item => <option key={item.id} value={item.id} aria-label={item.label}>{item.shortLabel}</option>)}
-          </select></label>
+          </select>
         </div>}
         {verses.map(number => {
           const position = { ...ref, verse: number };
@@ -484,8 +497,9 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
           const caption = `${referenceLabel(position, version.language)} (${version.shortLabel})`;
           const quote = text ? `${text}\n— ${caption}` : '';
           const imageKey = `${version.id}:${id}`;
+          // Colour only, no outline (Marius, Dec 11): selected verses get a blue tint, the open verse a lighter one.
           return <article id={`bible-verse-${id}`} key={id} data-current-verse={activeRef === id || undefined} className={`scroll-mt-20 rounded-lg ${shownColor(item) ? colors[shownColor(item)!] : ''}`}>
-            <button type="button" className={`block w-full select-none rounded-lg px-2 py-1 text-left ${picked.includes(number) ? 'ring-2 ring-inset ring-blue-500 bg-blue-500/10' : (activeRef === id && number !== 1 && !picking) || openVerse === id ? 'ring-1 ring-inset ring-blue-500/60' : ''}`} aria-expanded={openVerse === id} aria-pressed={picking ? picked.includes(number) : undefined} style={{ WebkitTouchCallout: 'none' }}
+            <button type="button" className={`block w-full select-none rounded-lg px-2 py-1 text-left ${picked.includes(number) ? 'bg-blue-500/25' : (activeRef === id && number !== 1 && !picking) || openVerse === id ? 'bg-blue-500/10' : ''}`} aria-expanded={openVerse === id} aria-pressed={picking ? picked.includes(number) : undefined} style={{ WebkitTouchCallout: 'none' }}
               onContextMenu={event => event.preventDefault()}
               onPointerDown={event => {
                 press.current = { x: event.clientX, y: event.clientY, held: false };
