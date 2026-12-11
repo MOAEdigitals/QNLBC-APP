@@ -31,7 +31,7 @@ export function sundayChecklist(input: {
 }): ChecklistItem[] {
   const items: ChecklistItem[] = [];
   const { sunday, setlist, songs } = input;
-  if (!setlist) items.push({ id: 'setlist', label: 'Make the setlist', detail: 'No setlist for this Sunday yet', action: { kind: 'setlists' } });
+  if (!setlist) items.push({ id: 'setlist', label: 'Make the setlist', detail: '', action: { kind: 'setlists' } });
   else {
     const missing = [...new Set(setlistReadiness(setlist, songs).filter(issue => issue.detail === 'Minus One missing').map(issue => issue.label))];
     if (missing.length) items.push({ id: 'minus-one', label: `Add a Minus One for ${missing.length} song${missing.length === 1 ? '' : 's'}`, detail: listNames(missing), action: { kind: 'setlist', id: setlist.id } });
@@ -39,7 +39,7 @@ export function sundayChecklist(input: {
   if (input.specialNumbers) {
     const resolve = songResolver(songs);
     const numbers = input.specialNumbers.filter(entry => (entry.scheduledDate || entry.scheduled_date) === sunday && entry.status !== 'cancelled');
-    if (!numbers.length) items.push({ id: 'special-number', label: 'Schedule the special number', detail: 'No special number for this Sunday yet', action: { kind: 'song-numbers' } });
+    if (!numbers.length) items.push({ id: 'special-number', label: 'Schedule the special number', detail: '', action: { kind: 'song-numbers' } });
     for (const entry of numbers) {
       const mode = entry.lyricsMode || entry.lyrics_mode;
       const song = resolve(entry.songId || entry.song_id, entry.songTitle || entry.song_title);
@@ -53,7 +53,7 @@ export function sundayChecklist(input: {
   if (input.choir) {
     const resolve = songResolver(songs);
     const entries = input.choir.filter(entry => (entry.date || entry.service_date) === sunday);
-    if (!entries.length) items.push({ id: 'choir', label: 'Add the choir song', detail: 'No choir song for this Sunday yet', action: { kind: 'choir' } });
+    if (!entries.length) items.push({ id: 'choir', label: 'Add the choir song', detail: '', action: { kind: 'choir' } });
     for (const entry of entries) {
       const mode = entry.lyricsMode || entry.lyrics_mode;
       const song = resolve(entry.songId || entry.song_id, entry.songTitle || entry.song_title);
@@ -61,8 +61,8 @@ export function sundayChecklist(input: {
       if (!lyrics?.trim()) items.push({ id: `choir-lyrics-${entry.id}`, label: 'Add the choir lyrics', detail: entry.songTitle || entry.song_title || 'Choir song', action: { kind: 'choir-entry', id: entry.id } });
     }
   }
-  if (input.hasOutline === false) items.push({ id: 'outline', label: 'Save the sermon outline', detail: 'No outline for this Sunday yet', action: { kind: 'outlines' } });
-  if (!input.readBibleToday) items.push({ id: 'bible', label: 'Read your Bible today', detail: input.readingHint || 'Open the Bible', action: { kind: 'bible' } });
+  if (input.hasOutline === false) items.push({ id: 'outline', label: 'Save the sermon outline', detail: '', action: { kind: 'outlines' } });
+  if (!input.readBibleToday) items.push({ id: 'bible', label: 'Read your Bible today', detail: input.readingHint || '', action: { kind: 'bible' } });
   return items;
 }
 
