@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { commentaries, enabledCommentaries, setEnabledCommentaries } from './studyAssets';
 
-/** Settings > Bible commentary: each account turns commentaries on or off for verse study (Marius, Dec 10). */
+/** Reading settings > Commentary: each account turns commentaries on or off for verse study (Marius, Dec 10).
+ *  Moved from Settings into the reader's Reading settings sheet (Marius, Dec 11). */
 export default function CommentarySettings({ userId }: { userId: string }) {
   const [enabled, setEnabled] = useState(() => enabledCommentaries(userId));
   const toggle = (id: string, on: boolean) => {

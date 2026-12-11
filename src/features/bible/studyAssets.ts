@@ -45,7 +45,7 @@ function loadOnce<T>(requests: Map<string, Promise<T>>, file: string) {
 }
 
 /** Commentaries Marius chose (Dec 10, 2026), all public domain except Robertson (free non-commercial). Listed in
- *  commentaries.json, so a new one shows up in Settings > Bible commentary and verse study by itself.
+ *  commentaries.json, so a new one shows up in Reading settings > Commentary and verse study by itself.
  *  Barnes and Darby are bundled for offline use. The rest are online only (Marius: "online lang, hindi offline"):
  *  the Android build leaves their files out (vite.config.ts), the app fetches a chapter from the web app when it is
  *  read, and nothing is kept in the offline cache. */

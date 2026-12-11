@@ -118,7 +118,7 @@ function CommentaryBody({ text, kind, book, open, nested = false, viewKey = '' }
 const choiceKey = (userId: string) => `qnlbc-bible-commentary:${userId}`;
 type LoadedCommentary = { id: CommentaryId; name: string; note: CommentaryNote };
 
-/** The commentaries this account turned on in Settings > Bible commentary. With more than one, chips pick which note
+/** The commentaries this account turned on in Reading settings > Commentary. With more than one, chips pick which note
  *  to read; the choice is remembered per account. */
 function Commentaries({ reference, open, userId }: { reference: string; open: (ref: VerseRef) => void; userId: string }) {
   const view = useContext(ViewContext);
