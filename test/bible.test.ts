@@ -160,7 +160,7 @@ test('the reader opens the exact notification verse, retains it on language swit
     './BibleBookPicker': () => null,
     './CommentarySettings': () => null,
     '../../components/BottomSheet': { BottomSheet: ({ open, title, children, onClose }: any) => open ? React.createElement('section', {}, React.createElement('button', { onClick: onClose }, `Close ${title}`), children) : null },
-    './VerseStudy': {},
+    './VerseStudy': { VerseStudy: () => null, BibleTopics: () => null },
     '../../services/clipboard': {},
     '../../hooks/useBackLayer': { useBackLayer() {} },
     '../../components/HeaderSearch': { useHeaderSearch() {} },
@@ -199,10 +199,11 @@ test('the reader opens the exact notification verse, retains it on language swit
     await click('Reading settings');
     await click('Read in Tagalog');
     assert.equal(activeVerse(), 'bible-verse-JHN.3.16');
-    const verse = document.getElementById('bible-verse-JHN.3.16')!;
-    assert.match(verse.textContent!, /Dios/i);
+    assert.match(document.getElementById('bible-verse-JHN.3.16')!.textContent!, /Dios/i);
     await click('Parallel');
     await click('Close Reading settings');
+    // Parallel shows one row per verse (both translations side by side).
+    const verse = document.getElementById('bible-verse-JHN.3.16')!;
     assert.match(verse.textContent!, /God so loved the world/i);
     assert.doesNotMatch(verse.textContent!, /\b(?:ADB|KJV)\b/);
     const comparison = document.querySelector<HTMLSelectElement>('select[aria-label="Compare with"]')!;
@@ -211,8 +212,12 @@ test('the reader opens the exact notification verse, retains it on language swit
       comparison.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
     });
     assert.match(verse.textContent!, /believeth on him/i);
-    // One tap opens the verse actions sheet right away.
+    // A tap selects the verse (dotted underline) and opens the action bar; Study opens the verse sheet (Marius, Dec 11).
     await act(async () => verse.querySelector('button')!.click());
+    assert.equal(verse.querySelector('button')!.getAttribute('aria-pressed'), 'true');
+    assert.match(verse.querySelector('button')!.innerHTML, /decoration-dotted[^"]*decoration-current/);
+    assert.ok(document.querySelector('[aria-label="Selected verses"]'));
+    await click('Study selected verse');
     // Per-verse notes and Send to Outline are gone (Marius, Dec 11): the sheet has Share and Study only.
     const sheetTiles = [...document.querySelectorAll('button')].map(item => item.getAttribute('aria-label') ?? item.textContent);
     assert.ok(sheetTiles.includes('Study tools'));
@@ -222,18 +227,36 @@ test('the reader opens the exact notification verse, retains it on language swit
     await click('Highlight green');
     await act(() => new Promise(resolve => setTimeout(resolve, 900)));
     assert.deepEqual(uploads.map(({ userId, key, mark }) => [userId, key, mark?.color]), [['fixture', 'JHN.3.16', 'green']]);
-    // Hold a verse to start selecting; taps then add verses; the bar highlights them all at once.
+    await click('Clear selection');
+    assert.equal(document.querySelector('[aria-label="Selected verses"]'), null);
+    // Taps add verses; tapping a selected verse again removes it; the bar highlights them all at once.
     const verseButton = (n: number) => document.getElementById(`bible-verse-JHN.3.${n}`)!.querySelector('button')!;
-    await act(async () => { verseButton(14).dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true })); });
-    await act(() => new Promise(resolve => setTimeout(resolve, 550)));
-    await act(async () => { verseButton(14).dispatchEvent(new dom.window.Event('pointerup', { bubbles: true })); verseButton(14).click(); });
+    await act(async () => verseButton(14).click());
     await act(async () => verseButton(15).click());
+    await act(async () => verseButton(18).click());
+    await act(async () => verseButton(18).click());
     assert.equal(verseButton(14).getAttribute('aria-pressed'), 'true');
     assert.equal(verseButton(15).getAttribute('aria-pressed'), 'true');
-    assert.ok(document.querySelector('[aria-label="Selected verses"]'));
+    assert.equal(verseButton(18).getAttribute('aria-pressed'), 'false');
+    assert.match(document.querySelector('[aria-label="Selected verses"]')!.textContent!, /3:14-15/);
+    // "Swipe up for more" (or a tap on it) opens Study for the first selected verse.
+    assert.ok(document.querySelector('[aria-label="More: Study this verse"]'));
     await click('Highlight selected pink');
     assert.match(document.getElementById('bible-verse-JHN.3.14')!.className, /pink/);
     assert.match(document.getElementById('bible-verse-JHN.3.15')!.className, /pink/);
+    assert.equal(document.querySelector('[aria-label="Selected verses"]'), null);
+    // Without Parallel, verses flow as one paragraph of tappable spans, highlights as colour only.
+    await click('Reading settings');
+    await click('Parallel');
+    await click('Close Reading settings');
+    const flowing = document.getElementById('bible-verse-JHN.3.14')!;
+    assert.equal(flowing.tagName, 'SPAN');
+    assert.equal(flowing.getAttribute('role'), 'button');
+    assert.match(flowing.className, /pink/);
+    assert.doesNotMatch(flowing.className, /(?:^| )ring-/);
+    await act(async () => flowing.click());
+    assert.match(flowing.innerHTML, /decoration-current/);
+    await act(async () => flowing.click());
     assert.equal(document.querySelector('[aria-label="Selected verses"]'), null);
     assert.match(document.getElementById('bible-verse-JHN.3.17')!.className, /emerald/);
     // Bible tools open from Profile tiles (modeRequest); the reader has no tool list of its own.

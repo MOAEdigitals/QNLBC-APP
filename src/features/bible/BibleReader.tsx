@@ -80,13 +80,12 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const [openVerse, setOpenVerse] = useState<string | null>(null);
   // Verse actions sheet (Marius, Dec 10): one-tap highlight dots and an icon grid; Share and Study open only when tapped.
   // Per-verse notes and Send to Outline were removed (Marius, Dec 11); notes already saved stay in the data and show read-only under a highlighted verse in My Study.
-  // Verse gestures (Marius, Dec 10): tap opens the actions sheet right away; hold starts selecting verses,
-  // then taps add or remove verses, and a bar highlights, copies or shares them all at once.
+  // Verse taps (Marius, Dec 11, after a reference app): a tap selects the verse with a dotted underline and opens the
+  // action bar at the bottom; more taps add verses, and tapping a selected verse again removes it.
   const [picked, setPicked] = useState<number[]>([]);
   const picking = picked.length > 0;
   useEffect(() => { setPicked([]); }, [reading.position.book, reading.position.chapter, reading.version]);
-  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const press = useRef<{ x: number; y: number; held: boolean } | null>(null);
+  const studyNext = useRef(false);
   const [verseTool, setVerseTool] = useState<'share' | 'study' | null>(null);
   // A verse opened from Study (a cross-reference or a commentary link) remembers where it came from, so Back returns
   // to that verse with Study open, the same sections expanded and the same scroll (Marius, Dec 10). Taps can chain.
@@ -97,7 +96,9 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   useEffect(() => {
     const back = restoring.current;
     restoring.current = null;
-    setVerseTool(back ? 'study' : null);
+    const study = studyNext.current;
+    studyNext.current = false;
+    setVerseTool(back || study ? 'study' : null);
     setStudyView(back?.view);
     if (back) requestAnimationFrame(() => window.scrollTo({ top: back.scrollY }));
     else if (openVerse) document.getElementById(`bible-verse-${openVerse}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
@@ -349,6 +350,20 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     return `${referenceLabel({ ...ref, verse: 1 }, version.language).replace(/:\d+$/, '')}:${parts.join(', ')} (${version.shortLabel})`;
   })();
   const pickedQuote = pickedSorted.length ? `${pickedSorted.map(number => pickedSorted.length > 1 ? `${number} ${primaryText.get(number) ?? ''}` : primaryText.get(number) ?? '').join('\n')}\n— ${pickedCaption}` : '';
+  // The dotted underline fades in and out instead of popping (Marius, Dec 11: smooth motion everywhere).
+  const lineFor = (on: boolean) => `underline decoration-dotted decoration-2 underline-offset-[0.3em] transition-[text-decoration-color] duration-200 ${on ? 'decoration-current' : 'decoration-transparent'}`;
+  const actionTile = 'flex min-h-14 w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl bg-slate-100 text-[11px] font-medium hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700';
+  const barSwipe = useRef<number | null>(null);
+  const [barLift, setBarLift] = useState(0);
+  function openStudy() {
+    if (!pickedSorted.length) return;
+    studyNext.current = true;
+    setOpenVerse(referenceKey({ ...ref, verse: pickedSorted[0] }));
+  }
+  function toggleVerse(number: number) {
+    setReading(current => ({ ...current, position: { ...ref, verse: number } }));
+    setPicked(current => current.includes(number) ? current.filter(value => value !== number) : [...current, number]);
+  }
   const highlightPicked = (color: Mark['color'] | undefined) => { for (const number of pickedSorted) highlightWith({ ...ref, verse: number }, color); setPicked([]); };
   const shownColor = (item?: Mark) => item?.color ?? (item?.bookmark ? 'yellow' : undefined);
   const sheetNumber = mode === 'Reader' && openVerse ? Number(openVerse.split('.').pop()) : 0;
@@ -404,7 +419,6 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     <BottomSheet open={!!sheetPosition} light title={sheetCaption || 'Verse'} onClose={() => setOpenVerse(null)}>
       {sheetPosition && openVerse && <div className="space-y-3">
         {sheetText && <p className="line-clamp-2 font-serif text-sm opacity-80">{sheetText}</p>}
-        <p className="text-xs text-slate-500 dark:text-slate-400">Tip: hold a verse to select several at once.</p>
         <div className="flex items-center gap-3" role="group" aria-label="Highlight color">
           <button type="button" aria-label="No highlight" aria-pressed={!shownColor(sheetMark)} onClick={() => highlightWith(sheetPosition, undefined)} className="grid size-9 place-items-center rounded-full border-2 border-slate-300 text-slate-400 aria-pressed:border-blue-500 dark:border-slate-600">✕</button>
           {Object.keys(colors).map(color => <button key={color} type="button" aria-label={`Highlight ${color}`} aria-pressed={shownColor(sheetMark) === color} onClick={() => highlightWith(sheetPosition, shownColor(sheetMark) === color ? undefined : color as Mark['color'])} className={`size-9 rounded-full ${dotFill[color]} ring-offset-2 ring-offset-[var(--ui-surface)] aria-pressed:ring-2 aria-pressed:ring-blue-500`} />)}
@@ -489,59 +503,70 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
             {bibleVersions.filter(item => item.id !== version.id).map(item => <option key={item.id} value={item.id} aria-label={item.label}>{item.shortLabel}</option>)}
           </select>
         </div>}
-        {verses.map(number => {
-          const position = { ...ref, verse: number };
-          const id = referenceKey(position);
+        {/* Verses flow as one paragraph with a large chapter number (Marius, Dec 11). Parallel keeps one row per verse. */}
+        {reading.parallel ? verses.map(number => {
+          const id = referenceKey({ ...ref, verse: number });
           const item = reading.marks[id];
-          const text = primaryText.get(number);
-          const caption = `${referenceLabel(position, version.language)} (${version.shortLabel})`;
-          const quote = text ? `${text}\n— ${caption}` : '';
-          const imageKey = `${version.id}:${id}`;
-          // Colour only, no outline (Marius, Dec 11): selected verses get a blue tint, the open verse a lighter one.
-          return <article id={`bible-verse-${id}`} key={id} data-current-verse={activeRef === id || undefined} className={`scroll-mt-20 rounded-lg ${shownColor(item) ? colors[shownColor(item)!] : ''}`}>
-            <button type="button" className={`block w-full select-none rounded-lg px-2 py-1 text-left ${picked.includes(number) ? 'bg-blue-500/25' : (activeRef === id && number !== 1 && !picking) || openVerse === id ? 'bg-blue-500/10' : ''}`} aria-expanded={openVerse === id} aria-pressed={picking ? picked.includes(number) : undefined} style={{ WebkitTouchCallout: 'none' }}
-              onContextMenu={event => event.preventDefault()}
-              onPointerDown={event => {
-                press.current = { x: event.clientX, y: event.clientY, held: false };
-                if (holdTimer.current) clearTimeout(holdTimer.current);
-                holdTimer.current = setTimeout(() => {
-                  if (!press.current) return;
-                  press.current.held = true;
-                  navigator.vibrate?.(15);
-                  setOpenVerse(null);
-                  setPicked(current => current.includes(number) ? current : [...current, number]);
-                }, 500);
-              }}
-              onPointerMove={event => {
-                const start = press.current;
-                if (start && !start.held && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10 && holdTimer.current) { clearTimeout(holdTimer.current); holdTimer.current = null; }
-              }}
-              onPointerUp={() => { if (holdTimer.current) clearTimeout(holdTimer.current); holdTimer.current = null; }}
-              onPointerCancel={() => { if (holdTimer.current) clearTimeout(holdTimer.current); holdTimer.current = null; press.current = null; }}
-              onClick={() => {
-                if (press.current?.held) { press.current = null; return; }
-                press.current = null;
-                if (picking) { setPicked(current => current.includes(number) ? current.filter(value => value !== number) : [...current, number]); return; }
-                setReading(current => ({ ...current, position }));
-                setOpenVerse(current => current === id ? null : id);
-              }}>
-              <span className={`grid gap-2 font-serif ${reading.parallel ? 'sm:grid-cols-2' : ''}`} style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
-                <span>{number === 1 && !reading.parallel && <span aria-hidden="true" className="float-left mr-2 text-4xl leading-none opacity-65">{ref.chapter}</span>}<sup className={`mr-1.5 font-sans text-xs opacity-75 ${number === 1 && !reading.parallel ? 'sr-only' : ''}`}>{number}</sup>{text ?? '—'}</span>
-                {reading.parallel && otherVersion && <span className="border-s border-slate-400/35 ps-3">{secondaryText.get(number) ?? '—'}</span>}
+          const underline = lineFor(picked.includes(number));
+          return <article id={`bible-verse-${id}`} key={id} data-current-verse={activeRef === id || undefined} className={`scroll-mt-20 rounded-lg transition-colors duration-300 ${shownColor(item) ? colors[shownColor(item)!] : ''}`}>
+            <button type="button" className="block w-full select-none rounded-lg px-2 py-1 text-left" aria-pressed={picked.includes(number)} onClick={() => toggleVerse(number)}>
+              <span className="grid gap-2 font-serif sm:grid-cols-2" style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
+                <span><sup className="mr-1.5 font-sans text-xs opacity-75">{number}</sup><span className={underline}>{primaryText.get(number) ?? '—'}</span></span>
+                {otherVersion && <span className="border-s border-slate-400/35 ps-3"><span className={underline}>{secondaryText.get(number) ?? '—'}</span></span>}
               </span>
             </button>
           </article>;
-        })}
+        }) : <p className="select-none px-2 pb-2 font-serif" style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
+          {verses.map(number => {
+            const id = referenceKey({ ...ref, verse: number });
+            const item = reading.marks[id];
+            const color = shownColor(item);
+            return <React.Fragment key={id}>
+              {number === 1 && <span aria-hidden="true" className="float-left mr-2 mt-1 font-serif text-[3.4em] leading-[0.8] opacity-60">{ref.chapter}</span>}
+              <span id={`bible-verse-${id}`} role="button" tabIndex={0} aria-pressed={picked.includes(number)} data-current-verse={activeRef === id || undefined}
+                className={`scroll-mt-20 cursor-pointer rounded-md box-decoration-clone outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-blue-500 ${color ? `${colors[color]} px-0.5` : ''}`}
+                onClick={() => toggleVerse(number)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleVerse(number); } }}>
+                <sup className={`mr-1 font-sans text-[0.6em] opacity-60 ${number === 1 ? 'sr-only' : ''}`}>{number}</sup>
+                <span className={lineFor(picked.includes(number))}>{primaryText.get(number) ?? '—'}</span>
+              </span>{' '}
+            </React.Fragment>;
+          })}
+        </p>}
       </section>}
-      {!submitted && canonical && picking && <div role="toolbar" aria-label="Selected verses" className="bible-chapter-nav" data-no-swipe>
-        <button type="button" className={action} aria-label="Clear selection" onClick={() => setPicked([])}><X aria-hidden="true" className="size-5" /></button>
-        <span className="shrink-0 pl-1 pr-2 text-sm font-semibold" aria-live="polite">{picked.length}</span>
-        <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
-          {Object.keys(colors).map(color => <button key={color} type="button" aria-label={`Highlight selected ${color}`} onClick={() => highlightPicked(color as Mark['color'])} className={`size-6 shrink-0 rounded-full ${dotFill[color]}`} />)}
-          <button type="button" aria-label="Remove highlight from selected" onClick={() => highlightPicked(undefined)} className="grid size-8 shrink-0 place-items-center rounded-full text-slate-400"><Eraser aria-hidden="true" className="size-4" /></button>
+      {/* Action bar for the selected verses: reference, highlight colours, then Copy, Share and Study (one verse). */}
+      {!submitted && canonical && picking && <div role="toolbar" aria-label="Selected verses" className="bible-chapter-nav bible-verse-actions" data-no-swipe
+        style={barLift ? { transform: `translateY(${-barLift}px)`, transition: 'none' } : undefined}
+        onTouchStart={event => { barSwipe.current = event.touches[0]?.clientY ?? null; }}
+        onTouchMove={event => {
+          // The bar follows the finger up (with resistance), then springs back or opens Study.
+          const start = barSwipe.current; const y = event.touches[0]?.clientY;
+          if (start != null && y != null) setBarLift(Math.max(0, Math.min(120, (start - y) * 0.6)));
+        }}
+        onTouchEnd={event => {
+          const start = barSwipe.current; barSwipe.current = null;
+          const end = event.changedTouches[0]?.clientY;
+          setBarLift(0);
+          // Swipe the bar up for more: the full Study sheet for the (first) selected verse (Marius, Dec 11).
+          if (start != null && end != null && start - end > 40) openStudy();
+        }}
+        onTouchCancel={() => { barSwipe.current = null; setBarLift(0); }}>
+        <button type="button" className="mx-auto -mt-0.5 flex flex-col items-center gap-0.5 px-4 text-[11px] text-slate-500 dark:text-slate-400" aria-label="More: Study this verse" onClick={openStudy}>
+          <span aria-hidden="true" className="h-1 w-9 rounded-full bg-slate-300 dark:bg-slate-600" />
+          <span aria-hidden="true">Swipe up for more</span>
+        </button>
+        <div className="flex items-center gap-2 px-1">
+          <span className="min-w-0 flex-1 truncate text-center text-sm font-semibold" aria-live="polite">{pickedCaption}</span>
+          <button type="button" className="grid size-9 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Clear selection" onClick={() => setPicked([])}><X aria-hidden="true" className="size-4" /></button>
         </div>
-        <button type="button" className={action} aria-label="Copy selected verses" onClick={() => { void copyWithFeedback(pickedQuote, picked.length > 1 ? 'Verses copied.' : 'Verse copied.'); setPicked([]); }}><Copy aria-hidden="true" className="size-5" /></button>
-        <button type="button" className={action} aria-label="Share selected verses" onClick={() => { void shareVerseText(pickedCaption, pickedQuote).catch(error => { if (error?.name !== 'AbortError') setNotice('Could not open sharing. You can still copy the verses.'); }); setPicked([]); }}><Share2 aria-hidden="true" className="size-5" /></button>
+        <div className="flex items-stretch gap-1.5">
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-2 dark:bg-slate-800">
+            {Object.keys(colors).map(color => <button key={color} type="button" aria-label={`Highlight selected ${color}`} onClick={() => highlightPicked(color as Mark['color'])} className={`size-7 shrink-0 rounded-full ${dotFill[color]}`} />)}
+            {pickedSorted.some(number => shownColor(reading.marks[referenceKey({ ...ref, verse: number })])) && <button type="button" aria-label="Remove highlight from selected" onClick={() => highlightPicked(undefined)} className="grid size-7 shrink-0 place-items-center rounded-full text-slate-500"><Eraser aria-hidden="true" className="size-4" /></button>}
+          </div>
+          <button type="button" className={actionTile} aria-label="Copy selected verses" onClick={() => { void copyWithFeedback(pickedQuote, picked.length > 1 ? 'Verses copied.' : 'Verse copied.'); setPicked([]); }}><Copy aria-hidden="true" className="size-5" />Copy</button>
+          <button type="button" className={actionTile} aria-label="Share selected verses" onClick={() => { void shareVerseText(pickedCaption, pickedQuote).catch(error => { if (error?.name !== 'AbortError') setNotice('Could not open sharing. You can still copy the verses.'); }); setPicked([]); }}><Share2 aria-hidden="true" className="size-5" />Share</button>
+          <button type="button" className={actionTile} aria-label="Study selected verse" onClick={openStudy}><GraduationCap aria-hidden="true" className="size-5" />Study</button>
+        </div>
       </div>}
       {!submitted && canonical && !picking && <nav aria-label="Chapter navigation" className="bible-chapter-nav" data-no-swipe>
         <button type="button" className={action} aria-label="Previous chapter" disabled={!previous} onClick={() => previous && showVerse(previous)}><ChevronLeft aria-hidden="true" className="size-5" /></button>

@@ -515,3 +515,9 @@ body:has(.ui-form-screen, .ui-viewport-screen, .ui-picker-viewport, .ui-bottom-s
 .qnlbc-app [data-note-editor] textarea[aria-label="Note text"] { font-size: 1.125rem; }
 .notification-tint { background-image: linear-gradient(#ffffff99, #ffffff99); }
 .dark .notification-tint { background-image: linear-gradient(#101723cb, #101723cb); }
+/* Verse action bar (Marius, Dec 11): the chapter bar's place, taller, reference on top and actions below. */
+.bible-verse-actions { flex-direction: column; align-items: stretch; gap: .375rem; padding: .375rem; }
+.bible-verse-actions { animation: bible-bar-rise 240ms cubic-bezier(.22,1,.36,1); transition: transform 220ms cubic-bezier(.22,1,.36,1); }
+@keyframes bible-bar-rise { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.bible-chapter-nav:not(.bible-verse-actions) { animation: app-subtab-fade-in 200ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .bible-verse-actions, .bible-chapter-nav { animation: none; transition: none; } }
