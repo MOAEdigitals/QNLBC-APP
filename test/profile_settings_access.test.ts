@@ -43,7 +43,8 @@ test('one notification bell: header only, hidden on Bible and Settings pages; re
  const profile=readFileSync('src/components/ProfileHome.tsx','utf8');
  assert.doesNotMatch(profile,/>Notifications<\/button>/);
  const settings=readFileSync('src/components/SettingsTab.tsx','utf8');
- assert.match(settings,/\['account', 'notifications', 'appearance'/);
+ assert.match(settings,/aria-label="My account"/);
+ assert.match(settings,/\['notifications', Bell, /);
  assert.match(settings,/settingsSection === 'notifications'[\s\S]*?<NotificationSoundSettings[\s\S]*?<BibleReminders [^\n]*show="daily"/);
  const reader=readFileSync('src/features/bible/BibleReader.tsx','utf8');
  // Send verse was removed so everyone sees the same Bible tools.
