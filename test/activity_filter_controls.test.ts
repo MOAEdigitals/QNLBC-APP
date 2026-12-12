@@ -122,13 +122,13 @@ test('Schedules filter controls hide matching cards and calendar dots, including
       currentUser: { id: 'offline-admin', role: 'admin', username: 'admin' },
       offlineItems: [...items, completedItem, nextMonthItem],
     })));
-    const monthHeading = () => document.querySelector('[data-activity-results] h3')!.textContent;
+    const monthHeading = () => document.querySelector('[data-activity-results] h3')!.getAttribute('aria-label');
     const changeMonth = (label: string) => act(() => document.querySelector<HTMLButtonElement>('[aria-label="' + label + '"]')!.click());
     assert.notEqual(cards()[0], nextMonthItem.title);
     const completedArchive = document.querySelector<HTMLDetailsElement>('[data-completed-activities]')!;
     assert.equal(completedArchive.open, false);
     assert.ok(completedArchive.contains(document.getElementById('activity-card-' + completedItem.id)));
-    assert.match(completedArchive.querySelector('summary')?.textContent || '', /November.*Completed/);
+    assert.match(completedArchive.querySelector('summary')?.textContent || '', /November\s*· 1 activity/);
     await act(() => completedArchive.querySelector('summary')!.click());
     assert.equal(completedArchive.open, true);
     await act(() => completedArchive.querySelector('summary')!.click());

@@ -116,7 +116,8 @@ export default function Activities({ currentUser, collapseSignal, birthdays = []
 
   const renderActivityFilterHeading = (label: string) => (
     <div className="flex min-h-11 items-center justify-between gap-2 pl-1">
-      <h3 className="text-base font-bold">{label}</h3>
+      {/* The calendar header already names the month, so the list says "This month" (Marius, Dec 12 2026). */}
+      <h3 className="sched-section !mb-0" aria-label={label}>This month</h3>
       <button type="button" className="flex size-11 shrink-0 items-center justify-center rounded-full text-blue-600 hover:bg-slate-100 dark:text-blue-400 dark:hover:bg-slate-800" aria-label="Filter activities" title="Filter activities" aria-expanded={showFilters} onClick={() => setShowFilters(true)}><ListFilter aria-hidden="true" className="size-5" /></button>
     </div>
   );
@@ -321,7 +322,7 @@ export default function Activities({ currentUser, collapseSignal, birthdays = []
   const renderActivityGroup = (group: (typeof activityGroups)[number], showHeading = true) => {
     return <section key={group.key} className="space-y-2">
       {showHeading && <h3 className="px-1 text-base font-bold">{group.label}</h3>}
-      <div className="rounded-[20px] bg-white dark:bg-slate-900">
+      <div className="sched-group">
         {group.items.map((item, index) => {
           const date = localDate(item.activityDate);
           const expanded = expandedActivity === item.id;
@@ -339,7 +340,10 @@ export default function Activities({ currentUser, collapseSignal, birthdays = []
           </div>
           <div className="relative" data-activity-actions={item.id}><button type="button" className="flex h-10 w-10 items-center justify-center rounded-xl" aria-label={`Actions for ${item.title}`} aria-expanded={openMenu === item.id} onClick={event => { event.stopPropagation(); setOpenMenu(openMenu === item.id ? null : item.id); }}><MoreHorizontal className="h-4 w-4" /></button>{openMenu === item.id && <div className="absolute right-0 top-10 z-20 w-36 rounded-xl border border-slate-200 bg-white p-1 text-slate-900 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-white" onClick={event => event.stopPropagation()}><button type="button" className={`${action} w-full justify-start`} onClick={() => void copyActivity(item)}><Copy className="h-4 w-4" />Copy</button>{canEdit && <button type="button" className={`${action} w-full justify-start`} onClick={() => { setSaveError(''); setShowTime(Boolean(item.activityTime)); setShowDescription(Boolean(item.description)); setEditor({ item: { ...item }, isNew: false }); setOpenMenu(null); }}><Pencil className="h-4 w-4" />Edit</button>}{canDelete && <button type="button" className={`${action} w-full justify-start text-rose-600`} onClick={() => void remove(item)}><Trash2 className="h-4 w-4" />Delete</button>}</div>}</div>
           </div>
-          {expanded && item.description && <p className="ml-[72px] whitespace-pre-wrap break-words border-t border-slate-200 py-2.5 pr-4 text-sm leading-relaxed text-slate-700 dark:border-slate-700 dark:text-slate-300">{item.description}</p>}
+          {expanded && <div data-activity-details className="ml-[57px] space-y-1 border-t border-slate-200 py-2.5 pr-4 text-sm leading-relaxed dark:border-slate-700">
+            <p className="font-medium text-slate-600 dark:text-slate-300">{date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}{item.activityTime ? ` · ${new Date(`2000-01-01T${item.activityTime}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}</p>
+            {item.description ? <p className="whitespace-pre-wrap break-words text-slate-700 dark:text-slate-300">{item.description}</p> : <p className="text-slate-400">No details yet.</p>}
+          </div>}
         </article>; })}
       </div>
     </section>;
@@ -348,7 +352,7 @@ export default function Activities({ currentUser, collapseSignal, birthdays = []
   const renderCompletedGroups = (groups: typeof activityGroups) => completedMonthList(groups.flatMap(group=>group.items),item=>item.activityDate,(items,key)=>{
     const group=groups.find(group=>group.key===key+'-past')!;
     return renderActivityGroup({...group,items},false);
-  },{kind:'activities',reveal:!!search.trim(),revealDate:notifiedActivity?.activityDate,currentYear});
+  },{kind:'activities',count:['activity','activities'],reveal:!!search.trim(),revealDate:notifiedActivity?.activityDate,currentYear});
 
   return <div className="relative mx-auto w-full max-w-[640px] pb-16" onClick={() => setOpenMenu(null)}>
     <section ref={calendarRef} data-no-swipe aria-label="Activity calendar" className="touch-pan-y">
@@ -398,9 +402,9 @@ export default function Activities({ currentUser, collapseSignal, birthdays = []
       {featuredGroup
         ? renderActivityGroup(featuredGroup, false)
         : !completedThisMonth && <p className="px-1 text-sm text-slate-500">{search.trim() ? 'No matches this month.' : 'No activities this month.'}</p>}
-      {completedThisMonth && renderCompletedGroups([completedThisMonth])}
+      {completedThisMonth && <div className="sched-done">{renderCompletedGroups([completedThisMonth])}</div>}
       {upcomingGroups.map(group => renderActivityGroup(group))}
-      {renderCompletedGroups(completedGroups)}
+      <div className="sched-done">{renderCompletedGroups(completedGroups)}</div>
     </div>}
     </div>
 

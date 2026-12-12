@@ -33,7 +33,8 @@ test('activities use compact month-grouped cards and a minimal editor', () => {
   assert.match(source, />Date<SheetDateField required/);
   assert.match(source, />\+ Add time</);
   assert.match(source, />\+ Add description</);
-  assert.match(source, /expanded && item\.description/);
+  assert.match(source, /expanded && <div data-activity-details/);
+  assert.match(source, /No details yet\./);
 });
 
 test('activities persist through a permission-protected Supabase table', () => {
