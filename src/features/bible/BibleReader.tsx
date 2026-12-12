@@ -589,7 +589,11 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
             {tile('Share selected verses', 'Share', <Share2 aria-hidden="true" className="size-5" />, () => { void shareVerseText(pickedCaption, pickedQuote).catch(error => { if (error?.name !== 'AbortError') setNotice('Could not open sharing. You can still copy the verses.'); }); setPicked([]); })}
           </div>
           {/* Dragging up stretches the sheet from the bottom, so it keeps covering the tabs (like the reference app). */}
-          {live && barLift > 0 && <span aria-hidden="true" className="order-last shrink-0" style={{ height: barLift }} />}
+          {/* The space it opens is never empty: it fades in a preview of Study for the first selected verse. */}
+          {live && barLift > 0 && <div aria-hidden="true" className="order-last -mx-3 shrink-0 overflow-hidden border-t border-slate-200 px-4 pt-3 dark:border-slate-700" style={{ height: barLift, opacity: Math.min(1, barLift / 120) }}>
+            <p className="line-clamp-3 font-serif text-sm opacity-80">{primaryText.get(pickedSorted[0])}</p>
+            {['Hebrew/Greek meaning', 'Cross-references', 'Commentary'].map(label => <p key={label} className="mt-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-400"><ChevronRight className="size-3.5" />{label}</p>)}
+          </div>}
           <button type="button" tabIndex={live ? undefined : -1} className="mx-auto flex items-center gap-1 px-4 pb-0.5 text-[11px] text-slate-500 dark:text-slate-400" aria-label="More: Study this verse" onClick={openStudy}>
             <ChevronUp aria-hidden="true" className="size-3.5" /><span aria-hidden="true">Swipe up for more</span>
           </button>
