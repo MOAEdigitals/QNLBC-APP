@@ -571,3 +571,16 @@ body:has(.ui-form-screen, .ui-viewport-screen, .ui-picker-viewport, .ui-bottom-s
 .sched-month { display: flex; align-items: center; gap: .75rem; margin: 0 .25rem .5rem; }
 .sched-month > span { flex-shrink: 0; font-size: .875rem; font-weight: 700; }
 .sched-month > i { height: 1px; flex: 1; background: var(--ui-border); }
+
+/* Settings home groups (Dec 12): card, grouped rows, and real switches for access. */
+.settings-me-card { width: 100%; display: flex; align-items: center; gap: .875rem; padding: .875rem 1rem; border-radius: 1rem; border: 1px solid var(--ui-border); background: var(--ui-surface); }
+.settings-me-avatar { width: 3rem; height: 3rem; border-radius: 9999px; flex: none; display: grid; place-items: center; overflow: hidden; font-weight: 700; font-size: 1.125rem; color: #fff; background: var(--ui-primary); }
+.settings-me-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.settings-group-title { padding: 0 .25rem .375rem; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: rgb(100 116 139); }
+.settings-group { border: 1px solid var(--ui-border); background: var(--ui-surface); border-radius: 1rem; overflow: hidden; }
+.settings-group-row { width: 100%; display: flex; align-items: center; gap: .875rem; min-height: 60px; padding: .625rem 1rem; }
+.settings-group-row + .settings-group-row { border-top: 1px solid var(--ui-border); }
+.settings-switch { position: relative; flex: none; width: 2.5rem; height: 1.5rem; border-radius: 9999px; background: rgb(148 163 184 / .55); transition: background .15s; }
+.settings-switch::after { content: ""; position: absolute; top: .1875rem; left: .1875rem; width: 1.125rem; height: 1.125rem; border-radius: 9999px; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform .15s; }
+.settings-switch.is-on { background: var(--ui-primary); }
+.settings-switch.is-on::after { transform: translateX(1rem); }

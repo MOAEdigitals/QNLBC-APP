@@ -73,6 +73,12 @@ import {
   UserX,
   Pencil,
   X,
+  Bell,
+  Palette,
+  Megaphone,
+  AlarmClock,
+  ChevronRight,
+  ShieldCheck,
 } from 'lucide-react';
 import { MIGRATION_PROMPT_TEXT } from '../data/migrationPrompt';
 import { exportChurchArchive } from '../services/backup';
@@ -149,7 +155,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const announcementBack = useRef<(() => void) | null>(null);
   const registerAnnouncementBack = useCallback((handler: (() => void) | null) => { announcementBack.current = handler; }, []);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
-  const sectionLabels: Record<string, string> = { account: 'My Account', notifications: 'Notifications', appearance: 'Appearance', members: 'People & Accounts', data: 'Data management', connection: 'Connection details', announcements: 'Admin announcements', notificationSchedules: 'Notification schedules' };
+  const sectionLabels: Record<string, string> = { account: 'My Account', notifications: 'Notifications', appearance: 'Appearance', members: 'People & access', data: 'Data & backup', connection: 'Connection details', announcements: 'Announcements', notificationSchedules: 'Notification schedules' };
   // Existing section content remains mounted while navigating settings.
   const isAccountCollapsed = false;
   const isAppearanceCollapsed = false;
@@ -202,7 +208,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     try { const [list, map] = await Promise.all([fetchMinistryRoles(), fetchProfileRoleMap()]); setMinistryRoles(list); setRoleMap(map); setRolesError(''); }
     catch (error) { setRolesError((error as Error).message); }
   };
-  useEffect(() => { if (currentUser.role === 'admin') void refreshRoles(); }, [currentUser.id, currentUser.role]);
+  useEffect(() => { void refreshRoles(); }, [currentUser.id, currentUser.role]);
+  const myRoleIds = roleMap[currentUser.id];
   const roleCounts = useMemo(() => { const counts: Record<string, number> = {}; Object.values(roleMap).forEach(ids => ids.forEach(id => { counts[id] = (counts[id] || 0) + 1; })); return counts; }, [roleMap]);
   const [newNameInput, setNewNameInput] = useState('');
   const [directorySaving, setDirectorySaving] = useState(false);
@@ -779,12 +786,36 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         {settingsSection && <button type="button" className="ui-back" onClick={() => { if (selectedMemberId) { setSelectedMemberId(null); setEditingMemberId(null); } else closeSection(); }}>{selectedMemberId ? '← All accounts' : onLeaveStartSection && initialSection && settingsSection === initialSection ? '← Profile' : '← Settings'}</button>}
         <h2 className="text-2xl font-semibold">{selectedMemberId ? 'Member account' : settingsSection ? sectionLabels[settingsSection] : 'Settings'}</h2>
       </header>}
-      {!settingsSection && <nav aria-label="Settings sections" className="divide-y divide-slate-200 dark:divide-slate-800">
-        {['account', 'notifications', 'appearance', ...(isAdmin ? ['members', 'announcements', 'notificationSchedules', 'data'] : [])].map(section => (
-          <button key={section} type="button" className="ui-settings-row" onClick={() => { if (section === 'members') setPeopleTab('accounts'); setSettingsSection(section); }}>
-            <span>{sectionLabels[section]}</span><span aria-hidden="true">›</span>
-          </button>
-        ))}
+      {!settingsSection && <nav aria-label="Settings sections" className="space-y-5">
+        {/* Settings home (Marius, Dec 12): your card on top, then App, Admin (admins only) and Help groups. Sign out stays last. */}
+        <button type="button" className="settings-me-card" onClick={() => setSettingsSection('account')} aria-label="My account">
+          <span className="settings-me-avatar">{currentUser.avatar ? <img src={currentUser.avatar} alt="" referrerPolicy="no-referrer" /> : (currentUser.displayName || currentUser.username).slice(0, 1).toUpperCase()}</span>
+          <span className="min-w-0 flex-1 text-left">
+            <span className="block truncate font-semibold">{currentUser.displayName || currentUser.name || currentUser.username}</span>
+            <span className="block truncate text-sm text-slate-500 dark:text-slate-400">{currentUser.fullName ? `${currentUser.fullName} · ` : ''}@{currentUser.username} · {isAdmin ? 'Admin' : 'Member'}</span>
+          </span>
+          <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-slate-400" />
+        </button>
+        {([
+          ['App', [['notifications', Bell, 'Sounds, daily verse'], ['appearance', Palette, 'Dark mode, font']]],
+          ...(isAdmin ? [['Admin', [['members', Users, 'Accounts, roles, access, directory'], ['announcements', Megaphone, 'Messages to the team'], ['notificationSchedules', AlarmClock, 'When reminders go out'], ['data', Database, 'Backup, import, connection']]]] : []),
+        ] as [string, [string, typeof Bell, string][]][]).map(([title, rows]) => <section key={title} aria-label={title}>
+          <h3 className="settings-group-title">{title}</h3>
+          <div className="settings-group">
+            {rows.map(([section, Icon, detail]) => <button key={section} type="button" className="settings-group-row" onClick={() => { if (section === 'members') setPeopleTab('accounts'); setSettingsSection(section); }}>
+              <Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-[var(--ui-primary)] dark:text-[var(--ui-accent)]" />
+              <span className="min-w-0 flex-1 text-left"><span className="block font-medium">{sectionLabels[section]}</span><span className="block text-xs text-slate-500 dark:text-slate-400">{detail}</span></span>
+              <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" />
+            </button>)}
+          </div>
+        </section>)}
+        <section aria-label="Help">
+          <h3 className="settings-group-title">Help</h3>
+          <div className="settings-group">
+            <a href="./privacy.html" className="settings-group-row"><ShieldCheck aria-hidden="true" className="h-5 w-5 shrink-0 text-[var(--ui-primary)] dark:text-[var(--ui-accent)]" /><span className="min-w-0 flex-1 font-medium">Privacy &amp; account requests</span><ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" /></a>
+            <div className="settings-group-row"><span className="min-w-0 flex-1 text-sm text-slate-500 dark:text-slate-400">Something not working? Copy this and send it to the admin.</span><CopyDiagnostics /></div>
+          </div>
+        </section>
       </nav>}
       {isAdmin && settingsSection === 'members' && !selectedMemberId && <div role="tablist" aria-label="People & Accounts sections" className="grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-slate-100 p-1.5 dark:border-slate-700 dark:bg-slate-800" onKeyDown={event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -880,18 +911,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     {currentUser.role === 'admin' ? 'Administrator' : 'Team Member'}
                   </span>
                 </div>
+                {currentUser.fullName && <p className="text-sm text-slate-700 dark:text-slate-200">{currentUser.fullName}</p>}
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                   {currentUser.username}
                 </p>
+                <RoleTags roles={ministryRoles} roleIds={myRoleIds} />
                 <div className="flex flex-wrap gap-2 pt-2">
                   <button type="button" disabled={savingAvatar} onClick={() => avatarInputRef.current?.click()} className="min-h-11 rounded-xl border border-slate-300 dark:border-slate-600 px-3 text-sm font-semibold disabled:opacity-50">{savingAvatar ? 'Saving picture…' : 'Change profile picture'}</button>
                   {currentUser.avatar && <button type="button" disabled={savingAvatar} onClick={() => void handleAvatarChange(null)} className="min-h-11 px-3 text-sm text-slate-500 disabled:opacity-50">Remove picture</button>}
                 </div>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 px-4 pb-4">
-              <CopyDiagnostics />
-              <a href="./privacy.html" className="ui-secondary">Privacy and account requests</a>
             </div>
           </div>
         )}
@@ -1077,7 +1106,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       <RoleTags roles={ministryRoles} roleIds={roleMap[u.id]} />
                     </div>
                     <p className="text-sm">Username <span className="font-mono">{u.username}</span></p>
-                    <button type="button" className="ui-secondary" disabled={isManaging || !u.active} onClick={() => void handleIssueMemberCode(u)}>Generate reset code</button>
                     {!selectedMemberId ? <div className="flex flex-wrap gap-2"><button type="button" disabled={isManaging} className="ui-secondary" onClick={() => { setSelectedMemberId(u.id); startEditingMember(u); }}><Pencil className="h-4 w-4" /> Edit account</button><button type="button" className="ui-secondary" onClick={() => setSelectedMemberId(u.id)}>Manage permissions</button></div> : <>
                       {editingMemberId === u.id && <div role="dialog" aria-modal="true" aria-labelledby="edit-member-title" className="ui-form-screen fixed inset-0 z-50 flex flex-col">
                         <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
@@ -1095,33 +1123,38 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                           </form>
                         </div>
                       </div>}
-                      {u.role === 'admin' ? <p>Administrators have full access.</p> : <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                      <h4 className="settings-group-title">Access</h4>
+                      {u.role === 'admin' ? <p className="text-sm">Administrators have full access.</p> : <div className="divide-y divide-slate-200 dark:divide-slate-800">
                         {([['canAdd', 'Add'], ['canEdit', 'Edit'], ['canDelete', 'Delete']] as const).map(([key, label]) => {
                           const enabled = Boolean(u.permissions?.[key]);
                           return <button key={key} type="button" role="switch" aria-checked={enabled} disabled={isManaging || !u.active}
                             onClick={() => handleTogglePermission(u, key)} className="ui-settings-row">
-                            <span>{label}</span><span className={enabled ? 'ui-permission-on' : ''}>{enabled ? 'On' : 'Off'}</span>
+                            <span>{label}</span><span aria-hidden="true" className={`settings-switch${enabled ? ' is-on' : ''}`} />
                           </button>;
                         })}
-                        <div className="ui-settings-row"><span>Upload</span><span>On</span></div>
+                        <div className="ui-settings-row"><span>Upload</span><span aria-hidden="true" className="settings-switch is-on opacity-60" /></div>
                         {ACCESS_GROUPS.map(group => <div key={group.title} className="pt-4">
-                          <h4 className="pb-1 text-xs font-bold uppercase tracking-wide text-slate-500">{group.title}</h4>
+                          <h4 className="settings-group-title">{group.title}</h4>
                           {group.items.map(item => {
                             const enabled = hasAccess(u, item.key);
                             return <button key={item.key} type="button" role="switch" aria-checked={enabled} disabled={isManaging || !u.active}
                               onClick={() => void handleToggleAccess(u, item.key)} className="ui-settings-row">
-                              <span className="text-left">{item.label}{item.detail && <span className="block text-xs text-slate-500">{item.detail}</span>}</span><span className={enabled ? 'ui-permission-on' : ''}>{enabled ? 'On' : 'Off'}</span>
+                              <span className="text-left">{item.label}{item.detail && <span className="block text-xs text-slate-500">{item.detail}</span>}</span><span aria-hidden="true" className={`settings-switch${enabled ? ' is-on' : ''}`} />
                             </button>;
                           })}
                         </div>)}
                       </div>}
                       {isManaging && <p role="status">Saving…</p>}
-                      <div className="flex flex-wrap gap-2 pt-3">
-                        <button type="button" disabled={isManaging} onClick={() => startEditingMember(u)} className="ui-secondary"><Pencil className="h-4 w-4" /> Edit account</button>
+                      <h4 className="settings-group-title pt-3">Account</h4>
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" disabled={isManaging} onClick={() => startEditingMember(u)} className="ui-secondary"><Pencil className="h-4 w-4" /> Edit name &amp; roles</button>
+                        <button type="button" className="ui-secondary" disabled={isManaging || !u.active} onClick={() => void handleIssueMemberCode(u)}><Key className="h-4 w-4" /> Generate reset code</button>
                         <button type="button" disabled={isManaging} onClick={() => handleToggleUserRole(u)} className="ui-secondary">{u.role === 'admin' ? 'Make member' : 'Make admin'}</button>
-                        {!isCurrent && <button type="button" disabled={isManaging} onClick={() => handleToggleUserActive(u)} className="ui-secondary">{u.active !== false ? 'Deactivate' : 'Activate'}</button>}
-                        {!isCurrent && <button type="button" disabled={isManaging} onClick={() => void handleDeleteMember(u)} className="ui-secondary text-rose-600"><Trash2 className="h-4 w-4" /> Delete account</button>}
                       </div>
+                      {!isCurrent && <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                        <button type="button" disabled={isManaging} onClick={() => handleToggleUserActive(u)} className="ui-secondary text-rose-600">{u.active !== false ? 'Deactivate' : 'Activate'}</button>
+                        <button type="button" disabled={isManaging} onClick={() => void handleDeleteMember(u)} className="ui-secondary text-rose-600"><Trash2 className="h-4 w-4" /> Delete account</button>
+                      </div>}
                     </>}
                   </article>;
                 })}
