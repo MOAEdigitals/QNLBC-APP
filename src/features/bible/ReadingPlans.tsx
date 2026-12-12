@@ -3,7 +3,6 @@ import { BookOpen, Check, LayoutGrid, List } from 'lucide-react';
 import type { VerseRef } from './model';
 import { passageLabel, readingPlanStorageKey, readingPlans, setPlanDay, upgradePlanProgress, type PlanPassage } from './readingPlanCatalog';
 import { useBackLayer } from '../../hooks/useBackLayer';
-import { PlanIcon } from './planIcons';
 
 // Layouts (Marius, Dec 11): the plans page is either "Today first" (list) or "Plan covers" (grid), switched by a
 // toggle remembered per account. Opening a plan always shows its days as a grid of numbered circles.
@@ -113,8 +112,7 @@ export default function ReadingPlans({ userId, language, onOpen, showTitle = tru
     const dayDone = isDone(plan.id, selected);
     return <div className="space-y-4">
       {notice && <p role="alert">{notice}</p>}
-      <header className={`relative overflow-hidden rounded-2xl bg-gradient-to-br p-4 text-white ${style.cover}`}>
-        <PlanIcon planId={plan.id} strokeWidth={1.75} className="absolute -right-2 top-2 size-24 opacity-25" />
+      <header className={`rounded-2xl bg-gradient-to-br p-4 text-white ${style.cover}`}>
         <p className="text-xs font-semibold uppercase tracking-wider opacity-80">{topicOf(plan)} · {plan.days.length} days</p>
         <h2 className="mt-1 text-xl font-bold">{plan.name}</h2>
         {plan.description && <p className="mt-1 text-sm opacity-85">{plan.description}</p>}
@@ -175,7 +173,7 @@ export default function ReadingPlans({ userId, language, onOpen, showTitle = tru
           // Inline height: the app's 44px button minimum would otherwise win over a min-h class.
           return <button key={item.id} type="button" onClick={() => openPlan(item)} style={{ minHeight: '8.5rem' }}
             className={`relative flex flex-col justify-end overflow-hidden rounded-2xl bg-gradient-to-br p-3 text-left text-white ${style.cover}`}>
-            <PlanIcon planId={item.id} strokeWidth={2} className="-ml-1 mb-auto size-16 shrink-0 pb-2 opacity-95" />
+            <span aria-hidden="true" className="absolute left-3 top-1 font-serif text-4xl font-extrabold opacity-25">{item.days.length}</span>
             {done > 0 && <span aria-hidden="true" className="absolute right-2.5 top-2.5 grid size-9 place-items-center rounded-full" style={{ background: `conic-gradient(${style.ring} ${share * 360}deg, rgba(255,255,255,.22) 0)` }}>
               <span className="grid size-7 place-items-center rounded-full bg-black/30 text-[10px] font-bold">{share >= 1 ? <Check className="size-3.5" /> : `${Math.round(share * 100)}%`}</span>
             </span>}
