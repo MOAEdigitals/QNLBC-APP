@@ -10,14 +10,14 @@ import * as navigation from '../src/utils/swipeNavigation.ts';
 
 test('swipe routes follow the visible main tabs and subtabs in both directions without wrapping', () => {
   const { swipeDestination: next } = navigation;
-  // Bar order: Schedules, Setlists, Songs, Celebrants (Profile is not swiped into).
-  assert.deepEqual(next('special-numbers', 'practice', 1), { tab: 'home', subtab: undefined });
-  assert.deepEqual(next('home', undefined, -1), { tab: 'special-numbers', subtab: 'practice' });
-  assert.deepEqual(next('home', undefined, 1), { tab: 'songs', subtab: undefined });
-  assert.deepEqual(next('songs', undefined, 1), { tab: 'recognitions', subtab: 'birthdays' });
+  // Bar order: Schedules, Celebrants, Songs, Setlists (Profile is not swiped into).
+  assert.deepEqual(next('special-numbers', 'practice', 1), { tab: 'recognitions', subtab: 'birthdays' });
+  assert.deepEqual(next('recognitions', 'birthdays', -1), { tab: 'special-numbers', subtab: 'practice' });
   assert.deepEqual(next('recognitions', 'birthdays', 1), { tab: 'recognitions', subtab: 'anniversaries' });
-  assert.deepEqual(next('recognitions', 'birthdays', -1), { tab: 'songs', subtab: undefined });
-  assert.equal(next('special-numbers', 'activities', -1), null); assert.equal(next('recognitions', 'anniversaries', 1), null);
+  assert.deepEqual(next('recognitions', 'anniversaries', 1), { tab: 'songs', subtab: undefined });
+  assert.deepEqual(next('songs', undefined, -1), { tab: 'recognitions', subtab: 'anniversaries' });
+  assert.deepEqual(next('songs', undefined, 1), { tab: 'home', subtab: undefined });
+  assert.equal(next('special-numbers', 'activities', -1), null); assert.equal(next('home', undefined, 1), null);
   assert.equal(next('outlines', undefined, 1), null); assert.equal(next('settings', undefined, 1), null);
 });
 
@@ -43,7 +43,7 @@ test('real touch handling traverses subtabs and main tabs and protects editors, 
   let displayed = '', moves = 0;
   function Section({ tab }: { tab: string }) { const [subtab] = useSwipeSubtabs(tab, tab === 'recognitions' ? 'birthdays' : 'activities'); displayed = tab + '/' + subtab; return React.createElement('p', null, displayed); }
   function Fixture() {
-    const [tab, setTab] = React.useState('home'); displayed = tab;
+    const [tab, setTab] = React.useState('songs'); displayed = tab;
     return React.createElement(SwipeNavigationProvider, { currentTab: tab, onNavigate: (next: string) => { moves++; setTab(next); } }, React.createElement('div', { className: 'qnlbc-app' }, React.createElement('div', { id: 'surface' }, 'Swipe here'), React.createElement('input', { id: 'input' }), React.createElement('button', { id: 'drag', 'aria-label': 'Reorder song 1' }, 'drag'), (tab === 'recognitions' || tab === 'special-numbers') && React.createElement(Section, { key: tab, tab })));
   }
   const root = createRoot(document.getElementById('root')!);
@@ -51,11 +51,11 @@ test('real touch handling traverses subtabs and main tabs and protects editors, 
   const swipe = async (id = 'surface', from = 250, to = 100, endY = 300) => act(async () => { const target = document.getElementById(id)!; touch('touchstart', target, from); touch('touchmove', target, to, endY); touch('touchend', target, to, endY); });
   try {
     await act(async () => root.render(React.createElement(Fixture)));
-    // Bar order: Schedules, Setlists, Songs, Celebrants. Start on Setlists.
-    await swipe(); assert.equal(displayed, 'songs');
-    await swipe(); assert.equal(displayed, 'recognitions/birthdays');
-    await swipe(); assert.equal(displayed, 'recognitions/anniversaries');
-    await swipe(); assert.equal(displayed, 'recognitions/anniversaries'); // last tab: no wrap
+    // Bar order: Schedules, Celebrants, Songs, Setlists. Start on Songs.
+    await swipe(); assert.equal(displayed, 'home');
+    await swipe(); assert.equal(displayed, 'home'); // last tab: no wrap
+    await swipe('surface', 100, 250); assert.equal(displayed, 'songs');
+    await swipe('surface', 100, 250); assert.equal(displayed, 'recognitions/anniversaries');
     await swipe('surface', 100, 250); assert.equal(displayed, 'recognitions/birthdays');
     const count = moves;
     await swipe('input'); await swipe('drag'); await swipe('surface', 10, 180); await swipe('surface', 250, 100, 500);
