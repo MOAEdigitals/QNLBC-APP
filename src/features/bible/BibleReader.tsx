@@ -503,35 +503,34 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
             {bibleVersions.filter(item => item.id !== version.id).map(item => <option key={item.id} value={item.id} aria-label={item.label}>{item.shortLabel}</option>)}
           </select>
         </div>}
-        {/* Verses flow as one paragraph with a large chapter number (Marius, Dec 11). Parallel keeps one row per verse. */}
+        {/* Each verse starts on its own line with its number in a left column (Marius, Dec 12), under a large chapter number. */}
         {reading.parallel ? verses.map(number => {
           const id = referenceKey({ ...ref, verse: number });
           const item = reading.marks[id];
           const underline = lineFor(picked.includes(number));
           return <article id={`bible-verse-${id}`} key={id} data-current-verse={activeRef === id || undefined} className={`scroll-mt-20 rounded-lg transition-colors duration-300 ${shownColor(item) ? colors[shownColor(item)!] : ''}`}>
-            <button type="button" className="block w-full select-none rounded-lg px-2 py-1 text-left" aria-pressed={picked.includes(number)} onClick={() => toggleVerse(number)}>
-              <span className="grid gap-2 font-serif sm:grid-cols-2" style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
-                <span><sup className="mr-1.5 font-sans text-xs opacity-75">{number}</sup><span className={underline}>{primaryText.get(number) ?? '—'}</span></span>
+            <button type="button" className="flex w-full select-none gap-2 rounded-lg px-1 py-1 text-left" aria-pressed={picked.includes(number)} onClick={() => toggleVerse(number)}>
+              <span className="w-6 shrink-0 pt-[0.35em] text-right font-sans text-xs tabular-nums opacity-60">{number}</span>
+              <span className="grid min-w-0 flex-1 gap-2 font-serif sm:grid-cols-2" style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
+                <span><span className={underline}>{primaryText.get(number) ?? '—'}</span></span>
                 {otherVersion && <span className="border-s border-slate-400/35 ps-3"><span className={underline}>{secondaryText.get(number) ?? '—'}</span></span>}
               </span>
             </button>
           </article>;
-        }) : <p className="select-none px-2 pb-2 font-serif" style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
+        }) : <div className="select-none px-1 pb-2 font-serif" style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
+          <p aria-hidden="true" className="mb-1 ps-8 font-serif text-[2.4em] leading-none opacity-60">{ref.chapter}</p>
           {verses.map(number => {
             const id = referenceKey({ ...ref, verse: number });
             const item = reading.marks[id];
             const color = shownColor(item);
-            return <React.Fragment key={id}>
-              {number === 1 && <span aria-hidden="true" className="float-left mr-2 mt-1 font-serif text-[3.4em] leading-[0.8] opacity-60">{ref.chapter}</span>}
-              <span id={`bible-verse-${id}`} role="button" tabIndex={0} aria-pressed={picked.includes(number)} data-current-verse={activeRef === id || undefined}
-                className={`scroll-mt-20 cursor-pointer rounded-md box-decoration-clone outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-blue-500 ${color ? `${colors[color]} px-0.5` : ''}`}
-                onClick={() => toggleVerse(number)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleVerse(number); } }}>
-                <sup className={`mr-1 font-sans text-[0.6em] opacity-60 ${number === 1 ? 'sr-only' : ''}`}>{number}</sup>
-                <span className={lineFor(picked.includes(number))}>{primaryText.get(number) ?? '—'}</span>
-              </span>{' '}
-            </React.Fragment>;
+            return <div key={id} id={`bible-verse-${id}`} role="button" tabIndex={0} aria-pressed={picked.includes(number)} data-current-verse={activeRef === id || undefined}
+              className={`flex scroll-mt-20 cursor-pointer gap-2 rounded-md py-0.5 pe-1 outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-blue-500 ${color ? colors[color] : ''}`}
+              onClick={() => toggleVerse(number)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleVerse(number); } }}>
+              <span className="w-6 shrink-0 pt-[0.35em] text-right font-sans text-[0.6em] tabular-nums opacity-60">{number}</span>
+              <span className="min-w-0 flex-1"><span className={lineFor(picked.includes(number))}>{primaryText.get(number) ?? '—'}</span></span>
+            </div>;
           })}
-        </p>}
+        </div>}
       </section>}
       {/* Action bar for the selected verses: reference, highlight colours, then Copy, Share and Study (one verse). */}
       {!submitted && canonical && picking && <div role="toolbar" aria-label="Selected verses" className="bible-chapter-nav bible-verse-actions" data-no-swipe

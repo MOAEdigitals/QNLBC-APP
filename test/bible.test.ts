@@ -245,12 +245,13 @@ test('the reader opens the exact notification verse, retains it on language swit
     assert.match(document.getElementById('bible-verse-JHN.3.14')!.className, /pink/);
     assert.match(document.getElementById('bible-verse-JHN.3.15')!.className, /pink/);
     assert.equal(document.querySelector('[aria-label="Selected verses"]'), null);
-    // Without Parallel, verses flow as one paragraph of tappable spans, highlights as colour only.
+    // Without Parallel, each verse is its own tappable line with its number in a left column, highlights as colour only.
     await click('Reading settings');
     await click('Parallel');
     await click('Close Reading settings');
     const flowing = document.getElementById('bible-verse-JHN.3.14')!;
-    assert.equal(flowing.tagName, 'SPAN');
+    assert.equal(flowing.tagName, 'DIV');
+    assert.equal(flowing.firstElementChild!.textContent, '14');
     assert.equal(flowing.getAttribute('role'), 'button');
     assert.match(flowing.className, /pink/);
     assert.doesNotMatch(flowing.className, /(?:^| )ring-/);
