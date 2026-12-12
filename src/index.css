@@ -570,3 +570,8 @@ body:has(.ui-form-screen, .ui-viewport-screen, .ui-picker-viewport, .ui-bottom-s
 .sched-month { display: flex; align-items: center; gap: .75rem; margin: 0 .25rem .5rem; }
 .sched-month > span { flex-shrink: 0; font-size: .875rem; font-weight: 700; }
 .sched-month > i { height: 1px; flex: 1; background: var(--ui-border); }
+
+/* A verse opened from Topics, My Study, a plan or a notification glows briefly (Marius, Dec 12). */
+.bible-verse-row[data-flash] { animation: bible-verse-flash 1.8s ease-out; }
+@keyframes bible-verse-flash { 0%, 35% { background-color: rgb(59 130 246 / .22); } 100% { background-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .bible-verse-row[data-flash] { animation: none; outline: 2px solid rgb(59 130 246 / .5); } }
