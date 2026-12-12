@@ -521,3 +521,40 @@ body:has(.ui-form-screen, .ui-viewport-screen, .ui-picker-viewport, .ui-bottom-s
 @keyframes bible-bar-rise { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .bible-chapter-nav:not(.bible-verse-actions) { animation: app-subtab-fade-in 200ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .bible-verse-actions, .bible-chapter-nav { animation: none; transition: none; } }
+
+/* Segmented sub-tab bar (Schedules, Celebrants), Marius Dec 12 2026: all four tabs fit on a phone. */
+.ui-revamp .app-subtabs-joined { gap: 2px; padding: 3px; border: 1px solid var(--ui-border); border-radius: .875rem; background: var(--ui-field); }
+.ui-revamp .app-subtabs-joined .app-subtab { flex: 1 1 auto; min-height: 36px; padding-inline: .5rem; border: 0; border-radius: .625rem !important; background: transparent; color: var(--ui-muted); font-size: .8125rem; }
+.ui-revamp .app-subtabs-joined .app-subtab[aria-pressed="true"] { background: var(--ui-primary); color: #fff; }
+@container (width < 520px) { .app-subtabs-joined .app-subtab > svg { display: none; } }
+
+/* Song numbers: one grouped list with Coming up / Done (Option A, Dec 12 2026). */
+.sched-list { display: flex; flex-direction: column; gap: 1rem; }
+.sched-section { margin: 0 .25rem .5rem; font-size: .8125rem !important; font-weight: 700; color: var(--ui-muted); text-transform: uppercase !important; letter-spacing: .06em !important; }
+.sched-group { overflow: hidden; border: 1px solid var(--ui-border); border-radius: 1rem; background: var(--ui-surface); }
+.sched-group-month { padding: .5rem .875rem .25rem; border-top: 1px solid var(--ui-border); font-size: .75rem; font-weight: 700; color: var(--ui-muted); }
+.sched-row { padding: .625rem .75rem .625rem .875rem; border-top: 1px solid var(--ui-border); transition: background-color 150ms ease; }
+.sched-group > .sched-row:first-child { border-top: 0; }
+.sched-row[data-open] { background: color-mix(in srgb, var(--ui-primary) 8%, transparent); }
+.sched-row[data-target] { box-shadow: inset 3px 0 0 var(--ui-primary); }
+.sched-row .app-card-date + [aria-hidden="true"] { display: none; }
+.sched-row-title { font-size: .9375rem; font-weight: 700; line-height: 1.35; }
+.sched-row-sub { margin-top: .125rem; font-size: .8125rem; color: var(--ui-muted); }
+.sched-row-sub [data-missing] { color: #e11d48; }
+.dark .sched-row-sub [data-missing] { color: #ff9a9a; }
+.sched-row [data-card-status] { border: 0; border-radius: 999px; padding: .125rem .5rem; font-size: .6875rem; font-weight: 700; background: color-mix(in srgb, var(--ui-primary) 18%, transparent); color: var(--ui-accent); }
+.sched-row [data-sched-chevron] { transition: transform 180ms ease; }
+.sched-row[data-open] [data-sched-chevron] { transform: rotate(180deg); }
+.sched-row[data-past] [data-card-muted-content] { opacity: .75; }
+.sched-done { display: flex; flex-direction: column; gap: .5rem; }
+.sched-done :is([data-month-fold], [data-year-archive]) { border-color: var(--ui-border) !important; background: var(--ui-surface); }
+.sched-done :is([data-month-fold], [data-year-archive]) > summary { display: flex; align-items: center; list-style: none; }
+.sched-done :is([data-month-fold], [data-year-archive]) > summary::-webkit-details-marker { display: none; }
+.sched-done :is([data-month-fold], [data-year-archive]) > summary::after { content: '›'; margin-left: auto; font-size: 1.25rem; line-height: 1; color: var(--ui-muted); transition: transform 180ms ease; }
+.sched-done :is([data-month-fold], [data-year-archive])[open] > summary::after { transform: rotate(90deg); }
+.sched-done [data-month-fold] > div { padding: 0 .5rem .5rem !important; }
+.sched-done [data-month-fold] .sched-group { border-radius: .75rem; background: var(--ui-background); }
+@media (prefers-reduced-motion: reduce) { .sched-row, .sched-row [data-sched-chevron], .sched-done :is([data-month-fold], [data-year-archive]) > summary::after { transition: none; } }
+.sched-add { display: flex; width: 100%; align-items: center; gap: .75rem; padding: .75rem .875rem; border: 1.5px dashed var(--ui-border); border-radius: 1rem; background: transparent; color: var(--ui-accent); font-size: .9375rem; font-weight: 600; text-align: left; cursor: pointer; }
+.sched-add-plus { display: flex; width: 2rem; height: 2rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: .625rem; background: color-mix(in srgb, var(--ui-primary) 15%, transparent); font-size: 1.25rem; line-height: 1; }
+.qnlbc-app .special-screen .sched-row[data-past], .dark .qnlbc-app .special-screen .sched-row[data-past] { background-color: transparent; border-color: var(--ui-border); }

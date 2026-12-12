@@ -10,7 +10,7 @@ import { CardActions } from './CardActions';
 import { UpcomingBadge } from './UpcomingBadge';
 import { upcomingCardStatuses } from '../utils/upcomingCards';
 import { useBackLayer } from '../hooks/useBackLayer';
-import { monthList, completedMonthList } from './MonthSeparators';
+import { completedMonthList } from './MonthSeparators';
 import { ChoirMedia } from './ChoirMedia';
 import { LyricsScreenAwake } from './LyricsScreenAwake';
 import { useHeaderSearch } from './HeaderSearch';
@@ -1740,7 +1740,19 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
     catch { /* The database deletion has already completed. */ }
   };
 
-  const renderScheduleEntries = (items: SpecialNumberEntry[], completed=false) => monthList(items, item => item.scheduledDate, ['song number', 'song numbers'], { hidden: completed, archive: !completed, revealArchive: !!scheduleSearchQuery.trim(), revealDate: filteredScheduleEntries.find(item => item.id === selectedEntryId)?.scheduledDate }).render((item) => {
+  // Song numbers render as rows in one grouped list (Coming up / Done), like Profile (Marius, Dec 12 2026).
+  const renderScheduleGroup = (items: SpecialNumberEntry[], completed = false) => {
+    let month = '';
+    return <div className="sched-group">{items.flatMap((item, index) => {
+      const key = (item.scheduledDate || '').slice(0, 7);
+      const label = !completed && index > 0 && key && key !== month
+        ? <div key={`month-${key}`} role="heading" aria-level={3} className="sched-group-month">{new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</div>
+        : null;
+      month = key;
+      return label ? [label, renderScheduleRow(item)] : [renderScheduleRow(item)];
+    })}</div>;
+  };
+  const renderScheduleRow = (item: SpecialNumberEntry) => {
                   const isPast = item.status === 'completed' || isPastDate(item.scheduledDate);
                   const today = !isPast && isToday(item.scheduledDate);
                   const isSoonest = !today && soonestEntry?.id === item.id;
@@ -1769,17 +1781,9 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                           setSelectedEntryId(item.id);
                         }
                       }}
-                      className={`app-date-card p-4 rounded-2xl border transition-all ${canExpand ? 'cursor-pointer' : ''} ${selectedEntryId === item.id && !canExpand ? 'ring-2 ring-blue-500' : ''} ${
-                        isPast
-                          ? `bg-slate-100/60 dark:bg-slate-900/40 border-slate-200/60 dark:border-slate-800/60 text-slate-500 ${
-                              isSelected ? 'ring-2 ring-slate-400 dark:ring-slate-600' : ''
-                            }`
-                          : isSelected
-                          ? 'border-slate-900 dark:border-slate-100 ring-2 ring-slate-900 dark:ring-slate-100 bg-white dark:bg-slate-900 shadow-md'
-                          : (today || isSoonest)
-                          ? 'border-slate-400 dark:border-slate-500 ring-2 ring-slate-400/40 bg-slate-50/70 dark:bg-slate-800/40'
-                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-400'
-                      }`}
+                      data-open={isSelected || undefined}
+                      data-target={(selectedEntryId === item.id && !canExpand) || undefined}
+                      className={`sched-row ${canExpand ? 'cursor-pointer' : ''}`}
                     >
                       {/* Card Header Row with Far-Right 3-Dots / Actions */}
                       <div className="flex items-center justify-between">
@@ -1790,33 +1794,24 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                           <div className="min-w-0">
                             {/* Performer Name */}
                             <div className="flex flex-wrap items-center gap-2">
-                              <h4
-                                className={`app-card-title text-base font-black truncate ${
-                                  isPast ? 'text-slate-600 dark:text-slate-400' : 'text-slate-900 dark:text-white'
-                                }`}
-                              >
+                              <h4 className="sched-row-title line-clamp-2">
                                 {item.performerName}
                               </h4>
 
-                              <UpcomingBadge status={today ? 'today' : isSoonest ? 'next-up' : !isPast && item.id === followingEntry?.id ? 'upcoming' : undefined} />
+                              <UpcomingBadge status={today ? 'today' : isSoonest ? 'next-up' : undefined} />
 
                             </div>
 
                             {/* Song title or RED 'No Song Yet' badge */}
-                            <div className="app-card-secondary text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5">
-                              {item.songTitle ? (
-                                <span className="italic font-medium">{item.songTitle}</span>
-                              ) : (
-                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-800/80">
-                                  No songs yet
-                                </span>
-                              )}
+                            <div className="sched-row-sub truncate">
+                              {item.songTitle ? item.songTitle : <span data-missing>No song yet</span>}
                             </div>
 
                           </div>
                         </div>
 
                         <div className="flex items-center shrink-0 ml-2">
+                          {canExpand && <ChevronDown aria-hidden="true" data-sched-chevron className="size-4 text-slate-400" />}
                           {!readOnly && <CardActions label="Song number" onEdit={() => { resetScheduledSong(item); setEditingSchedule(item); setIsEditingSchedule(true); }} onDelete={async () => {
                             if ((await confirmAction(`Remove special song number for ${item.performerName}?`))) {
                               onDeleteSpecialNumber(item.id);
@@ -1853,7 +1848,91 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                       )}
                     </div>
                   );
-                });
+  };
+
+  // Choir uses the same grouped rows as Song Numbers (Marius, Dec 12 2026).
+  const renderChoirGroup = (items: ChoirEntry[], completed = false) => {
+    let month = '';
+    return <div className="sched-group">{items.flatMap((entry, index) => {
+      const key = (entry.date || '').slice(0, 7);
+      const label = !completed && index > 0 && key && key !== month
+        ? <div key={`month-${key}`} role="heading" aria-level={3} className="sched-group-month">{new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</div>
+        : null;
+      month = key;
+      return label ? [label, renderChoirRow(entry)] : [renderChoirRow(entry)];
+    })}</div>;
+  };
+  const renderChoirRow = (entry: ChoirEntry) => {
+                const isPast = isPastDate(entry.date) && !isToday(entry.date);
+                const isElapsed = Boolean(entry.isDone || isPast);
+                const hasLyrics = Boolean(entry.lyrics?.trim());
+                const isLyricsExpanded = (expandedChoirLyricsIds[entry.id] ?? false) || selectedChoirId === entry.id;
+
+                return (
+                  <div
+                    key={entry.id}
+                    id={`choir-card-${entry.id}`}
+                    data-past={isElapsed || undefined}
+                    data-upcoming-card={!entry.isDone && isToday(entry.date) ? 'today' : choirUpcoming.get(entry.id)}
+                    onClick={() => {
+                      const nextExpanded = !isLyricsExpanded;
+                      setExpandedChoirLyricsIds((prev) => ({
+                        ...prev,
+                        [entry.id]: nextExpanded,
+                      }));
+                      setSelectedChoirId(nextExpanded ? entry.id : null);
+                    }}
+                    data-open={isLyricsExpanded || undefined}
+                    className="sched-row cursor-pointer"
+                  >
+                    {/* Surface-Level Row: Date & Title matching Setlists Tab visual hierarchy */}
+                    <div className="flex items-center justify-between gap-3 min-w-0">
+                      <div data-card-muted-content className="flex items-center gap-3 min-w-0 flex-1">
+                        {/* Date Badge */}
+                        <CardDate date={entry.date} />
+
+                        {/* Title & Scheduled Date */}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <h4 className="sched-row-title min-w-0 line-clamp-2">{entry.songTitle}</h4>
+                            <UpcomingBadge status={!entry.isDone && isToday(entry.date) ? 'today' : choirUpcoming.get(entry.id) === 'next-up' ? 'next-up' : undefined} />
+                          </div>
+                          <div className="sched-row-sub truncate">{hasLyrics ? 'Lyrics' : <span data-missing>No lyrics yet</span>}{entry.mediaAttachments?.length ? ` · ${entry.mediaAttachments.length} ${entry.mediaAttachments.length === 1 ? 'file' : 'files'}` : ''}</div>
+                        </div>
+                      </div>
+
+                      <ChevronDown aria-hidden="true" data-sched-chevron className="size-4 shrink-0 text-slate-400" />
+                      {!readOnly && <CardActions label="Choir" onEdit={() => { resetScheduledSong(entry); setEditingChoir(entry); setIsEditingChoir(true); }} onDelete={() => handleDeleteChoir(entry.id)} />}
+                    </div>
+
+                    {/* Expanded Lyrics */}
+                    {isLyricsExpanded && (
+                      <div
+                        className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3 cursor-default"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {hasLyrics ? (
+                          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[15px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                            {entry.lyrics}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-400 italic py-1">No lyrics attached yet.</p>
+                        )}
+
+                        {!readOnly && <ChoirMedia entry={entry} currentUser={currentUser} onSave={onSaveChoirMedia} />}
+                      </div>
+                    )}
+                  </div>
+                );
+  };
+  const nextChoirSunday = getNextSundayStr();
+  const addChoirPrompt = !readOnly && !choirSearchQuery.trim() && !choirEntries.some(entry => entry.date === nextChoirSunday)
+    ? <button type="button" className="sched-add" onClick={() => {
+        resetScheduledSong();
+        setEditingChoir({ id: generateUUID(), choirGroup: 'Church Choir', songTitle: '', date: nextChoirSunday, lyrics: '', notes: '', isDone: false, createdAt: new Date().toISOString() });
+        setIsEditingChoir(true);
+      }}><span className="sched-add-plus" aria-hidden="true">+</span><span>Add choir song for {parseDate(nextChoirSunday).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span></button>
+    : null;
 
   return (
     <div data-practice-open={activeSubTab === 'practice' && selectedPracticeId ? 'true' : undefined} className={`ui-revamp ui-screen special-screen space-y-5 ${activeSubTab === 'practice' ? 'practice-screen' : ''}`}>
@@ -1930,9 +2009,15 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                 No special song numbers scheduled.
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-3" style={{ overflowAnchor: 'none' }}>
-                {renderScheduleEntries(filteredScheduleEntries.filter(item => item.status !== 'completed' && !isPastDate(item.scheduledDate)))}
-                {completedMonthList(filteredScheduleEntries.filter(item => item.status === 'completed' || isPastDate(item.scheduledDate)),item=>item.scheduledDate,items=><div className="grid grid-cols-1 gap-3">{renderScheduleEntries(items,true)}</div>,{kind:'song-numbers',reveal:!!scheduleSearchQuery.trim(),revealDate:filteredScheduleEntries.find(item=>item.id===selectedEntryId)?.scheduledDate})}
+              <div className="sched-list" style={{ overflowAnchor: 'none' }}>
+                {(() => {
+                  const upcoming = filteredScheduleEntries.filter(item => item.status !== 'completed' && !isPastDate(item.scheduledDate));
+                  const done = filteredScheduleEntries.filter(item => item.status === 'completed' || isPastDate(item.scheduledDate));
+                  return <>
+                    {upcoming.length > 0 && <section aria-label="Coming up"><h3 className="sched-section">Coming up</h3>{renderScheduleGroup(upcoming)}</section>}
+                    {done.length > 0 && <section aria-label="Done"><h3 className="sched-section">Done</h3><div className="sched-done">{completedMonthList(done, item => item.scheduledDate, items => renderScheduleGroup(items, true), { kind: 'song-numbers', count: ['song', 'songs'], reveal: !!scheduleSearchQuery.trim(), revealDate: filteredScheduleEntries.find(item => item.id === selectedEntryId)?.scheduledDate })}</div></section>}
+                  </>;
+                })()}
               </div>
             )}
           </div>
@@ -2411,84 +2496,22 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
       {activeSubTab === 'choir' && (
         <div className="app-subtab-content space-y-4">
           {/* Choir Songs Lineup List */}
-          {filteredChoirEntries.length === 0 ? (
+          {filteredChoirEntries.length === 0 && !addChoirPrompt ? (
             choirSearchQuery ? (
               <div className="text-center py-6 text-xs text-slate-400 dark:text-slate-500">
                 No choir songs found matching &ldquo;{choirSearchQuery}&rdquo;.
               </div>
             ) : null
           ) : (
-            <div className="space-y-2.5">
-              {monthList(filteredChoirEntries, entry => entry.date, ['choir song', 'choir songs'], { archive: true, revealArchive: !!choirSearchQuery.trim(), revealDate: filteredChoirEntries.find(item => item.id === selectedChoirId)?.date }).render((entry) => {
-                const isPast = isPastDate(entry.date) && !isToday(entry.date);
-                const isElapsed = Boolean(entry.isDone || isPast);
-                const hasLyrics = Boolean(entry.lyrics?.trim());
-                const isLyricsExpanded = (expandedChoirLyricsIds[entry.id] ?? false) || selectedChoirId === entry.id;
-
-                return (
-                  <div
-                    key={entry.id}
-                    id={`choir-card-${entry.id}`}
-                    data-past={isElapsed || undefined}
-                    data-upcoming-card={!entry.isDone && isToday(entry.date) ? 'today' : choirUpcoming.get(entry.id)}
-                    onClick={() => {
-                      const nextExpanded = !isLyricsExpanded;
-                      setExpandedChoirLyricsIds((prev) => ({
-                        ...prev,
-                        [entry.id]: nextExpanded,
-                      }));
-                      setSelectedChoirId(nextExpanded ? entry.id : null);
-                    }}
-                    className={`app-date-card p-3 sm:p-4 rounded-2xl border transition-all cursor-pointer ${
-                      isElapsed
-                        ? 'bg-slate-100/50 dark:bg-slate-900/40 border-slate-200/60 dark:border-slate-800/60'
-                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-xs'
-                    }`}
-                  >
-                    {/* Surface-Level Row: Date & Title matching Setlists Tab visual hierarchy */}
-                    <div className="flex items-center justify-between gap-3 min-w-0">
-                      <div data-card-muted-content className="flex items-center gap-3 min-w-0 flex-1">
-                        {/* Date Badge */}
-                        <CardDate date={entry.date} />
-
-                        {/* Title & Scheduled Date */}
-                        <div className="min-w-0 flex-1 flex items-center gap-1.5">
-                          <h4
-                            className={`app-card-title min-w-0 text-sm sm:text-base font-bold truncate ${
-                              isElapsed
-                                ? 'text-slate-500 dark:text-slate-400'
-                                : 'text-slate-900 dark:text-white'
-                            }`}
-                          >
-                            {entry.songTitle}
-                          </h4>
-                          <UpcomingBadge status={!entry.isDone && isToday(entry.date) ? 'today' : choirUpcoming.get(entry.id)} />
-                        </div>
-                      </div>
-
-                      {!readOnly && <CardActions label="Choir" onEdit={() => { resetScheduledSong(entry); setEditingChoir(entry); setIsEditingChoir(true); }} onDelete={() => handleDeleteChoir(entry.id)} />}
-                    </div>
-
-                    {/* Expanded Lyrics */}
-                    {isLyricsExpanded && (
-                      <div
-                        className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3 cursor-default"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {hasLyrics ? (
-                          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 font-mono text-xs sm:text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed max-h-96 overflow-y-auto">
-                            {entry.lyrics}
-                          </div>
-                        ) : (
-                          <p className="text-xs text-slate-400 italic py-1">No lyrics attached yet.</p>
-                        )}
-
-                        {!readOnly && <ChoirMedia entry={entry} currentUser={currentUser} onSave={onSaveChoirMedia} />}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+            <div className="sched-list">
+              {(() => {
+                const upcoming = filteredChoirEntries.filter(entry => !(entry.isDone || (isPastDate(entry.date) && !isToday(entry.date)))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+                const done = filteredChoirEntries.filter(entry => entry.isDone || (isPastDate(entry.date) && !isToday(entry.date)));
+                return <>
+                  {(upcoming.length > 0 || addChoirPrompt) && <section aria-label="Coming up"><h3 className="sched-section">Coming up</h3>{addChoirPrompt}{upcoming.length > 0 && <div className={addChoirPrompt ? 'mt-2' : undefined}>{renderChoirGroup(upcoming)}</div>}</section>}
+                  {done.length > 0 && <section aria-label="Done"><h3 className="sched-section">Done</h3><div className="sched-done">{completedMonthList(done, entry => entry.date, items => renderChoirGroup(items, true), { kind: 'choir', count: ['song', 'songs'], reveal: !!choirSearchQuery.trim(), revealDate: filteredChoirEntries.find(item => item.id === selectedChoirId)?.date })}</div></section>}
+                </>;
+              })()}
             </div>
           )}
         </div>

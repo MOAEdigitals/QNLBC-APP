@@ -6,7 +6,7 @@ import { swipeDestination } from '../src/utils/swipeNavigation.ts';
 test('Profile is the last bottom tab, shows the person\'s photo, and keeps Bible tools on its own page',()=>{
  const nav=readFileSync('src/components/BottomNav.tsx','utf8');
  const ids=[...nav.matchAll(/id: '([a-z-]+)' as AppTab/g)].map(match=>match[1]);
- assert.deepEqual(ids,['special-numbers','home','songs','recognitions','settings']);
+ assert.deepEqual(ids,['special-numbers','recognitions','songs','home','settings']);
  assert.match(nav,/label: 'Profile'/);
  assert.match(nav,/tab\.id === 'settings' && activeTab === 'outlines'/);
  assert.match(nav,/data-profile-avatar/);
@@ -28,7 +28,7 @@ test('Profile is the last bottom tab, shows the person\'s photo, and keeps Bible
 test('Back walks Bible to Profile to Schedules, and swipes stay within the bottom-bar tabs',()=>{
  // Behaviour of the parent map is exercised in app_exit_guard.test.ts.
  assert.match(readFileSync('src/hooks/useAppExitGuard.ts','utf8'),/PARENT_SCREEN: Record<string, string> = \{ outlines: 'settings' \}/);
- assert.equal(swipeDestination('recognitions','anniversaries',1),null);
+ assert.equal(swipeDestination('home',undefined,1),null);
  assert.equal(swipeDestination('outlines',undefined,-1),null);
  const reader=readFileSync('src/features/bible/BibleReader.tsx','utf8');
  for(const layer of ["useBackLayer(mode !== 'Reader'","<BottomSheet open={!!sheetPosition}"]) assert.ok(reader.includes(layer),layer); // the verse actions sheet owns its Back layer
