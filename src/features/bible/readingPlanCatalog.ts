@@ -47,7 +47,7 @@ const originalPlans: { id: string; name: string; readings: Reading[] }[] = [
     ],
   },
   {
-    id: 'joseph', name: 'The Story of Joseph', readings: [
+    id: 'joseph', name: 'Joseph: The Full Story', readings: [
       ['Joseph’s Dreams and His Brothers', 'GEN', 37], ['Joseph in Potiphar’s House', 'GEN', 39],
       ['Dreams in Prison', 'GEN', 40], ['Joseph Interprets Pharaoh’s Dreams', 'GEN', 41],
       ['Joseph’s Brothers Go to Egypt', 'GEN', 42], ['Benjamin Goes to Egypt', 'GEN', 43],
@@ -56,7 +56,7 @@ const originalPlans: { id: string; name: string; readings: Reading[] }[] = [
     ],
   },
   {
-    id: 'moses', name: 'The Story of Moses and the Exodus', readings: [
+    id: 'moses', name: 'Moses: The Full Story', readings: [
       ['Moses Is Rescued From the Nile', 'EXO', 2, 1, 10], ['God Speaks From the Burning Bush', 'EXO', 3],
       ['Moses and Aaron Before Pharaoh', 'EXO', 5], ['The First Passover', 'EXO', 12, 1, 30],
       ['Israel Crosses the Red Sea', 'EXO', 14], ['Bread From Heaven', 'EXO', 16],
@@ -64,26 +64,26 @@ const originalPlans: { id: string; name: string; readings: Reading[] }[] = [
     ],
   },
   {
-    id: 'ruth', name: 'The Story of Ruth', readings: [
+    id: 'ruth', name: 'Ruth: The Full Story', readings: [
       ['Ruth Stays With Naomi', 'RUT', 1], ['Ruth Meets Boaz', 'RUT', 2],
       ['Ruth Asks Boaz to Redeem', 'RUT', 3], ['Boaz Marries Ruth', 'RUT', 4],
     ],
   },
   {
-    id: 'daniel', name: 'The Story of Daniel', readings: [
+    id: 'daniel', name: 'Daniel: The Full Story', readings: [
       ['Daniel Chooses Faithfulness', 'DAN', 1], ['Daniel Explains the King’s Dream', 'DAN', 2],
       ['Three Friends in the Fiery Furnace', 'DAN', 3], ['The King Is Humbled', 'DAN', 4],
       ['The Writing on the Wall', 'DAN', 5], ['Daniel in the Lions’ Den', 'DAN', 6],
     ],
   },
   {
-    id: 'jonah', name: 'The Story of Jonah', readings: [
+    id: 'jonah', name: 'Jonah: The Full Story', readings: [
       ['Jonah Runs From God', 'JON', 1], ['Jonah Prays Inside the Fish', 'JON', 2],
       ['Nineveh Repents', 'JON', 3], ['God Shows Compassion', 'JON', 4],
     ],
   },
   {
-    id: 'david', name: 'The Story of David', readings: [
+    id: 'david', name: 'David: The Full Story', readings: [
       ['Samuel Anoints David', '1SA', 16], ['David and Goliath', '1SA', 17],
       ['David and Jonathan’s Friendship', '1SA', 20], ['David Spares Saul', '1SA', 24],
       ['David Becomes King Over Israel', '2SA', 5, 1, 12], ['God’s Promise to David', '2SA', 7, 1, 17],
