@@ -217,7 +217,7 @@ test('the reader opens the exact notification verse, retains it on language swit
     assert.equal(verse.querySelector('button')!.getAttribute('aria-pressed'), 'true');
     assert.match(verse.querySelector('button')!.innerHTML, /decoration-dotted[^"]*decoration-current/);
     assert.ok(document.querySelector('[aria-label="Selected verses"]'));
-    await click('Study selected verse');
+    await click('More: Study this verse');
     // Per-verse notes and Send to Outline are gone (Marius, Dec 11): the sheet has Share and Study only.
     const sheetTiles = [...document.querySelectorAll('button')].map(item => item.getAttribute('aria-label') ?? item.textContent);
     assert.ok(sheetTiles.includes('Study tools'));
@@ -259,7 +259,7 @@ test('the reader opens the exact notification verse, retains it on language swit
     assert.match(flowing.innerHTML, /decoration-current/);
     await act(async () => flowing.click());
     assert.equal(document.querySelector('[aria-label="Selected verses"]'), null);
-    assert.match(document.getElementById('bible-verse-JHN.3.17')!.className, /emerald/);
+    assert.match(document.getElementById('bible-verse-JHN.3.17')!.className, /bible-hl-green/);
     // Bible tools open from Profile tiles (modeRequest); the reader has no tool list of its own.
     let shownMode = '';
     await act(async () => root.render(React.createElement(exports.default, { userId: 'fixture', modeRequest: { mode: 'Reading Plans' }, onModeHandled() {}, onExitTool() {}, onModeChange: (mode: string) => { shownMode = mode; } })));

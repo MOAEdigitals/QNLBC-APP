@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { isBackLayerTransitioning, useBackLayer } from '../../hooks/useBackLayer';
 import { useHeaderSearch } from '../../components/HeaderSearch';
 import { swipeDirection } from '../../utils/swipeNavigation';
-import { BookOpen, ChevronLeft, ChevronRight, Copy, Eraser, X, GraduationCap, Image as ImageIcon, LibraryBig, Share2 } from 'lucide-react';
+import { BookOpen, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, ChevronUp, Copy, Eraser, X, GraduationCap, Image as ImageIcon, LibraryBig, Share2 } from 'lucide-react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { copyWithFeedback } from '../../services/clipboard';
 import { loadBible } from './data';
@@ -20,12 +20,16 @@ import {
 
 const field = 'min-h-11 min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900';
 const action = 'ui-secondary inline-flex min-h-11 min-w-11 items-center justify-center gap-2 disabled:opacity-50';
+// Highlight colours and look follow the reference Bible app Marius showed (Dec 12): bright yellow, green, blue (and our pink),
+// a see-through wash behind the words line by line, and the verse number in a small box of the same colour.
+// The keys are stored in saved marks, so they stay the same.
 const colors = {
-  yellow: 'bg-amber-100 dark:bg-amber-900/70',
-  green: 'bg-emerald-100 dark:bg-emerald-900/70',
-  pink: 'bg-pink-100 dark:bg-pink-900/70',
-  blue: 'bg-sky-100 dark:bg-sky-900/70',
+  yellow: 'bible-hl-yellow bg-[#cbc90b]/35',
+  green: 'bible-hl-green bg-[#51cc65]/30',
+  blue: 'bible-hl-blue bg-[#0eaacb]/30',
+  pink: 'bible-hl-pink bg-[#e0559f]/30',
 };
+const chipFill: Record<string, string> = { yellow: 'bg-[#cbc90b]/60', green: 'bg-[#51cc65]/55', blue: 'bg-[#0eaacb]/55', pink: 'bg-[#e0559f]/55' };
 type Mark = LocalMark;
 type QueuedVerse = { ref: VerseRef; active: boolean; id: string };
 type Study = {
@@ -355,6 +359,16 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const actionTile = 'flex min-h-14 w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl bg-slate-100 text-[11px] font-medium hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700';
   const barSwipe = useRef<number | null>(null);
   const [barLift, setBarLift] = useState(0);
+  // When the selection clears, the sheet stays a moment (showing the last reference) so it can slide down smoothly.
+  const [barExit, setBarExit] = useState<string | null>(null);
+  const lastCaption = useRef('');
+  if (picking) lastCaption.current = pickedCaption;
+  useEffect(() => {
+    if (picking || !lastCaption.current) { setBarExit(null); return; }
+    setBarExit(lastCaption.current);
+    const timer = window.setTimeout(() => setBarExit(null), 280);
+    return () => window.clearTimeout(timer);
+  }, [picking]);
   function openStudy() {
     if (!pickedSorted.length) return;
     studyNext.current = true;
@@ -374,7 +388,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const sheetQuote = sheetText ? `${sheetText}\n— ${sheetCaption}` : '';
   const sheetImageKey = openVerse ? `${version.id}:${openVerse}` : '';
   const verseTile = 'relative flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl px-1 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 dark:hover:bg-slate-800 dark:aria-pressed:bg-blue-950 dark:aria-pressed:text-blue-200';
-  const dotFill: Record<string, string> = { yellow: 'bg-amber-300', green: 'bg-emerald-400', pink: 'bg-pink-400', blue: 'bg-sky-400' };
+  const dotFill: Record<string, string> = { yellow: 'bg-[#cbc90b]', green: 'bg-[#51cc65]', blue: 'bg-[#0eaacb]', pink: 'bg-[#e0559f]' };
   const toolMode = mode !== 'Reader' ? mode : returnTo;
   const chapterLabel = referenceLabel(ref, version.language).replace(/:\d+$/, '');
   const versionChip = `${field} font-semibold`;
@@ -524,49 +538,61 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
             const item = reading.marks[id];
             const color = shownColor(item);
             return <div key={id} id={`bible-verse-${id}`} role="button" tabIndex={0} aria-pressed={picked.includes(number)} data-current-verse={activeRef === id || undefined}
-              className={`flex scroll-mt-20 cursor-pointer gap-2 rounded-md py-0.5 pe-1 outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-blue-500 ${color ? colors[color] : ''}`}
+              className={`flex scroll-mt-20 cursor-pointer gap-2 rounded-md py-0.5 pe-1 outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${color ? colors[color].split(' ')[0] : ''}`}
               onClick={() => toggleVerse(number)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleVerse(number); } }}>
-              <span className="w-6 shrink-0 pt-[0.35em] text-right font-sans text-[0.6em] tabular-nums opacity-60">{number}</span>
-              <span className="min-w-0 flex-1"><span className={lineFor(picked.includes(number))}>{primaryText.get(number) ?? '—'}</span></span>
+              <span className="flex w-6 shrink-0 justify-end pt-[0.3em]"><span className={`h-fit rounded px-1 font-sans text-[0.6em] leading-[1.6] tabular-nums transition-colors duration-300 ${color ? chipFill[color] : 'opacity-60'}`}>{number}</span></span>
+              <span className="min-w-0 flex-1"><span className={`rounded-[3px] box-decoration-clone transition-colors duration-300 ${color ? `${colors[color].split(' ')[1]} py-[0.12em]` : ''} ${lineFor(picked.includes(number))}`}>{primaryText.get(number) ?? '—'}</span></span>
             </div>;
           })}
         </div>}
       </section>}
-      {/* Action bar for the selected verses: reference, highlight colours, then Copy, Share and Study (one verse). */}
-      {!submitted && canonical && picking && <div role="toolbar" aria-label="Selected verses" className="bible-chapter-nav bible-verse-actions" data-no-swipe
-        style={barLift ? { transform: `translateY(${-barLift}px)`, transition: 'none' } : undefined}
-        onTouchStart={event => { barSwipe.current = event.touches[0]?.clientY ?? null; }}
-        onTouchMove={event => {
-          // The bar follows the finger up (with resistance), then springs back or opens Study.
-          const start = barSwipe.current; const y = event.touches[0]?.clientY;
-          if (start != null && y != null) setBarLift(Math.max(0, Math.min(120, (start - y) * 0.6)));
-        }}
-        onTouchEnd={event => {
-          const start = barSwipe.current; barSwipe.current = null;
-          const end = event.changedTouches[0]?.clientY;
-          setBarLift(0);
-          // Swipe the bar up for more: the full Study sheet for the (first) selected verse (Marius, Dec 11).
-          if (start != null && end != null && start - end > 40) openStudy();
-        }}
-        onTouchCancel={() => { barSwipe.current = null; setBarLift(0); }}>
-        <button type="button" className="mx-auto -mt-0.5 flex flex-col items-center gap-0.5 px-4 text-[11px] text-slate-500 dark:text-slate-400" aria-label="More: Study this verse" onClick={openStudy}>
-          <span aria-hidden="true" className="h-1 w-9 rounded-full bg-slate-300 dark:bg-slate-600" />
-          <span aria-hidden="true">Swipe up for more</span>
-        </button>
-        <div className="flex items-center gap-2 px-1">
-          <span className="min-w-0 flex-1 truncate text-center text-sm font-semibold" aria-live="polite">{pickedCaption}</span>
-          <button type="button" className="grid size-9 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Clear selection" onClick={() => setPicked([])}><X aria-hidden="true" className="size-4" /></button>
-        </div>
-        <div className="flex items-stretch gap-1.5">
-          <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-2 dark:bg-slate-800">
-            {Object.keys(colors).map(color => <button key={color} type="button" aria-label={`Highlight selected ${color}`} onClick={() => highlightPicked(color as Mark['color'])} className={`size-7 shrink-0 rounded-full ${dotFill[color]}`} />)}
-            {pickedSorted.some(number => shownColor(reading.marks[referenceKey({ ...ref, verse: number })])) && <button type="button" aria-label="Remove highlight from selected" onClick={() => highlightPicked(undefined)} className="grid size-7 shrink-0 place-items-center rounded-full text-slate-500"><Eraser aria-hidden="true" className="size-4" /></button>}
+      {/* Verse sheet, modeled on the reference app Marius showed (Dec 12): it slides up over the app's bottom tabs with
+          highlight colours, Save, Copy and Share; drag it up for Study, down to close. It slides back down when closed. */}
+      {!submitted && canonical && (picking || barExit) && (() => {
+        const live = picking;
+        const allSaved = live && pickedSorted.every(number => shownColor(reading.marks[referenceKey({ ...ref, verse: number })]));
+        const tile = (label: string, text: string, icon: React.ReactNode, onClick: () => void, pressed?: boolean) =>
+          <button type="button" className={actionTile} aria-label={label} aria-pressed={pressed} tabIndex={live ? undefined : -1} onClick={onClick}>{icon}{text}</button>;
+        return <div role={live ? 'toolbar' : undefined} aria-label={live ? 'Selected verses' : undefined} aria-hidden={live ? undefined : true}
+          data-leaving={live ? undefined : ''} className="bible-chapter-nav bible-verse-actions" data-no-swipe
+          style={live && barLift ? { transform: `translateY(${-barLift}px)`, transition: 'none' } : undefined}
+          onTouchStart={event => { barSwipe.current = event.touches[0]?.clientY ?? null; }}
+          onTouchMove={event => {
+            // The sheet follows the finger: up towards Study, down towards closing.
+            const start = barSwipe.current; const y = event.touches[0]?.clientY;
+            if (start != null && y != null) setBarLift(Math.max(-220, Math.min(260, start - y)));
+          }}
+          onTouchEnd={event => {
+            const start = barSwipe.current; barSwipe.current = null;
+            const end = event.changedTouches[0]?.clientY;
+            const moved = start != null && end != null ? start - end : 0;
+            if (moved > 50) { openStudy(); window.setTimeout(() => setBarLift(0), 320); }
+            else if (moved < -50) { setBarLift(0); setPicked([]); }
+            else setBarLift(0);
+          }}
+          onTouchCancel={() => { barSwipe.current = null; setBarLift(0); }}>
+          <span aria-hidden="true" className="mx-auto mt-1 h-1 w-10 shrink-0 rounded-full bg-slate-300 dark:bg-slate-600" />
+          <div className="flex items-center gap-2 ps-11">
+            <span className="min-w-0 flex-1 truncate text-center text-sm font-semibold" aria-live={live ? 'polite' : undefined}>{live ? pickedCaption : barExit}</span>
+            <button type="button" tabIndex={live ? undefined : -1} className="grid size-9 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Clear selection" onClick={() => setPicked([])}><X aria-hidden="true" className="size-4" /></button>
           </div>
-          <button type="button" className={actionTile} aria-label="Copy selected verses" onClick={() => { void copyWithFeedback(pickedQuote, picked.length > 1 ? 'Verses copied.' : 'Verse copied.'); setPicked([]); }}><Copy aria-hidden="true" className="size-5" />Copy</button>
-          <button type="button" className={actionTile} aria-label="Share selected verses" onClick={() => { void shareVerseText(pickedCaption, pickedQuote).catch(error => { if (error?.name !== 'AbortError') setNotice('Could not open sharing. You can still copy the verses.'); }); setPicked([]); }}><Share2 aria-hidden="true" className="size-5" />Share</button>
-          <button type="button" className={actionTile} aria-label="Study selected verse" onClick={openStudy}><GraduationCap aria-hidden="true" className="size-5" />Study</button>
-        </div>
-      </div>}
+          <div className="flex items-stretch gap-1.5">
+            <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-2 dark:bg-slate-800">
+              {Object.keys(colors).map(color => <button key={color} type="button" tabIndex={live ? undefined : -1} aria-label={`Highlight selected ${color}`} onClick={() => highlightPicked(color as Mark['color'])} className={`size-8 shrink-0 rounded-full transition-transform duration-150 active:scale-90 ${dotFill[color]}`} />)}
+              {live && pickedSorted.some(number => shownColor(reading.marks[referenceKey({ ...ref, verse: number })])) && <button type="button" aria-label="Remove highlight from selected" onClick={() => highlightPicked(undefined)} className="grid size-7 shrink-0 place-items-center rounded-full text-slate-500"><Eraser aria-hidden="true" className="size-4" /></button>}
+            </div>
+            {/* Save = bookmark into My Study (a saved verse shows highlighted, as bookmark and highlight are one). */}
+            {tile(allSaved ? 'Remove selected from saved' : 'Save selected verses', allSaved ? 'Saved' : 'Save',
+              allSaved ? <BookmarkCheck aria-hidden="true" className="size-5 fill-current" /> : <Bookmark aria-hidden="true" className="size-5" />,
+              () => { for (const number of pickedSorted) mark({ ...ref, verse: number }, allSaved ? { color: undefined, bookmark: false } : shownColor(reading.marks[referenceKey({ ...ref, verse: number })]) ? {} : { bookmark: true }); }, allSaved)}
+            {tile('Copy selected verses', 'Copy', <Copy aria-hidden="true" className="size-5" />, () => { void copyWithFeedback(pickedQuote, picked.length > 1 ? 'Verses copied.' : 'Verse copied.'); setPicked([]); })}
+            {tile('Share selected verses', 'Share', <Share2 aria-hidden="true" className="size-5" />, () => { void shareVerseText(pickedCaption, pickedQuote).catch(error => { if (error?.name !== 'AbortError') setNotice('Could not open sharing. You can still copy the verses.'); }); setPicked([]); })}
+          </div>
+          <button type="button" tabIndex={live ? undefined : -1} className="mx-auto flex items-center gap-1 px-4 pb-0.5 text-[11px] text-slate-500 dark:text-slate-400" aria-label="More: Study this verse" onClick={openStudy}>
+            <ChevronUp aria-hidden="true" className="size-3.5" /><span aria-hidden="true">Swipe up for more</span>
+          </button>
+        </div>;
+      })()}
       {!submitted && canonical && !picking && <nav aria-label="Chapter navigation" className="bible-chapter-nav" data-no-swipe>
         <button type="button" className={action} aria-label="Previous chapter" disabled={!previous} onClick={() => previous && showVerse(previous)}><ChevronLeft aria-hidden="true" className="size-5" /></button>
         <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 px-1 text-sm font-semibold" aria-haspopup="dialog" aria-label={`Choose book and chapter, ${chapterLabel}`} onClick={() => setPanel('books')}><BookOpen aria-hidden="true" className="size-4 shrink-0" />{chapterLabel}</button>
