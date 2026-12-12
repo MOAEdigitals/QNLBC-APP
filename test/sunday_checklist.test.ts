@@ -38,7 +38,7 @@ test('missing setlist, special number and choir song are flagged; unloaded data 
 test('Profile shows the checklist or All set, and the reader records the day read', () => {
   const profile = readFileSync('src/components/ProfileHome.tsx', 'utf8');
   assert.match(profile, /aria-label="Sunday checklist"/);
-  assert.match(profile, /Still to do for Sunday/);
+  assert.match(profile, /To do for Sunday/);
   assert.match(profile, /All set for Sunday/);
   assert.doesNotMatch(profile, /celebrant/i);
   const reader = readFileSync('src/features/bible/BibleReader.tsx', 'utf8');

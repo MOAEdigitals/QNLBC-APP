@@ -97,27 +97,34 @@ export async function fetchCurrentUserProfile(userId: string, surfaceConnectionE
     return null;
   }
 
+  return mapProfileRow(data);
+}
+
+/** One profile row → UserAccount (full name, access switches and permissions included). */
+export function mapProfileRow(row: any): UserAccount {
   return {
-    id: data.id,
-    username: data.username,
-    directoryMemberId: data.directory_member_id || null,
-    name: data.display_name || data.username,
-    displayName: data.display_name || data.username,
-    display_name: data.display_name || data.username,
-    role: data.role as 'admin' | 'user',
-    active: Boolean(data.active),
+    id: row.id,
+    username: row.username,
+    directoryMemberId: row.directory_member_id || null,
+    name: row.display_name || row.username,
+    displayName: row.display_name || row.username,
+    display_name: row.display_name || row.username,
+    fullName: row.full_name ?? null,
+    access: Array.isArray(row.access) ? row.access : null,
+    role: row.role as 'admin' | 'user',
+    active: Boolean(row.active),
     permissions: {
-      canAdd: data.role === 'admin' || Boolean(data.can_add),
-      canEdit: data.role === 'admin' || Boolean(data.can_edit),
-      canDelete: data.role === 'admin' || Boolean(data.can_delete),
-      canUpload: data.role === 'admin' || data.can_upload !== false,
+      canAdd: row.role === 'admin' || Boolean(row.can_add),
+      canEdit: row.role === 'admin' || Boolean(row.can_edit),
+      canDelete: row.role === 'admin' || Boolean(row.can_delete),
+      canUpload: row.role === 'admin' || row.can_upload !== false,
     },
-    avatar: data.avatar_url || undefined,
-    avatarUrl: data.avatar_url || undefined,
-    avatar_url: data.avatar_url || null,
-    revision: Number(data.revision) || 1,
-    createdAt: data.created_at,
-    updatedAt: data.updated_at,
+    avatar: row.avatar_url || undefined,
+    avatarUrl: row.avatar_url || undefined,
+    avatar_url: row.avatar_url || null,
+    revision: Number(row.revision) || 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -134,28 +141,7 @@ export async function fetchAllProfiles(): Promise<UserAccount[]> {
       throw error || new Error('Unable to load accounts.');
     }
 
-    return data.map((d) => ({
-      id: d.id,
-      username: d.username,
-      directoryMemberId: d.directory_member_id || null,
-      name: d.display_name || d.username,
-      displayName: d.display_name || d.username,
-      display_name: d.display_name || d.username,
-      role: d.role as 'admin' | 'user',
-      active: Boolean(d.active),
-      permissions: {
-        canAdd: d.role === 'admin' || Boolean(d.can_add),
-        canEdit: d.role === 'admin' || Boolean(d.can_edit),
-        canDelete: d.role === 'admin' || Boolean(d.can_delete),
-        canUpload: d.role === 'admin' || d.can_upload !== false,
-      },
-      avatar: d.avatar_url || undefined,
-      avatarUrl: d.avatar_url || undefined,
-      avatar_url: d.avatar_url || null,
-      revision: Number(d.revision) || 1,
-      createdAt: d.created_at,
-      updatedAt: d.updated_at,
-    }));
+    return data.map(mapProfileRow);
 
     });
 }
@@ -174,6 +160,8 @@ export async function updateUserProfile(
     canEdit?: boolean;
     canDelete?: boolean;
     canUpload?: boolean;
+    fullName?: string | null;
+    access?: string[];
   },
   expectedRevision?: number
 ): Promise<UserAccount> {
@@ -193,6 +181,8 @@ export async function updateUserProfile(
     if (updates.canEdit !== undefined) payload.can_edit = updates.canEdit;
     if (updates.canDelete !== undefined) payload.can_delete = updates.canDelete;
     if (updates.canUpload !== undefined) payload.can_upload = updates.canUpload;
+    if (updates.fullName !== undefined) payload.full_name = updates.fullName?.trim() || null;
+    if (updates.access !== undefined) payload.access = updates.access;
 
     let query = supabase
       .from('profiles')
@@ -222,28 +212,7 @@ export async function updateUserProfile(
       throw new Error(readError?.message || 'Profile updated but could not be reloaded.');
     }
 
-    return {
-      id: data.id,
-      username: data.username,
-      directoryMemberId: data.directory_member_id || null,
-      name: data.display_name || data.username,
-      displayName: data.display_name || data.username,
-      display_name: data.display_name || data.username,
-      role: data.role as 'admin' | 'user',
-      active: Boolean(data.active),
-      permissions: {
-        canAdd: data.role === 'admin' || Boolean(data.can_add),
-        canEdit: data.role === 'admin' || Boolean(data.can_edit),
-        canDelete: data.role === 'admin' || Boolean(data.can_delete),
-        canUpload: data.role === 'admin' || data.can_upload !== false,
-      },
-      avatar: data.avatar_url || undefined,
-      avatarUrl: data.avatar_url || undefined,
-      avatar_url: data.avatar_url || null,
-      revision: Number(data.revision) || 1,
-      createdAt: data.created_at,
-      updatedAt: data.updated_at,
-    };
+    return mapProfileRow(data);
 
     } finally { finishReadMutation(); }
 }

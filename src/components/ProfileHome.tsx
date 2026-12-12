@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, BookMarked, CalendarCheck, CheckCircle2, ChevronRight, FileText, HeartHandshake, ListMusic, Mic2, NotebookPen, Tags, Users } from 'lucide-react';
 import { canSeeMinistryHelps } from '../features/ministry/access';
+import { hasAccess, todoAccessKey } from '../features/access/access';
 import type { ChoirEntry, Setlist, Song, SpecialNumberEntry, UserAccount } from '../types';
 import type { SermonOutline } from '../features/sermons/model';
 import { finishedPlans, nextPlanReading, passageLabel, readingPlanStorageKey, upgradePlanProgress } from '../features/bible/readingPlanCatalog';
@@ -83,8 +84,6 @@ const SundayLine: React.FC<{ icon: React.ElementType; label: string; detail: str
 };
 
 /** The Profile tab's own page: who is signed in, their numbers, personal tools and upcoming duties. Settings sits behind the header gear. */
-/** Pastor Ariel's account; he sees the sermon outline reminder without being an admin. */
-const PASTOR_USERNAME = 'qnlbcpastor';
 
 const lastSeen: { userId: string; sermons: SermonOutline[] | null; specialNumbers: SpecialNumberEntry[] | null; choir: ChoirEntry[] | null } = { userId: '', sermons: null, specialNumbers: null, choir: null };
 
@@ -121,11 +120,9 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
     readBibleToday,
     readingHint: reading ? `${reading.planName} · Day ${reading.dayIndex + 1} · ${passageLabel(reading.passage, 'en')}` : undefined,
   });
-  // Who sees what (Marius, Dec 10): Sunday prep items are for admins only; the sermon outline item is for admins and Pastor Ariel (account qnlbcpastor).
+  // Who sees which to-do items is chosen per person by the admin (Marius, Dec 12); admins see all.
   // The Bible reading reminder is personal, so everyone keeps it.
-  const isAdmin = currentUser.role === 'admin';
-  const isPastor = currentUser.username?.toLowerCase() === PASTOR_USERNAME;
-  const visibleChecklist = checklist.filter(item => isAdmin || item.id === 'bible' || (item.id === 'outline' && isPastor));
+  const visibleChecklist = checklist.filter(item => { const key = todoAccessKey(item.id); return !key || hasAccess(currentUser, key); });
   const openItem = ({ action }: ChecklistItem) => {
     if (action.kind === 'setlists') onOpenSetlists();
     else if (action.kind === 'setlist') onOpenSetlist(action.id);
@@ -177,7 +174,7 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
       <section aria-label="Sunday checklist" className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         {visibleChecklist.length
           ? <>
-            <h2 className="px-3 pt-3 text-sm font-bold text-slate-900 dark:text-white">Still to do for Sunday · {sundayFormat.format(new Date(`${sunday}T00:00:00Z`))}</h2>
+            <h2 className="px-3 pt-3 text-sm font-bold text-slate-900 dark:text-white">To do for Sunday · {sundayFormat.format(new Date(`${sunday}T00:00:00Z`))}</h2>
             <div className="divide-y divide-slate-200 dark:divide-slate-800">
               {visibleChecklist.map(item => <SundayLine key={item.id} icon={itemIcon(item)} label={item.label} detail={item.detail} onOpen={() => openItem(item)} />)}
             </div>

@@ -10,6 +10,9 @@ import { AdminAnnouncements } from './AdminAnnouncements';
 import { NotificationScheduleSettings } from './NotificationScheduleSettings';
 import { DirectoryAccountSelect, DirectoryManagement } from './DirectoryManagement';
 import { fetchDirectoryMembers, type DirectoryMember } from '../services/directory';
+import { fetchMinistryRoles, fetchProfileRoleMap, setProfileRoles, type MinistryRole } from '../services/ministryRoles';
+import { MinistryRolesManagement, RolePicker, RoleTags } from './MinistryRoles';
+import { ACCESS_GROUPS, hasAccess, type AccessKey } from '../features/access/access';
 import { CardActions } from './CardActions';
 import { APP_FONTS, type AppFont } from '../utils/appFont';
 import { useBackLayer } from '../hooks/useBackLayer';
@@ -137,7 +140,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   collapseSignal,
 }) => {
   const [settingsSection, setSettingsSection] = useState<string | null>(initialSection);
-  const [peopleTab, setPeopleTab] = useState<'accounts' | 'directory'>('accounts');
+  const [peopleTab, setPeopleTab] = useState<'accounts' | 'roles' | 'directory'>('accounts');
   useLayoutEffect(() => {
     onSectionOpenChange?.(settingsSection !== null);
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -165,7 +168,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   // User management filtering
   const [userSearchQuery, setUserSearchQuery] = useState('');
-  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'admin' | 'user'>('all');
+  const [userRoleFilter, setUserRoleFilter] = useState<string>('all'); // 'all', 'admin' or a ministry role id
   const [managingUserId, setManagingUserId] = useState<string | null>(null);
   const [showCreateMember, setShowCreateMember] = useState(false);
   const [newMember, setNewMember] = useState({ displayName: '', directoryMemberId: '', username: '' });
@@ -174,7 +177,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const memberSaveLock = useRef(false);
   const [creatingMember, setCreatingMember] = useState(false);
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
-  const [memberEdit, setMemberEdit] = useState({ displayName: '', directoryMemberId: '', username: '' });
+  const [memberEdit, setMemberEdit] = useState({ displayName: '', directoryMemberId: '', username: '', fullName: '', roleIds: [] as string[] });
   const [memberEditError, setMemberEditError] = useState('');
   const [credentialNotice, setCredentialNotice] = useState<{ userId: string; username: string; code: string; expiresAt: string } | null>(null);
 
@@ -191,6 +194,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     catch (error) { setDirectoryLoadError((error as Error).message); throw error; }
   };
   useEffect(() => { if (currentUser.role === 'admin') void refreshDirectory().catch(() => {}); }, [currentUser.id, currentUser.role]);
+  // Ministry roles (labels only) and who has which.
+  const [ministryRoles, setMinistryRoles] = useState<MinistryRole[]>([]);
+  const [roleMap, setRoleMap] = useState<Record<string, string[]>>({});
+  const [rolesError, setRolesError] = useState('');
+  const refreshRoles = async () => {
+    try { const [list, map] = await Promise.all([fetchMinistryRoles(), fetchProfileRoleMap()]); setMinistryRoles(list); setRoleMap(map); setRolesError(''); }
+    catch (error) { setRolesError((error as Error).message); }
+  };
+  useEffect(() => { if (currentUser.role === 'admin') void refreshRoles(); }, [currentUser.id, currentUser.role]);
+  const roleCounts = useMemo(() => { const counts: Record<string, number> = {}; Object.values(roleMap).forEach(ids => ids.forEach(id => { counts[id] = (counts[id] || 0) + 1; })); return counts; }, [roleMap]);
   const [newNameInput, setNewNameInput] = useState('');
   const [directorySaving, setDirectorySaving] = useState(false);
   const [directoryNotice, setDirectoryNotice] = useState<{ error: boolean; message: string } | null>(null);
@@ -242,7 +255,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   useBackLayer(settingsSection === 'members' && peopleTab === 'accounts' && !!userSearchQuery && !selectedMemberId && !showCreateMember && !editingMemberId, () => { (document.activeElement as HTMLElement | null)?.blur(); setUserSearchQuery(''); });
   useEffect(() => {
     setCredentialNotice(null);
-    setMemberEdit({ displayName: '', directoryMemberId: '', username: '' });
+    setMemberEdit({ displayName: '', directoryMemberId: '', username: '', fullName: '', roleIds: [] });
     setNewMember({ displayName: '', directoryMemberId: '', username: '' });
   }, [currentUser.id, isAdmin]);
   useEffect(() => { if (settingsSection !== "members" || peopleTab !== "accounts") setCredentialNotice(null); }, [settingsSection, peopleTab]);
@@ -393,6 +406,21 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     }
   };
 
+  const handleToggleAccess = async (targetUser: UserAccount, key: AccessKey) => {
+    if (targetUser.role === 'admin') return;
+    if (!Array.isArray(targetUser.access)) { void showAppMessage('Access settings need the latest database update first.'); return; }
+    const next = targetUser.access.includes(key) ? targetUser.access.filter(item => item !== key) : [...targetUser.access, key];
+    setManagingUserId(targetUser.id);
+    try {
+      const updatedUser = await updateUserProfile(targetUser.id, { access: next });
+      onUpdateUsers(users.map((u) => (u.id === targetUser.id ? updatedUser : u)));
+    } catch (err: any) {
+      void showAppMessage('Failed to update access: ' + (err.message || 'Error'));
+    } finally {
+      setManagingUserId(null);
+    }
+  };
+
   const handleCreateMember = async (event: React.FormEvent) => {
     event.preventDefault();
     if (memberSaveLock.current) return;
@@ -424,7 +452,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   const startEditingMember = (user: UserAccount) => {
     setMemberEditError('');
-    setMemberEdit({ displayName: user.displayName || user.name || user.username, directoryMemberId: user.directoryMemberId || '', username: user.username });
+    setMemberEdit({ displayName: user.displayName || user.name || user.username, directoryMemberId: user.directoryMemberId || '', username: user.username, fullName: user.fullName || '', roleIds: roleMap[user.id] || [] });
     setEditingMemberId(user.id);
   };
 
@@ -438,6 +466,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     try {
       const nextUsername = memberEdit.username.trim().toLowerCase();
       await updateManagedUser({ userId: user.id, displayName: memberEdit.displayName.trim(), directoryMemberId: memberEdit.directoryMemberId, username: nextUsername });
+      if ((memberEdit.fullName.trim() || null) !== (user.fullName || null)) await updateUserProfile(user.id, { fullName: memberEdit.fullName });
+      const oldRoles = roleMap[user.id] || [];
+      if (oldRoles.length !== memberEdit.roleIds.length || oldRoles.some(id => !memberEdit.roleIds.includes(id))) { await setProfileRoles(user.id, memberEdit.roleIds); await refreshRoles(); }
       setCredentialNotice(notice => notice?.userId === user.id ? { ...notice, username: nextUsername } : notice);
       setMemberNotice('Account saved.');
       await refreshDirectory().catch(() => {});
@@ -449,7 +480,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         setMemberNotice('Account saved. Reopen Members to refresh the list.');
       }
       setEditingMemberId(null);
-      setMemberEdit({ displayName: '', directoryMemberId: '', username: '' });
+      setMemberEdit({ displayName: '', directoryMemberId: '', username: '', fullName: '', roleIds: [] });
     } catch (error: any) {
       setMemberEditError(error.message || 'Could not update account.');
     } finally { memberSaveLock.current = false; setManagingUserId(null); }
@@ -730,16 +761,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     return users.filter((u) => {
       const matchesSearch =
         u.username.toLowerCase().includes(userSearchQuery.trim().toLowerCase()) ||
-        ((u.displayName || u.name || '').toLowerCase().includes(userSearchQuery.trim().toLowerCase()));
+        ((u.displayName || u.name || '').toLowerCase().includes(userSearchQuery.trim().toLowerCase())) ||
+        ((u.fullName || '').toLowerCase().includes(userSearchQuery.trim().toLowerCase()));
       const matchesRole =
         userRoleFilter === 'all'
           ? true
           : userRoleFilter === 'admin'
           ? u.role === 'admin'
-          : u.role !== 'admin';
+          : (roleMap[u.id] || []).includes(userRoleFilter);
       return matchesSearch && matchesRole;
     });
-  }, [users, userSearchQuery, userRoleFilter]);
+  }, [users, userSearchQuery, userRoleFilter, roleMap]);
 
   return (
     <div className="ui-revamp settings-screen space-y-5 max-w-3xl mx-auto pb-8">
@@ -754,13 +786,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </button>
         ))}
       </nav>}
-      {isAdmin && settingsSection === 'members' && !selectedMemberId && <div role="tablist" aria-label="People & Accounts sections" className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-slate-100 p-1.5 dark:border-slate-700 dark:bg-slate-800" onKeyDown={event => {
+      {isAdmin && settingsSection === 'members' && !selectedMemberId && <div role="tablist" aria-label="People & Accounts sections" className="grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-slate-100 p-1.5 dark:border-slate-700 dark:bg-slate-800" onKeyDown={event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        const next = event.key === 'Home' ? 'accounts' : event.key === 'End' ? 'directory' : peopleTab === 'accounts' ? 'directory' : 'accounts';
+        const order = ['accounts', 'roles', 'directory'] as const, index = order.indexOf(peopleTab);
+        const next = event.key === 'Home' ? 'accounts' : event.key === 'End' ? 'directory' : order[(index + (event.key === 'ArrowLeft' ? 2 : 1)) % 3];
         setPeopleTab(next); document.getElementById(`people-${next}-tab`)?.focus();
       }}>
-        {(['accounts', 'directory'] as const).map(tab => <button key={tab} type="button" role="tab" id={`people-${tab}-tab`} aria-controls={`people-${tab}-panel`} aria-selected={peopleTab === tab} tabIndex={peopleTab === tab ? 0 : -1} onClick={() => setPeopleTab(tab)} className={`min-h-11 rounded-xl px-3 text-sm font-semibold transition-colors ${peopleTab === tab ? 'bg-blue-700 text-white' : 'text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>{tab === 'accounts' ? 'Accounts' : 'Directory'}</button>)}
+        {(['accounts', 'roles', 'directory'] as const).map(tab => <button key={tab} type="button" role="tab" id={`people-${tab}-tab`} aria-controls={`people-${tab}-panel`} aria-selected={peopleTab === tab} tabIndex={peopleTab === tab ? 0 : -1} onClick={() => setPeopleTab(tab)} className={`min-h-11 rounded-xl px-3 text-sm font-semibold transition-colors ${peopleTab === tab ? 'bg-blue-700 text-white' : 'text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>{tab === 'accounts' ? 'Accounts' : tab === 'roles' ? 'Roles' : 'Directory'}</button>)}
       </div>}
 
       {/* Container 1: Current Account */}
@@ -980,41 +1013,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             <div className="p-4 sm:p-5 pt-0 space-y-4 border-t border-slate-100 dark:border-slate-800">
               {!selectedMemberId && <label className="block text-sm font-medium">Find account<input type="text" autoComplete="off" className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900" placeholder="Name or username" value={userSearchQuery} onChange={event => setUserSearchQuery(event.target.value)} /></label>}
               <div className={selectedMemberId ? 'hidden' : 'flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2'}>
-                {/* Filter */}
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setUserRoleFilter('all')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      userRoleFilter === 'all'
-                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold shadow-2xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-                    }`}
-                  >
-                    All ({users.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUserRoleFilter('admin')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      userRoleFilter === 'admin'
-                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold shadow-2xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-                    }`}
-                  >
-                    Admins ({users.filter((u) => u.role === 'admin').length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUserRoleFilter('user')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      userRoleFilter === 'user'
-                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold shadow-2xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-                    }`}
-                  >
-                    Members ({users.filter((u) => u.role !== 'admin').length})
-                  </button>
+                {/* Filter: everyone, admins, or one ministry role */}
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  {[['all', `All (${users.length})`], ['admin', `Admins (${users.filter((u) => u.role === 'admin').length})`], ...ministryRoles.map(role => [role.id, `${role.name} (${roleCounts[role.id] || 0})`])].map(([id, label]) => (
+                    <button key={id} type="button" aria-pressed={userRoleFilter === id} onClick={() => setUserRoleFilter(id)}
+                      className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition-colors ${userRoleFilter === id ? 'border-blue-700 bg-blue-700 text-white' : 'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'}`}>{label}</button>
+                  ))}
                 </div>
                 <button type="button" className="ui-primary" onClick={() => setShowCreateMember(value => !value)}>
                   <Plus className="h-4 w-4" /> New member
@@ -1058,7 +1062,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       </div>
                       <button type="button" className="member-account-identity min-w-0 text-left" aria-label={`Manage account for ${name}`} title={name} onClick={() => setSelectedMemberId(u.id)}>
                         <span className="member-account-name"><span className="min-w-0 break-words font-semibold">{name}{isCurrent && <span className="hidden sm:inline"> (You)</span>}</span><span className="member-account-role rounded bg-slate-100 px-1.5 py-0.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{u.role === 'admin' ? 'Admin' : 'Member'}</span></span>
-                        <span className="member-account-username block break-all text-slate-500 dark:text-slate-400">{u.username}</span>
+                        <span className="member-account-username block break-all text-slate-500 dark:text-slate-400">{u.fullName ? `${u.fullName} · ` : ''}{u.username}</span>
+                        <RoleTags roles={ministryRoles} roleIds={roleMap[u.id]} />
                         {u.active === false && <span className="mt-1 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800">Deactivated</span>}
                       </button>
                       <div className="min-w-0"><CardActions label={name} disabled={isManaging} onEdit={() => { setSelectedMemberId(u.id); startEditingMember(u); }} onDelete={isCurrent ? undefined : () => void handleDeleteMember(u)} /></div>
@@ -1067,7 +1072,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   return <article key={u.id} className="space-y-3">
                     <div className="space-y-1 min-w-0">
                       <h3 className="font-semibold break-words">{u.displayName || u.name || u.username}{isCurrent ? ' (You)' : ''}</h3>
+                      {u.fullName && <p className="text-sm">{u.fullName}</p>}
                       <p className="text-sm text-slate-600 dark:text-slate-300">{u.role === 'admin' ? 'Admin' : 'Member'} · {u.active !== false ? 'Active' : 'Deactivated'}</p>
+                      <RoleTags roles={ministryRoles} roleIds={roleMap[u.id]} />
                     </div>
                     <p className="text-sm">Username <span className="font-mono">{u.username}</span></p>
                     <button type="button" className="ui-secondary" disabled={isManaging || !u.active} onClick={() => void handleIssueMemberCode(u)}>Generate reset code</button>
@@ -1079,7 +1086,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                             <div className="ui-form-body">
                         <DirectoryAccountSelect members={directoryMembers} value={memberEdit.directoryMemberId} accountId={u.id} onChange={(directoryMemberId, displayName) => setMemberEdit({ ...memberEdit, directoryMemberId, displayName: directoryMemberId ? displayName : memberEdit.displayName })} />
                 <label className="block text-sm font-medium">Name<input required maxLength={160} readOnly={!!memberEdit.directoryMemberId} autoComplete="name" className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base read-only:opacity-70 dark:border-slate-700 dark:bg-slate-900" value={memberEdit.displayName} onChange={event => setMemberEdit({ ...memberEdit, displayName: event.target.value })} /></label>
+                        <label className="block text-sm font-medium">Full name<input maxLength={160} autoComplete="off" placeholder="Buong pangalan" className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base dark:border-slate-700 dark:bg-slate-900" value={memberEdit.fullName} onChange={event => setMemberEdit({ ...memberEdit, fullName: event.target.value })} /></label>
                         <label className="block text-sm font-medium">Username<input required autoCapitalize="none" className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900" value={memberEdit.username} onChange={event => setMemberEdit({ ...memberEdit, username: event.target.value.toLowerCase() })} /></label>
+                        <RolePicker roles={ministryRoles} value={memberEdit.roleIds} disabled={isManaging} onChange={roleIds => setMemberEdit({ ...memberEdit, roleIds })} />
                         {memberEditError && <p role="alert" className="text-sm text-rose-600">{memberEditError}</p>}
                             </div>
                             <div className="ui-form-actions flex justify-end gap-3"><button type="button" className="ui-secondary" disabled={isManaging} onClick={() => setEditingMemberId(null)}>Cancel</button><button type="submit" className="ui-primary" disabled={isManaging}>Save</button></div>
@@ -1095,6 +1104,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                           </button>;
                         })}
                         <div className="ui-settings-row"><span>Upload</span><span>On</span></div>
+                        {ACCESS_GROUPS.map(group => <div key={group.title} className="pt-4">
+                          <h4 className="pb-1 text-xs font-bold uppercase tracking-wide text-slate-500">{group.title}</h4>
+                          {group.items.map(item => {
+                            const enabled = hasAccess(u, item.key);
+                            return <button key={item.key} type="button" role="switch" aria-checked={enabled} disabled={isManaging || !u.active}
+                              onClick={() => void handleToggleAccess(u, item.key)} className="ui-settings-row">
+                              <span className="text-left">{item.label}{item.detail && <span className="block text-xs text-slate-500">{item.detail}</span>}</span><span className={enabled ? 'ui-permission-on' : ''}>{enabled ? 'On' : 'Off'}</span>
+                            </button>;
+                          })}
+                        </div>)}
                       </div>}
                       {isManaging && <p role="status">Saving…</p>}
                       <div className="flex flex-wrap gap-2 pt-3">
@@ -1119,6 +1138,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       </div>}
       {isAdmin && settingsSection === 'announcements' && <AdminAnnouncements key={currentUser.id} onBackHandlerChange={registerAnnouncementBack} />}
       {isAdmin && settingsSection === 'notificationSchedules' && <NotificationScheduleSettings key={currentUser.id} />}
+      {isAdmin && settingsSection === 'members' && peopleTab === 'roles' && !selectedMemberId && <div id="people-roles-panel" role="tabpanel" aria-labelledby="people-roles-tab"><MinistryRolesManagement roles={ministryRoles} counts={roleCounts} onRefresh={refreshRoles} loadError={rolesError} /></div>}
       {isAdmin && settingsSection === 'members' && peopleTab === 'directory' && <div id="people-directory-panel" role="tabpanel" aria-labelledby="people-directory-tab"><DirectoryManagement members={directoryMembers} onRefresh={refreshDirectory} /></div>}
 
       {directoryLoadError && isAdmin && settingsSection === 'members' && <p role="alert" className="text-sm text-rose-600">{directoryLoadError}<button type="button" className="ml-2 underline" onClick={() => void refreshDirectory().catch(() => {})}>Retry directory</button></p>}

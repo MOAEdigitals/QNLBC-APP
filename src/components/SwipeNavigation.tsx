@@ -6,8 +6,8 @@ interface ContextValue { register: (scope: Scope) => () => void; requested: (tab
 const Context = createContext<ContextValue | null>(null);
 
 /** One gesture recognizer for browsing. Native edge Back and local editing gestures keep priority. */
-export function SwipeNavigationProvider({ currentTab, onNavigate, children }: { currentTab: AppTab; onNavigate: (tab: AppTab) => void; children: React.ReactNode }) {
-  const latest = useRef({ currentTab, onNavigate }); latest.current = { currentTab, onNavigate };
+export function SwipeNavigationProvider({ currentTab, onNavigate, tabs = swipeTabs, children }: { currentTab: AppTab; onNavigate: (tab: AppTab) => void; tabs?: SwipeTab[]; children: React.ReactNode }) {
+  const latest = useRef({ currentTab, onNavigate, tabs }); latest.current = { currentTab, onNavigate, tabs };
   const scope = useRef<Scope | null>(null), requested = useRef<{ tab: string; value?: string } | null>(null);
   const register = useCallback((value: Scope) => {
     scope.current = value;
@@ -47,7 +47,7 @@ export function SwipeNavigationProvider({ currentTab, onNavigate, children }: { 
       const direction = swipeDirection(previous.x, previous.y, touch.clientX, touch.clientY, window.innerWidth, performance.now() - previous.time);
       if (!direction) return;
       const active = scope.current?.tab === latest.current.currentTab ? scope.current : null;
-      const destination = swipeDestination(latest.current.currentTab, active?.value, direction);
+      const destination = swipeDestination(latest.current.currentTab, active?.value, direction, latest.current.tabs);
       if (!destination) return;
       suppressClickUntil = performance.now() + 350;
       markSwipeTipSeen();
