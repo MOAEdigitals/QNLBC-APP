@@ -113,6 +113,7 @@ const SongsTab = lazy(() => import('./components/SongsTab').then((module) => ({ 
 const SermonOutlines = React.lazy(() => import('./features/sermons/SermonOutlines'));
 const BibleReader = React.lazy(() => import('./features/bible/BibleReader'));
 const Notepad = React.lazy(() => import('./features/notepad/Notepad'));
+const MinistryHelps = React.lazy(() => import('./features/ministry/MinistryHelps'));
 const SettingsTab = lazy(() => import('./components/SettingsTab').then((module) => ({ default: module.SettingsTab })));
 
 function TabLoadingSkeleton() {
@@ -200,7 +201,7 @@ export default function App() {
   const hideMainHeader = currentTab === 'settings' && isSettingsSectionOpen;
   // One notification bell, top right on every bottom-bar tab and the Profile page; hidden on detail pages (Bible, Settings).
   // Profile tab: its own page first; Settings opens from the header gear as a separate page.
-  const [profileView, setProfileView] = useState<'home' | 'settings'>('home');
+  const [profileView, setProfileView] = useState<'home' | 'settings' | 'helps'>('home');
   const [settingsStartSection, setSettingsStartSection] = useState<string | null>(null);
   const openSettingsPage = useCallback((section: string | null = null) => { setSettingsStartSection(section); setProfileView('settings'); }, []);
   useEffect(() => { if (currentTab !== 'settings') setProfileView('home'); }, [currentTab]);
@@ -220,6 +221,7 @@ export default function App() {
   const [collapseSignals, setCollapseSignals] = useState<Record<string, number>>({});
   useEffect(() => { setProfileView('home'); }, [collapseSignals.settings]);
   useBackLayer(currentTab === 'settings' && profileView === 'settings', () => setProfileView('home'));
+  useBackLayer(currentTab === 'settings' && profileView === 'helps', () => setProfileView('home'));
   const [isPracticeDetailOpen, setIsPracticeDetailOpen] = useState(false);
   const [practiceCloseSignal, setPracticeCloseSignal] = useState(0);
 
@@ -1703,13 +1705,13 @@ export default function App() {
       ) : hideMainHeader ? null : (
         <Navbar
           currentTab={currentTab}
-          title={currentTab === 'settings' && profileView === 'settings' ? 'Settings' : currentTab === 'outlines' && outlinesSection === 'sermons' ? 'Sermon outlines' : currentTab === 'outlines' && bibleMode !== 'Reader' ? bibleMode : undefined}
+          title={currentTab === 'settings' && profileView === 'settings' ? 'Settings' : currentTab === 'settings' && profileView === 'helps' ? 'Ministry Helps' : currentTab === 'outlines' && outlinesSection === 'sermons' ? 'Sermon outlines' : currentTab === 'outlines' && bibleMode !== 'Reader' ? bibleMode : undefined}
           onOpenSettings={currentTab === 'settings' && profileView === 'home' ? () => openSettingsPage() : undefined}
-          onOpenNotifications={offlineReadOnly || currentTab === 'outlines' || (currentTab === 'settings' && profileView === 'settings') ? undefined : () => { setNotificationInboxOpen(true); void notifications.refresh(); }}
+          onOpenNotifications={offlineReadOnly || currentTab === 'outlines' || (currentTab === 'settings' && profileView !== 'home') ? undefined : () => { setNotificationInboxOpen(true); void notifications.refresh(); }}
           onOpenNotepad={() => { setSupperRequest(0); setNotepadOpen(true); }}
           unreadNotifications={notifications.unreadCount}
           // Screens opened from Profile (or a Setlist) go back with the same history step as the phone's Back.
-          onBack={currentTab === 'outlines' || (currentTab === 'settings' && profileView === 'settings') ? () => window.history.back() : undefined}
+          onBack={currentTab === 'outlines' || (currentTab === 'settings' && profileView !== 'home') ? () => window.history.back() : undefined}
           backLabel={currentTab === 'outlines' && outlineFromSetlists ? 'Back to Setlists' : 'Back'}
         />
       )}
@@ -1749,7 +1751,12 @@ export default function App() {
           onOpenChoir={id => { setProfileReturnTab('special-numbers'); setScheduleEntryRequest({ subtab: 'choir', id }); handleNavigateTab('special-numbers'); }}
           onOpenVerse={ref => { setBibleRequest({ notificationId: '', ref, language: 'both' }); handleNavigateTab('outlines'); }}
           onOpenBibleTool={mode => { handleNavigateTab('outlines'); setBibleModeRequest({ mode }); }}
+          onOpenMinistryHelps={() => setProfileView('helps')}
         />}
+        {currentTab === 'settings' && profileView === 'helps' && <Suspense fallback={<TabLoadingSkeleton />}><MinistryHelps
+          userId={currentUser.id}
+          onOpenVerse={ref => { setBibleRequest({ notificationId: '', ref, language: 'both' }); handleNavigateTab('outlines'); }}
+        /></Suspense>}
         <Suspense fallback={<TabLoadingSkeleton />}>
         {(!sectionFailed || sectionReady) && <>
         {currentTab === 'home' && (isLoadingCoreData ? <TabLoadingSkeleton /> : (

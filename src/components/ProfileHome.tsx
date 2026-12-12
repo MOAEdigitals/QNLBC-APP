@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, BookMarked, CalendarCheck, CheckCircle2, ChevronRight, FileText, ListMusic, Mic2, NotebookPen, Tags, Users } from 'lucide-react';
+import { BookOpen, BookMarked, CalendarCheck, CheckCircle2, ChevronRight, FileText, HeartHandshake, ListMusic, Mic2, NotebookPen, Tags, Users } from 'lucide-react';
+import { canSeeMinistryHelps } from '../features/ministry/access';
 import type { ChoirEntry, Setlist, Song, SpecialNumberEntry, UserAccount } from '../types';
 import type { SermonOutline } from '../features/sermons/model';
 import { finishedPlans, nextPlanReading, passageLabel, readingPlanStorageKey, upgradePlanProgress } from '../features/bible/readingPlanCatalog';
@@ -55,6 +56,8 @@ interface ProfileHomeProps {
   onOpenVerse: (ref: VerseRef, title: string) => void;
   /** Bible tools as Profile tiles. */
   onOpenBibleTool: (mode: 'My Study' | 'Topics' | 'Reading Plans') => void;
+  /** Ministry Helps (pastors, preachers, admins): ceremonies, verses for occasions, ministry guides. */
+  onOpenMinistryHelps?: () => void;
 }
 
 const sundayFormat = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
@@ -85,7 +88,7 @@ const PASTOR_USERNAME = 'qnlbcpastor';
 
 const lastSeen: { userId: string; sermons: SermonOutline[] | null; specialNumbers: SpecialNumberEntry[] | null; choir: ChoirEntry[] | null } = { userId: '', sermons: null, specialNumbers: null, choir: null };
 
-export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSermons, onOpenNotepad, onOpenNotifications, onOpenDuty, setlists, songs, specialNumbers, choirEntries, onOpenChoir, onOpenSetlist, onOpenSetlists, onOpenSongNumbers, onOpenSongNumber, onOpenVerse, onOpenBibleTool }) => {
+export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSermons, onOpenNotepad, onOpenNotifications, onOpenDuty, setlists, songs, specialNumbers, choirEntries, onOpenChoir, onOpenSetlist, onOpenSetlists, onOpenSongNumbers, onOpenSongNumber, onOpenVerse, onOpenBibleTool, onOpenMinistryHelps }) => {
   const name = currentUser.displayName || currentUser.username;
   const avatar = currentUser.avatar || currentUser.avatarUrl;
   const role = currentUser.role === 'admin' ? 'Admin' : 'Member';
@@ -190,6 +193,17 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
             <span className="text-sm font-semibold leading-tight text-slate-900 dark:text-white">{label}</span>
           </button>
         ))}
+        {/* Ministry Helps (Marius, Dec 12): one full-width row under the six tiles, so the grid stays even. Pastors, preachers and admins only. */}
+        {onOpenMinistryHelps && canSeeMinistryHelps(currentUser) && (
+          <button type="button" onClick={onOpenMinistryHelps} className="col-span-3 flex min-h-14 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left dark:border-slate-800 dark:bg-slate-900">
+            <HeartHandshake aria-hidden="true" className="size-5 shrink-0 text-[var(--ui-primary)] dark:text-[var(--ui-accent)]" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold leading-tight text-slate-900 dark:text-white">Ministry Helps</span>
+              <span className="block truncate text-xs text-slate-500 dark:text-slate-400">Ceremonies, verses for occasions, guides</span>
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
+          </button>
+        )}
       </nav>
       <div id="profile-duties" className="space-y-2">
         <div className="flex items-center justify-between px-1">
