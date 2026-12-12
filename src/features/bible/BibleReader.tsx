@@ -555,7 +555,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
           <button type="button" className={actionTile} aria-label={label} aria-pressed={pressed} tabIndex={live ? undefined : -1} onClick={onClick}>{icon}{text}</button>;
         return <div role={live ? 'toolbar' : undefined} aria-label={live ? 'Selected verses' : undefined} aria-hidden={live ? undefined : true}
           data-leaving={live ? undefined : ''} className="bible-chapter-nav bible-verse-actions" data-no-swipe
-          style={live && barLift ? { transform: `translateY(${-barLift}px)`, transition: 'none' } : undefined}
+          style={live && barLift < 0 ? { transform: `translateY(${-barLift}px)`, transition: 'none' } : undefined}
           onTouchStart={event => { barSwipe.current = event.touches[0]?.clientY ?? null; }}
           onTouchMove={event => {
             // The sheet follows the finger: up towards Study, down towards closing.
@@ -588,6 +588,8 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
             {tile('Copy selected verses', 'Copy', <Copy aria-hidden="true" className="size-5" />, () => { void copyWithFeedback(pickedQuote, picked.length > 1 ? 'Verses copied.' : 'Verse copied.'); setPicked([]); })}
             {tile('Share selected verses', 'Share', <Share2 aria-hidden="true" className="size-5" />, () => { void shareVerseText(pickedCaption, pickedQuote).catch(error => { if (error?.name !== 'AbortError') setNotice('Could not open sharing. You can still copy the verses.'); }); setPicked([]); })}
           </div>
+          {/* Dragging up stretches the sheet from the bottom, so it keeps covering the tabs (like the reference app). */}
+          {live && barLift > 0 && <span aria-hidden="true" className="order-last shrink-0" style={{ height: barLift }} />}
           <button type="button" tabIndex={live ? undefined : -1} className="mx-auto flex items-center gap-1 px-4 pb-0.5 text-[11px] text-slate-500 dark:text-slate-400" aria-label="More: Study this verse" onClick={openStudy}>
             <ChevronUp aria-hidden="true" className="size-3.5" /><span aria-hidden="true">Swipe up for more</span>
           </button>
