@@ -8,20 +8,41 @@ import { useBackLayer } from '../../hooks/useBackLayer';
 // toggle remembered per account. Opening a plan always shows its days as a grid of numbered circles.
 type Layout = 'list' | 'grid';
 type Plan = typeof readingPlans[number];
-type Topic = 'Jesus' | 'Stories' | 'People' | 'Prophets' | 'Prayer' | 'Church' | 'Seasons';
-const topics: Topic[] = ['Jesus', 'Stories', 'People', 'Prophets', 'Prayer', 'Church', 'Seasons'];
+type Topic = 'Basics' | 'Jesus' | 'Worship' | 'Growing' | 'People' | 'Prophets' | 'Prayer' | 'Church' | 'Seasons';
+const topics: Topic[] = ['Basics', 'Jesus', 'Worship', 'Growing', 'People', 'Prophets', 'Prayer', 'Church', 'Seasons'];
 const planTopic: Record<string, Topic> = {
   john: 'Jesus', parables: 'Jesus', 'seven-words': 'Jesus', 'miracles-of-jesus': 'Jesus', gospels: 'Jesus',
-  joseph: 'Stories', moses: 'Stories', ruth: 'Stories', daniel: 'Stories', jonah: 'Stories', david: 'Stories',
+  // One person over several days; grouped with the one-person-a-day Characters plans (Marius, Dec 12).
+  joseph: 'People', moses: 'People', ruth: 'People', daniel: 'People', jonah: 'People', david: 'People',
   'characters-major': 'People', 'characters-minor': 'People', 'women-of-the-bible': 'People',
   prophets: 'Prophets', 'prophets-historical': 'Prophets', 'messianic-prophecies': 'Prophets',
   psalms: 'Prayer', prayer: 'Prayer', acts: 'Church', 'pauls-letters': 'Church', 'holy-week': 'Seasons', advent: 'Seasons',
+  // Added Dec 12 (Marius): worship-team plans plus foundations every Christian should know.
+  'new-believer-basics': 'Basics', 'what-we-believe': 'Basics', 'holy-spirit': 'Basics', 'baptism-communion': 'Basics', 'big-story-of-the-bible': 'Basics',
+  'sermon-on-the-mount': 'Jesus', 'resurrection-great-commission': 'Seasons',
+  'worship-spirit-truth': 'Worship', 'psalms-worship-leaders': 'Worship', 'levites-temple-musicians': 'Worship', 'names-of-god': 'Worship',
+  'servant-leadership': 'Growing', 'fruit-of-the-spirit': 'Growing', 'proverbs-in-a-month': 'Growing', 'spiritual-habits': 'Growing',
+  'family-relationships': 'Growing', 'money-work-generosity': 'Growing', 'sharing-your-faith': 'Growing', 'identity-in-christ': 'Growing', 'standing-firm': 'Growing',
+  'spiritual-gifts': 'Church', 'the-church': 'Church',
 };
-const topicOf = (plan: Plan): Topic => planTopic[plan.id] ?? 'Stories';
+const topicOf = (plan: Plan): Topic => planTopic[plan.id] ?? 'People';
+// Lists keep plans of one topic together, so the Full Story plans sit beside the Characters plans.
+// Overview plans lead their group (the Characters plans before the one-person Full Story plans).
+const leadPlans = ['characters-major', 'characters-minor', 'women-of-the-bible'];
+const lead = (plan: Plan) => { const index = leadPlans.indexOf(plan.id); return index < 0 ? leadPlans.length : index; };
+const orderedPlans = [...readingPlans].sort((a, b) => topics.indexOf(topicOf(a)) - topics.indexOf(topicOf(b)) || lead(a) - lead(b));
+// Section headings shown when the filter is All (Marius wants the plans list organized, Dec 12).
+const topicHeading: Record<Topic, string> = {
+  Basics: 'Foundations of the Faith', Jesus: 'The Life of Jesus', Worship: 'Worship', Growing: 'Christian Living', People: 'Bible People',
+  Prophets: 'The Prophets', Prayer: 'Prayer', Church: 'The Church', Seasons: 'Seasons of the Church Year',
+};
+const byTopic = (plans: Plan[]) => topics.map(topic => [topic, plans.filter(plan => topicOf(plan) === topic)] as const).filter(([, list]) => list.length > 0);
 // Cover colours by topic; ring is the progress colour drawn on that cover.
 const topicStyle: Record<Topic, { cover: string; ring: string; solid: string }> = {
+  Basics: { cover: 'from-emerald-700 to-emerald-900', ring: '#6ee7b7', solid: 'bg-emerald-700' },
+  Worship: { cover: 'from-fuchsia-700 to-purple-900', ring: '#f0abfc', solid: 'bg-fuchsia-700' },
+  Growing: { cover: 'from-lime-700 to-green-900', ring: '#bef264', solid: 'bg-lime-700' },
   Jesus: { cover: 'from-teal-700 to-teal-900', ring: '#5eead4', solid: 'bg-teal-700' },
-  Stories: { cover: 'from-amber-700 to-amber-900', ring: '#fcd34d', solid: 'bg-amber-700' },
   People: { cover: 'from-orange-700 to-rose-900', ring: '#fdba74', solid: 'bg-orange-700' },
   Prophets: { cover: 'from-violet-600 to-violet-900', ring: '#c4b5fd', solid: 'bg-violet-600' },
   Prayer: { cover: 'from-blue-600 to-blue-900', ring: '#93c5fd', solid: 'bg-blue-600' },
@@ -137,13 +158,15 @@ export default function ReadingPlans({ userId, language, onOpen, showTitle = tru
     {showTitle ? <h2 className="text-lg font-bold">Reading Plans</h2> : <p className={`text-sm ${muted}`}>{readingPlans.length} plans{started.length ? ` · ${started.length} in progress` : ''}</p>}{toggle}</div>;
 
   if (layout === 'grid') {
-    const shown = readingPlans.filter(item => filter === 'All' || (filter === 'In progress' ? started.includes(item) : topicOf(item) === filter));
+    const shown = orderedPlans.filter(item => filter === 'All' || (filter === 'In progress' ? started.includes(item) : topicOf(item) === filter));
     return <section>
       {heading}
       {notice && <p role="alert">{notice}</p>}
       <Chips value={filter} options={['All', ...(started.length ? ['In progress'] : []), ...topics]} onChange={setFilter} />
-      <div className="mt-3 grid grid-cols-2 gap-2.5">
-        {shown.map(item => {
+      {(filter === 'All' ? byTopic(shown) : [[null, shown] as const]).map(([topic, list]) => <div key={topic ?? 'shown'}>
+      {topic && <h3 className={`mb-2 mt-5 text-xs font-semibold uppercase tracking-wider ${muted}`}>{topicHeading[topic]}</h3>}
+      <div className={`${topic ? "" : "mt-3 "}grid grid-cols-2 gap-2.5`}>
+        {list.map(item => {
           const style = topicStyle[topicOf(item)];
           const done = doneCount(item);
           const share = done / item.days.length;
@@ -159,13 +182,14 @@ export default function ReadingPlans({ userId, language, onOpen, showTitle = tru
           </button>;
         })}
       </div>
+      </div>)}
     </section>;
   }
 
   const [today, ...rest] = started;
   const todayIndex = today ? nextDay(today) : 0;
   const todayDay = today?.days[todayIndex];
-  const others = readingPlans.filter(item => !started.includes(item) && (filter === 'All' || topicOf(item) === filter));
+  const others = orderedPlans.filter(item => !started.includes(item) && (filter === 'All' || topicOf(item) === filter));
   return <section className="space-y-4">
     <div className="-mb-1">{heading}</div>
     {notice && <p role="alert">{notice}</p>}
@@ -207,8 +231,10 @@ export default function ReadingPlans({ userId, language, onOpen, showTitle = tru
     <div>
       <h3 className={`mb-2 text-xs font-semibold uppercase tracking-wider ${muted}`}>Start a plan</h3>
       <Chips value={filter} options={['All', ...topics]} onChange={setFilter} />
+      {(filter === 'All' ? byTopic(others) : [[null, others] as const]).map(([topic, list]) => <div key={topic ?? 'others'}>
+      {topic && <h4 className="mt-4 text-sm font-bold">{topicHeading[topic]}</h4>}
       <ul className="mt-1 divide-y divide-slate-200 dark:divide-slate-800">
-        {others.map(item => {
+        {list.map(item => {
           const finished = doneCount(item) >= item.days.length;
           return <li key={item.id}><button type="button" onClick={() => openPlan(item)} className="flex min-h-12 w-full items-center gap-3 py-2 text-left">
             <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${topicStyle[topicOf(item)].solid}`} />
@@ -217,6 +243,7 @@ export default function ReadingPlans({ userId, language, onOpen, showTitle = tru
           </button></li>;
         })}
       </ul>
+      </div>)}
     </div>
   </section>;
 }

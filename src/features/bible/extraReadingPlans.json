@@ -1,5 +1,5 @@
 [
-  {"id":"prophets","name":"The Prophets: Isaiah to Malachi","description":"All 17 prophetic books in Bible order, about 3 chapters a day, one book at a time.", "days": [
+  {"id":"prophets","name":"The Prophets: Isaiah to Malachi","description":"All 17 prophetic books in Bible order, about 3 chapters a day, one book at a time.","days":[
     {"title":"Isaiah (1/22)","passages":[{"book":"ISA","startChapter":1,"endChapter":3}]},
     {"title":"Isaiah (2/22)","passages":[{"book":"ISA","startChapter":4,"endChapter":6}]},
     {"title":"Isaiah (3/22)","passages":[{"book":"ISA","startChapter":7,"endChapter":9}]},
@@ -89,7 +89,7 @@
     {"title":"Malachi (1/2)","passages":[{"book":"MAL","startChapter":1,"endChapter":2}]},
     {"title":"Malachi (2/2)","passages":[{"book":"MAL","startChapter":3,"endChapter":4}]}
   ]},
-  {"id":"prophets-historical","name":"The Prophets in Historical Order","description":"The prophetic books arranged roughly by when each prophet ministered. Scholars differ on the dating of Joel, Obadiah and Jonah.", "days": [
+  {"id":"prophets-historical","name":"The Prophets in Historical Order","description":"The prophetic books arranged roughly by when each prophet ministered. Scholars differ on the dating of Joel, Obadiah and Jonah.","days":[
     {"title":"Jonah (1/2)","passages":[{"book":"JON","startChapter":1,"endChapter":2}]},
     {"title":"Jonah (2/2)","passages":[{"book":"JON","startChapter":3,"endChapter":4}]},
     {"title":"Amos (1/3)","passages":[{"book":"AMO","startChapter":1,"endChapter":3}]},
@@ -179,7 +179,7 @@
     {"title":"Malachi (1/2)","passages":[{"book":"MAL","startChapter":1,"endChapter":2}]},
     {"title":"Malachi (2/2)","passages":[{"book":"MAL","startChapter":3,"endChapter":4}]}
   ]},
-  {"id":"messianic-prophecies","name":"Messianic Prophecies","description":"Promises of the coming Messiah from Genesis to Malachi.", "days": [
+  {"id":"messianic-prophecies","name":"Messianic Prophecies","description":"Promises of the coming Messiah from Genesis to Malachi.","days":[
     {"title":"The Seed of the Woman","passages":[{"book":"GEN","startChapter":3,"endChapter":3,"startVerse":15,"endVerse":15}]},
     {"title":"Blessing to All Nations","passages":[{"book":"GEN","startChapter":12,"endChapter":12,"startVerse":1,"endVerse":3},{"book":"GEN","startChapter":22,"endChapter":22,"startVerse":15,"endVerse":18}]},
     {"title":"The Scepter of Judah","passages":[{"book":"GEN","startChapter":49,"endChapter":49,"startVerse":8,"endVerse":12}]},
@@ -206,7 +206,7 @@
     {"title":"The One They Pierced","passages":[{"book":"ZEC","startChapter":12,"endChapter":13,"startVerse":10,"endVerse":1}]},
     {"title":"The Messenger of the Covenant","passages":[{"book":"MAL","startChapter":3,"endChapter":3,"startVerse":1,"endVerse":4}]}
   ]},
-  {"id":"characters-major","name":"Bible Characters: The Major Figures","description":"Thirty-seven key people in the order they appear in Scripture, one person a day.", "days": [
+  {"id":"characters-major","name":"Bible Characters: The Major Figures","description":"Thirty-seven key people in the order they appear in Scripture, one person a day.","days":[
     {"title":"Adam and Eve","passages":[{"book":"GEN","startChapter":1,"endChapter":3,"startVerse":26,"endVerse":24}]},
     {"title":"Noah","passages":[{"book":"GEN","startChapter":6,"endChapter":9,"startVerse":9,"endVerse":17}]},
     {"title":"Abraham","passages":[{"book":"GEN","startChapter":12,"endChapter":12,"startVerse":1,"endVerse":9},{"book":"GEN","startChapter":15,"endChapter":15},{"book":"GEN","startChapter":22,"endChapter":22,"startVerse":1,"endVerse":19}]},
@@ -245,7 +245,7 @@
     {"title":"Stephen","passages":[{"book":"ACT","startChapter":6,"endChapter":7,"startVerse":8,"endVerse":60}]},
     {"title":"Paul","passages":[{"book":"ACT","startChapter":9,"endChapter":9},{"book":"ACT","startChapter":16,"endChapter":16,"startVerse":16,"endVerse":40},{"book":"PHP","startChapter":3,"endChapter":3,"startVerse":1,"endVerse":14},{"book":"2TI","startChapter":4,"endChapter":4,"startVerse":6,"endVerse":8}]}
   ]},
-  {"id":"characters-minor","name":"Bible Characters: The Minor Figures","description":"Seventy-four lesser-known people and what God did through them, in Bible order.", "days": [
+  {"id":"characters-minor","name":"Bible Characters: The Minor Figures","description":"Seventy-four lesser-known people and what God did through them, in Bible order.","days":[
     {"title":"Abel","passages":[{"book":"GEN","startChapter":4,"endChapter":4,"startVerse":1,"endVerse":10},{"book":"HEB","startChapter":11,"endChapter":11,"startVerse":4,"endVerse":4}]},
     {"title":"Enoch","passages":[{"book":"GEN","startChapter":5,"endChapter":5,"startVerse":21,"endVerse":24},{"book":"HEB","startChapter":11,"endChapter":11,"startVerse":5,"endVerse":5}]},
     {"title":"Melchizedek","passages":[{"book":"GEN","startChapter":14,"endChapter":14,"startVerse":17,"endVerse":24},{"book":"HEB","startChapter":7,"endChapter":7,"startVerse":1,"endVerse":3}]},
@@ -321,7 +321,7 @@
     {"title":"Onesimus and Philemon","passages":[{"book":"PHM","startChapter":1,"endChapter":1}]},
     {"title":"James, the Brother of Jesus","passages":[{"book":"ACT","startChapter":15,"endChapter":15,"startVerse":13,"endVerse":21},{"book":"GAL","startChapter":1,"endChapter":1,"startVerse":19,"endVerse":19},{"book":"JAS","startChapter":1,"endChapter":1,"startVerse":1,"endVerse":8}]}
   ]},
-  {"id":"women-of-the-bible","name":"Women of the Bible","description":"Twenty-six women of faith across the Old and New Testaments.", "days": [
+  {"id":"women-of-the-bible","name":"Women of the Bible","description":"Twenty-six women of faith across the Old and New Testaments.","days":[
     {"title":"Eve","passages":[{"book":"GEN","startChapter":3,"endChapter":3,"startVerse":1,"endVerse":24}]},
     {"title":"Sarah","passages":[{"book":"GEN","startChapter":17,"endChapter":17,"startVerse":15,"endVerse":21},{"book":"GEN","startChapter":18,"endChapter":18,"startVerse":1,"endVerse":15},{"book":"GEN","startChapter":21,"endChapter":21,"startVerse":1,"endVerse":7}]},
     {"title":"Hagar","passages":[{"book":"GEN","startChapter":16,"endChapter":16},{"book":"GEN","startChapter":21,"endChapter":21,"startVerse":8,"endVerse":21}]},
@@ -349,7 +349,7 @@
     {"title":"Lydia","passages":[{"book":"ACT","startChapter":16,"endChapter":16,"startVerse":11,"endVerse":15}]},
     {"title":"Priscilla","passages":[{"book":"ACT","startChapter":18,"endChapter":18,"startVerse":1,"endVerse":3},{"book":"ACT","startChapter":18,"endChapter":18,"startVerse":24,"endVerse":28},{"book":"ROM","startChapter":16,"endChapter":16,"startVerse":3,"endVerse":5}]}
   ]},
-  {"id":"miracles-of-jesus","name":"The Miracles of Jesus","description":"Twenty-nine signs and wonders of Jesus, from Cana to the empty tomb.", "days": [
+  {"id":"miracles-of-jesus","name":"The Miracles of Jesus","description":"Twenty-nine signs and wonders of Jesus, from Cana to the empty tomb.","days":[
     {"title":"Water Into Wine","passages":[{"book":"JHN","startChapter":2,"endChapter":2,"startVerse":1,"endVerse":11}]},
     {"title":"The Official's Son Healed","passages":[{"book":"JHN","startChapter":4,"endChapter":4,"startVerse":46,"endVerse":54}]},
     {"title":"The Great Catch of Fish","passages":[{"book":"LUK","startChapter":5,"endChapter":5,"startVerse":1,"endVerse":11}]},
@@ -380,7 +380,7 @@
     {"title":"The Resurrection","passages":[{"book":"LUK","startChapter":24,"endChapter":24,"startVerse":1,"endVerse":12}]},
     {"title":"Breakfast by the Sea","passages":[{"book":"JHN","startChapter":21,"endChapter":21,"startVerse":1,"endVerse":14}]}
   ]},
-  {"id":"pauls-letters","name":"Paul's Letters","description":"All 13 letters of Paul, about 3 chapters a day.", "days": [
+  {"id":"pauls-letters","name":"Paul's Letters","description":"All 13 letters of Paul, about 3 chapters a day.","days":[
     {"title":"Romans (1/6)","passages":[{"book":"ROM","startChapter":1,"endChapter":2}]},
     {"title":"Romans (2/6)","passages":[{"book":"ROM","startChapter":3,"endChapter":5}]},
     {"title":"Romans (3/6)","passages":[{"book":"ROM","startChapter":6,"endChapter":8}]},
@@ -416,7 +416,7 @@
     {"title":"Titus","passages":[{"book":"TIT","startChapter":1,"endChapter":3}]},
     {"title":"Philemon","passages":[{"book":"PHM","startChapter":1,"endChapter":1}]}
   ]},
-  {"id":"gospels","name":"The Four Gospels","description":"Matthew, Mark, Luke and John, about 3 chapters a day.", "days": [
+  {"id":"gospels","name":"The Four Gospels","description":"Matthew, Mark, Luke and John, about 3 chapters a day.","days":[
     {"title":"Matthew (1/10)","passages":[{"book":"MAT","startChapter":1,"endChapter":2}]},
     {"title":"Matthew (2/10)","passages":[{"book":"MAT","startChapter":3,"endChapter":5}]},
     {"title":"Matthew (3/10)","passages":[{"book":"MAT","startChapter":6,"endChapter":8}]},
@@ -449,7 +449,7 @@
     {"title":"John (6/7)","passages":[{"book":"JHN","startChapter":16,"endChapter":18}]},
     {"title":"John (7/7)","passages":[{"book":"JHN","startChapter":19,"endChapter":21}]}
   ]},
-  {"id":"holy-week","name":"Holy Week","description":"Palm Sunday to Easter, one reading a day.", "days": [
+  {"id":"holy-week","name":"Holy Week","description":"Palm Sunday to Easter, one reading a day.","days":[
     {"title":"Palm Sunday","passages":[{"book":"MAT","startChapter":21,"endChapter":21,"startVerse":1,"endVerse":17}]},
     {"title":"Monday: Cleansing the Temple","passages":[{"book":"MRK","startChapter":11,"endChapter":11,"startVerse":12,"endVerse":19}]},
     {"title":"Tuesday: Teaching in the Temple","passages":[{"book":"MRK","startChapter":12,"endChapter":12,"startVerse":1,"endVerse":44}]},
@@ -459,7 +459,7 @@
     {"title":"Holy Saturday: The Tomb","passages":[{"book":"MAT","startChapter":27,"endChapter":27,"startVerse":57,"endVerse":66}]},
     {"title":"Easter Sunday: He Is Risen","passages":[{"book":"JHN","startChapter":20,"endChapter":20}]}
   ]},
-  {"id":"advent","name":"Advent: Road to Christmas","description":"Twenty-five days of promises and fulfillment, from Genesis to the birth of Christ.", "days": [
+  {"id":"advent","name":"Advent: Road to Christmas","description":"Twenty-five days of promises and fulfillment, from Genesis to the birth of Christ.","days":[
     {"title":"The First Promise","passages":[{"book":"GEN","startChapter":3,"endChapter":3,"startVerse":8,"endVerse":15}]},
     {"title":"Blessing to All Nations","passages":[{"book":"GEN","startChapter":12,"endChapter":12,"startVerse":1,"endVerse":3}]},
     {"title":"A Kingdom Forever","passages":[{"book":"2SA","startChapter":7,"endChapter":7,"startVerse":8,"endVerse":16}]},
@@ -485,5 +485,325 @@
     {"title":"He Humbled Himself","passages":[{"book":"PHP","startChapter":2,"endChapter":2,"startVerse":5,"endVerse":11}]},
     {"title":"The Fullness of Time","passages":[{"book":"GAL","startChapter":4,"endChapter":4,"startVerse":4,"endVerse":7}]},
     {"title":"All Things New","passages":[{"book":"REV","startChapter":21,"endChapter":21,"startVerse":1,"endVerse":5}]}
+  ]},
+  {"id":"worship-spirit-truth","name":"Worship in Spirit and Truth","description":"What the Bible says about worship, from the song at the Red Sea to the throne room in Revelation.","days":[
+    {"title":"Holy Ground","passages":[{"book":"EXO","startChapter":3,"endChapter":3,"startVerse":1,"endVerse":6}]},
+    {"title":"The Song of Moses","passages":[{"book":"EXO","startChapter":15,"endChapter":15,"startVerse":1,"endVerse":21}]},
+    {"title":"The Glory Fills the Tabernacle","passages":[{"book":"EXO","startChapter":40,"endChapter":40,"startVerse":34,"endVerse":38}]},
+    {"title":"David Dances Before the Lord","passages":[{"book":"2SA","startChapter":6,"endChapter":6,"startVerse":12,"endVerse":23}]},
+    {"title":"The Glory Fills the Temple","passages":[{"book":"2CH","startChapter":5,"endChapter":5}]},
+    {"title":"Isaiah Sees the Lord","passages":[{"book":"ISA","startChapter":6,"endChapter":6,"startVerse":1,"endVerse":8}]},
+    {"title":"Worship in the Splendor of Holiness","passages":[{"book":"PSA","startChapter":29,"endChapter":29}]},
+    {"title":"True Worshipers","passages":[{"book":"JHN","startChapter":4,"endChapter":4,"startVerse":19,"endVerse":26}]},
+    {"title":"Mary's Costly Worship","passages":[{"book":"JHN","startChapter":12,"endChapter":12,"startVerse":1,"endVerse":8}]},
+    {"title":"A Living Sacrifice","passages":[{"book":"ROM","startChapter":12,"endChapter":12,"startVerse":1,"endVerse":2}]},
+    {"title":"Psalms, Hymns and Spiritual Songs","passages":[{"book":"COL","startChapter":3,"endChapter":3,"startVerse":12,"endVerse":17}]},
+    {"title":"A Kingdom That Cannot Be Shaken","passages":[{"book":"HEB","startChapter":12,"endChapter":12,"startVerse":18,"endVerse":29}]},
+    {"title":"Holy, Holy, Holy","passages":[{"book":"REV","startChapter":4,"endChapter":4}]},
+    {"title":"Worthy Is the Lamb","passages":[{"book":"REV","startChapter":5,"endChapter":5}]}
+  ]},
+  {"id":"psalms-worship-leaders","name":"Psalms for Worship Leaders","description":"A month of praise and thanksgiving psalms, the songbook behind many of the songs we sing.","days":[
+    {"title":"Psalm 8: How Majestic Is Your Name","passages":[{"book":"PSA","startChapter":8,"endChapter":8}]},
+    {"title":"Psalm 16: Fullness of Joy","passages":[{"book":"PSA","startChapter":16,"endChapter":16}]},
+    {"title":"Psalm 18: The Lord Is My Rock","passages":[{"book":"PSA","startChapter":18,"endChapter":18}]},
+    {"title":"Psalm 19: The Heavens Declare","passages":[{"book":"PSA","startChapter":19,"endChapter":19}]},
+    {"title":"Psalm 23: The Lord Is My Shepherd","passages":[{"book":"PSA","startChapter":23,"endChapter":23}]},
+    {"title":"Psalm 24: Lift Up Your Heads","passages":[{"book":"PSA","startChapter":24,"endChapter":24}]},
+    {"title":"Psalm 27: The Lord Is My Light","passages":[{"book":"PSA","startChapter":27,"endChapter":27}]},
+    {"title":"Psalm 33: Sing a New Song","passages":[{"book":"PSA","startChapter":33,"endChapter":33}]},
+    {"title":"Psalm 34: Taste and See","passages":[{"book":"PSA","startChapter":34,"endChapter":34}]},
+    {"title":"Psalm 40: A New Song in My Mouth","passages":[{"book":"PSA","startChapter":40,"endChapter":40}]},
+    {"title":"Psalm 46: God Is Our Refuge","passages":[{"book":"PSA","startChapter":46,"endChapter":46}]},
+    {"title":"Psalm 47: Clap Your Hands","passages":[{"book":"PSA","startChapter":47,"endChapter":47}]},
+    {"title":"Psalm 63: Your Love Is Better Than Life","passages":[{"book":"PSA","startChapter":63,"endChapter":63}]},
+    {"title":"Psalm 66: Shout for Joy","passages":[{"book":"PSA","startChapter":66,"endChapter":66}]},
+    {"title":"Psalm 84: How Lovely Is Your Dwelling","passages":[{"book":"PSA","startChapter":84,"endChapter":84}]},
+    {"title":"Psalm 89: I Will Sing of Your Love Forever","passages":[{"book":"PSA","startChapter":89,"endChapter":89}]},
+    {"title":"Psalm 92: It Is Good to Give Thanks","passages":[{"book":"PSA","startChapter":92,"endChapter":92}]},
+    {"title":"Psalm 95: Come, Let Us Worship","passages":[{"book":"PSA","startChapter":95,"endChapter":95}]},
+    {"title":"Psalm 96: Declare His Glory","passages":[{"book":"PSA","startChapter":96,"endChapter":96}]},
+    {"title":"Psalm 98: Make a Joyful Noise","passages":[{"book":"PSA","startChapter":98,"endChapter":98}]},
+    {"title":"Psalm 100: Enter His Gates","passages":[{"book":"PSA","startChapter":100,"endChapter":100}]},
+    {"title":"Psalm 103: Bless the Lord, O My Soul","passages":[{"book":"PSA","startChapter":103,"endChapter":103}]},
+    {"title":"Psalm 104: How Many Are Your Works","passages":[{"book":"PSA","startChapter":104,"endChapter":104}]},
+    {"title":"Psalm 113: From the Rising of the Sun","passages":[{"book":"PSA","startChapter":113,"endChapter":113}]},
+    {"title":"Psalm 118: This Is the Day","passages":[{"book":"PSA","startChapter":118,"endChapter":118}]},
+    {"title":"Psalm 136: His Love Endures Forever","passages":[{"book":"PSA","startChapter":136,"endChapter":136}]},
+    {"title":"Psalm 139: You Have Searched Me","passages":[{"book":"PSA","startChapter":139,"endChapter":139}]},
+    {"title":"Psalm 145: Great Is the Lord","passages":[{"book":"PSA","startChapter":145,"endChapter":145}]},
+    {"title":"Psalm 146: Praise the Lord, O My Soul","passages":[{"book":"PSA","startChapter":146,"endChapter":146}]},
+    {"title":"Psalm 150: Let Everything That Has Breath","passages":[{"book":"PSA","startChapter":150,"endChapter":150}]}
+  ]},
+  {"id":"levites-temple-musicians","name":"The Levites and Temple Musicians","description":"How God set apart singers and musicians to lead His people in worship.","days":[
+    {"title":"Singers Appointed","passages":[{"book":"1CH","startChapter":15,"endChapter":15,"startVerse":16,"endVerse":28}]},
+    {"title":"David's Song of Thanks","passages":[{"book":"1CH","startChapter":16,"endChapter":16,"startVerse":1,"endVerse":36}]},
+    {"title":"Trained and Skilled in Music","passages":[{"book":"1CH","startChapter":25,"endChapter":25}]},
+    {"title":"Singing as One Voice","passages":[{"book":"2CH","startChapter":5,"endChapter":5}]},
+    {"title":"Singers Lead the Army","passages":[{"book":"2CH","startChapter":20,"endChapter":20,"startVerse":1,"endVerse":30}]},
+    {"title":"Worship Restored","passages":[{"book":"2CH","startChapter":29,"endChapter":29,"startVerse":20,"endVerse":36}]},
+    {"title":"Dedicating the Wall With Song","passages":[{"book":"NEH","startChapter":12,"endChapter":12,"startVerse":27,"endVerse":47}]}
+  ]},
+  {"id":"servant-leadership","name":"Servant Leadership","description":"Leading like Jesus: serving others, sharing the load, and shepherding God's people.","days":[
+    {"title":"The Son of Man Came to Serve","passages":[{"book":"MRK","startChapter":10,"endChapter":10,"startVerse":35,"endVerse":45}]},
+    {"title":"Jesus Washes Their Feet","passages":[{"book":"JHN","startChapter":13,"endChapter":13,"startVerse":1,"endVerse":17}]},
+    {"title":"The Mind of Christ","passages":[{"book":"PHP","startChapter":2,"endChapter":2,"startVerse":1,"endVerse":11}]},
+    {"title":"Moses Shares the Load","passages":[{"book":"EXO","startChapter":18,"endChapter":18,"startVerse":13,"endVerse":27}]},
+    {"title":"Be Strong and Courageous","passages":[{"book":"JOS","startChapter":1,"endChapter":1,"startVerse":1,"endVerse":9}]},
+    {"title":"Nehemiah Prays First","passages":[{"book":"NEH","startChapter":1,"endChapter":1}]},
+    {"title":"Building Together","passages":[{"book":"NEH","startChapter":4,"endChapter":4}]},
+    {"title":"Qualities of a Leader","passages":[{"book":"1TI","startChapter":3,"endChapter":3,"startVerse":1,"endVerse":13}]},
+    {"title":"A Good Soldier of Christ","passages":[{"book":"2TI","startChapter":2,"endChapter":2,"startVerse":1,"endVerse":15}]},
+    {"title":"Shepherd the Flock","passages":[{"book":"1PE","startChapter":5,"endChapter":5,"startVerse":1,"endVerse":11}]}
+  ]},
+  {"id":"spiritual-gifts","name":"Spiritual Gifts and Serving Together","description":"Every member has a gift, and every gift is for building up the body.","days":[
+    {"title":"Many Members, One Body","passages":[{"book":"ROM","startChapter":12,"endChapter":12,"startVerse":3,"endVerse":13}]},
+    {"title":"Gifts From One Spirit","passages":[{"book":"1CO","startChapter":12,"endChapter":12,"startVerse":1,"endVerse":11}]},
+    {"title":"The Body Needs Every Part","passages":[{"book":"1CO","startChapter":12,"endChapter":12,"startVerse":12,"endVerse":31}]},
+    {"title":"The Greatest Is Love","passages":[{"book":"1CO","startChapter":13,"endChapter":13}]},
+    {"title":"Build Up the Church","passages":[{"book":"1CO","startChapter":14,"endChapter":14,"startVerse":1,"endVerse":12}]},
+    {"title":"Equipping the Saints","passages":[{"book":"EPH","startChapter":4,"endChapter":4,"startVerse":1,"endVerse":16}]},
+    {"title":"Stewards of God's Grace","passages":[{"book":"1PE","startChapter":4,"endChapter":4,"startVerse":7,"endVerse":11}]}
+  ]},
+  {"id":"sermon-on-the-mount","name":"The Sermon on the Mount","description":"Matthew 5 to 7, a few verses a day: the heart of Jesus' teaching on life in His kingdom.","days":[
+    {"title":"The Beatitudes","passages":[{"book":"MAT","startChapter":5,"endChapter":5,"startVerse":1,"endVerse":12}]},
+    {"title":"Salt and Light","passages":[{"book":"MAT","startChapter":5,"endChapter":5,"startVerse":13,"endVerse":20}]},
+    {"title":"Anger, Lust and Divorce","passages":[{"book":"MAT","startChapter":5,"endChapter":5,"startVerse":21,"endVerse":32}]},
+    {"title":"Love Your Enemies","passages":[{"book":"MAT","startChapter":5,"endChapter":5,"startVerse":33,"endVerse":48}]},
+    {"title":"Giving and Prayer in Secret","passages":[{"book":"MAT","startChapter":6,"endChapter":6,"startVerse":1,"endVerse":15}]},
+    {"title":"Treasure in Heaven","passages":[{"book":"MAT","startChapter":6,"endChapter":6,"startVerse":16,"endVerse":24}]},
+    {"title":"Do Not Worry","passages":[{"book":"MAT","startChapter":6,"endChapter":6,"startVerse":25,"endVerse":34}]},
+    {"title":"Judge Not; Ask, Seek, Knock","passages":[{"book":"MAT","startChapter":7,"endChapter":7,"startVerse":1,"endVerse":12}]},
+    {"title":"The Narrow Gate","passages":[{"book":"MAT","startChapter":7,"endChapter":7,"startVerse":13,"endVerse":23}]},
+    {"title":"The Wise Builder","passages":[{"book":"MAT","startChapter":7,"endChapter":7,"startVerse":24,"endVerse":29}]}
+  ]},
+  {"id":"fruit-of-the-spirit","name":"Fruit of the Spirit","description":"One fruit from Galatians 5 each day, with a passage that shows it lived out.","days":[
+    {"title":"Walk by the Spirit","passages":[{"book":"GAL","startChapter":5,"endChapter":5,"startVerse":16,"endVerse":26}]},
+    {"title":"Love","passages":[{"book":"1JN","startChapter":4,"endChapter":4,"startVerse":7,"endVerse":21}]},
+    {"title":"Joy","passages":[{"book":"JHN","startChapter":15,"endChapter":15,"startVerse":9,"endVerse":17}]},
+    {"title":"Peace","passages":[{"book":"ISA","startChapter":26,"endChapter":26,"startVerse":1,"endVerse":12}]},
+    {"title":"Patience","passages":[{"book":"JAS","startChapter":5,"endChapter":5,"startVerse":7,"endVerse":11}]},
+    {"title":"Kindness","passages":[{"book":"LUK","startChapter":10,"endChapter":10,"startVerse":25,"endVerse":37}]},
+    {"title":"Goodness","passages":[{"book":"ROM","startChapter":12,"endChapter":12,"startVerse":9,"endVerse":21}]},
+    {"title":"Faithfulness","passages":[{"book":"LAM","startChapter":3,"endChapter":3,"startVerse":19,"endVerse":33}]},
+    {"title":"Gentleness","passages":[{"book":"MAT","startChapter":11,"endChapter":11,"startVerse":25,"endVerse":30}]},
+    {"title":"Self-Control","passages":[{"book":"1CO","startChapter":9,"endChapter":9,"startVerse":24,"endVerse":27}]}
+  ]},
+  {"id":"names-of-god","name":"Names of God","description":"Who God is, through the names He reveals in Scripture. Many of our songs are built on them.","days":[
+    {"title":"Elohim: The Creator","passages":[{"book":"GEN","startChapter":1,"endChapter":1}]},
+    {"title":"El Roi: The God Who Sees","passages":[{"book":"GEN","startChapter":16,"endChapter":16,"startVerse":1,"endVerse":13}]},
+    {"title":"El Shaddai: God Almighty","passages":[{"book":"GEN","startChapter":17,"endChapter":17,"startVerse":1,"endVerse":8}]},
+    {"title":"Jehovah Jireh: The Lord Will Provide","passages":[{"book":"GEN","startChapter":22,"endChapter":22,"startVerse":1,"endVerse":14}]},
+    {"title":"I AM WHO I AM","passages":[{"book":"EXO","startChapter":3,"endChapter":3,"startVerse":1,"endVerse":15}]},
+    {"title":"Jehovah Rapha: The Lord Who Heals","passages":[{"book":"EXO","startChapter":15,"endChapter":15,"startVerse":22,"endVerse":27}]},
+    {"title":"Jehovah Nissi: The Lord My Banner","passages":[{"book":"EXO","startChapter":17,"endChapter":17,"startVerse":8,"endVerse":16}]},
+    {"title":"Jehovah Shalom: The Lord Is Peace","passages":[{"book":"JDG","startChapter":6,"endChapter":6,"startVerse":11,"endVerse":24}]},
+    {"title":"Jehovah Sabaoth: The Lord of Hosts","passages":[{"book":"1SA","startChapter":17,"endChapter":17,"startVerse":41,"endVerse":50}]},
+    {"title":"Jehovah Raah: The Lord My Shepherd","passages":[{"book":"PSA","startChapter":23,"endChapter":23}]},
+    {"title":"Jehovah Tsidkenu: The Lord Our Righteousness","passages":[{"book":"JER","startChapter":23,"endChapter":23,"startVerse":1,"endVerse":8}]},
+    {"title":"Jehovah Shammah: The Lord Is There","passages":[{"book":"EZK","startChapter":48,"endChapter":48,"startVerse":30,"endVerse":35}]},
+    {"title":"Immanuel: God With Us","passages":[{"book":"MAT","startChapter":1,"endChapter":1,"startVerse":18,"endVerse":25}]},
+    {"title":"Abba: Father","passages":[{"book":"ROM","startChapter":8,"endChapter":8,"startVerse":12,"endVerse":17}]}
+  ]},
+  {"id":"proverbs-in-a-month","name":"Proverbs in a Month","description":"One chapter of Proverbs a day: everyday wisdom for words, work, money and relationships.","days":[
+    {"title":"Proverbs 1","passages":[{"book":"PRO","startChapter":1,"endChapter":1}]},
+    {"title":"Proverbs 2","passages":[{"book":"PRO","startChapter":2,"endChapter":2}]},
+    {"title":"Proverbs 3","passages":[{"book":"PRO","startChapter":3,"endChapter":3}]},
+    {"title":"Proverbs 4","passages":[{"book":"PRO","startChapter":4,"endChapter":4}]},
+    {"title":"Proverbs 5","passages":[{"book":"PRO","startChapter":5,"endChapter":5}]},
+    {"title":"Proverbs 6","passages":[{"book":"PRO","startChapter":6,"endChapter":6}]},
+    {"title":"Proverbs 7","passages":[{"book":"PRO","startChapter":7,"endChapter":7}]},
+    {"title":"Proverbs 8","passages":[{"book":"PRO","startChapter":8,"endChapter":8}]},
+    {"title":"Proverbs 9","passages":[{"book":"PRO","startChapter":9,"endChapter":9}]},
+    {"title":"Proverbs 10","passages":[{"book":"PRO","startChapter":10,"endChapter":10}]},
+    {"title":"Proverbs 11","passages":[{"book":"PRO","startChapter":11,"endChapter":11}]},
+    {"title":"Proverbs 12","passages":[{"book":"PRO","startChapter":12,"endChapter":12}]},
+    {"title":"Proverbs 13","passages":[{"book":"PRO","startChapter":13,"endChapter":13}]},
+    {"title":"Proverbs 14","passages":[{"book":"PRO","startChapter":14,"endChapter":14}]},
+    {"title":"Proverbs 15","passages":[{"book":"PRO","startChapter":15,"endChapter":15}]},
+    {"title":"Proverbs 16","passages":[{"book":"PRO","startChapter":16,"endChapter":16}]},
+    {"title":"Proverbs 17","passages":[{"book":"PRO","startChapter":17,"endChapter":17}]},
+    {"title":"Proverbs 18","passages":[{"book":"PRO","startChapter":18,"endChapter":18}]},
+    {"title":"Proverbs 19","passages":[{"book":"PRO","startChapter":19,"endChapter":19}]},
+    {"title":"Proverbs 20","passages":[{"book":"PRO","startChapter":20,"endChapter":20}]},
+    {"title":"Proverbs 21","passages":[{"book":"PRO","startChapter":21,"endChapter":21}]},
+    {"title":"Proverbs 22","passages":[{"book":"PRO","startChapter":22,"endChapter":22}]},
+    {"title":"Proverbs 23","passages":[{"book":"PRO","startChapter":23,"endChapter":23}]},
+    {"title":"Proverbs 24","passages":[{"book":"PRO","startChapter":24,"endChapter":24}]},
+    {"title":"Proverbs 25","passages":[{"book":"PRO","startChapter":25,"endChapter":25}]},
+    {"title":"Proverbs 26","passages":[{"book":"PRO","startChapter":26,"endChapter":26}]},
+    {"title":"Proverbs 27","passages":[{"book":"PRO","startChapter":27,"endChapter":27}]},
+    {"title":"Proverbs 28","passages":[{"book":"PRO","startChapter":28,"endChapter":28}]},
+    {"title":"Proverbs 29","passages":[{"book":"PRO","startChapter":29,"endChapter":29}]},
+    {"title":"Proverbs 30","passages":[{"book":"PRO","startChapter":30,"endChapter":30}]},
+    {"title":"Proverbs 31","passages":[{"book":"PRO","startChapter":31,"endChapter":31}]}
+  ]},
+  {"id":"resurrection-great-commission","name":"Resurrection to Pentecost","description":"From the empty tomb to the Great Commission and the coming of the Spirit. A follow-up to Holy Week.","days":[
+    {"title":"The Empty Tomb","passages":[{"book":"JHN","startChapter":20,"endChapter":20,"startVerse":1,"endVerse":18}]},
+    {"title":"The Road to Emmaus","passages":[{"book":"LUK","startChapter":24,"endChapter":24,"startVerse":13,"endVerse":35}]},
+    {"title":"Thomas Believes","passages":[{"book":"JHN","startChapter":20,"endChapter":20,"startVerse":19,"endVerse":31}]},
+    {"title":"Do You Love Me?","passages":[{"book":"JHN","startChapter":21,"endChapter":21,"startVerse":15,"endVerse":25}]},
+    {"title":"The Great Commission","passages":[{"book":"MAT","startChapter":28,"endChapter":28,"startVerse":16,"endVerse":20}]},
+    {"title":"Jesus Ascends","passages":[{"book":"ACT","startChapter":1,"endChapter":1,"startVerse":1,"endVerse":11}]},
+    {"title":"The Spirit Comes at Pentecost","passages":[{"book":"ACT","startChapter":2,"endChapter":2,"startVerse":1,"endVerse":41}]}
+  ]},
+  {"id":"new-believer-basics","name":"Starting the Christian Life","description":"The gospel and the first steps of following Jesus. Good for new believers and for anyone discipling one.","days":[
+    {"title":"All Have Sinned","passages":[{"book":"ROM","startChapter":3,"endChapter":3,"startVerse":9,"endVerse":26}]},
+    {"title":"God So Loved the World","passages":[{"book":"JHN","startChapter":3,"endChapter":3,"startVerse":1,"endVerse":21}]},
+    {"title":"The Gift of God","passages":[{"book":"ROM","startChapter":6,"endChapter":6,"startVerse":15,"endVerse":23}]},
+    {"title":"Saved by Grace Through Faith","passages":[{"book":"EPH","startChapter":2,"endChapter":2,"startVerse":1,"endVerse":10}]},
+    {"title":"Confess and Believe","passages":[{"book":"ROM","startChapter":10,"endChapter":10,"startVerse":8,"endVerse":17}]},
+    {"title":"A New Creation","passages":[{"book":"2CO","startChapter":5,"endChapter":5,"startVerse":14,"endVerse":21}]},
+    {"title":"No Condemnation","passages":[{"book":"ROM","startChapter":8,"endChapter":8,"startVerse":1,"endVerse":11}]},
+    {"title":"Know That You Have Eternal Life","passages":[{"book":"1JN","startChapter":5,"endChapter":5,"startVerse":9,"endVerse":15}]},
+    {"title":"Baptized Into Christ","passages":[{"book":"ROM","startChapter":6,"endChapter":6,"startVerse":1,"endVerse":14}]},
+    {"title":"Growing in God's Word","passages":[{"book":"2TI","startChapter":3,"endChapter":3,"startVerse":14,"endVerse":17}]},
+    {"title":"Talking With God","passages":[{"book":"MAT","startChapter":7,"endChapter":7,"startVerse":7,"endVerse":11}]},
+    {"title":"Belonging to the Church","passages":[{"book":"ACT","startChapter":2,"endChapter":2,"startVerse":42,"endVerse":47}]},
+    {"title":"Ready to Give an Answer","passages":[{"book":"1PE","startChapter":3,"endChapter":3,"startVerse":13,"endVerse":17}]},
+    {"title":"Living the New Life","passages":[{"book":"COL","startChapter":3,"endChapter":3,"startVerse":1,"endVerse":17}]}
+  ]},
+  {"id":"what-we-believe","name":"What We Believe","description":"The core truths of the Christian faith, one passage at a time.","days":[
+    {"title":"The Lord Is One","passages":[{"book":"DEU","startChapter":6,"endChapter":6,"startVerse":4,"endVerse":9}]},
+    {"title":"Father, Son and Holy Spirit","passages":[{"book":"MAT","startChapter":3,"endChapter":3,"startVerse":13,"endVerse":17}]},
+    {"title":"God the Creator","passages":[{"book":"ISA","startChapter":40,"endChapter":40,"startVerse":12,"endVerse":31}]},
+    {"title":"Scripture Is From God","passages":[{"book":"2PE","startChapter":1,"endChapter":1,"startVerse":16,"endVerse":21}]},
+    {"title":"The Fall of Man","passages":[{"book":"GEN","startChapter":3,"endChapter":3}]},
+    {"title":"The Word Became Flesh","passages":[{"book":"JHN","startChapter":1,"endChapter":1,"startVerse":1,"endVerse":18}]},
+    {"title":"Fully God, Fully Man","passages":[{"book":"HEB","startChapter":2,"endChapter":2,"startVerse":9,"endVerse":18}]},
+    {"title":"Christ Died for Our Sins","passages":[{"book":"1CO","startChapter":15,"endChapter":15,"startVerse":1,"endVerse":11}]},
+    {"title":"Justified by Faith","passages":[{"book":"ROM","startChapter":5,"endChapter":5,"startVerse":1,"endVerse":11}]},
+    {"title":"The Spirit Reveals God","passages":[{"book":"1CO","startChapter":2,"endChapter":2,"startVerse":6,"endVerse":16}]},
+    {"title":"The Church Is His Body","passages":[{"book":"EPH","startChapter":1,"endChapter":1,"startVerse":15,"endVerse":23}]},
+    {"title":"Jesus Will Come Again","passages":[{"book":"1TH","startChapter":4,"endChapter":4,"startVerse":13,"endVerse":18}]},
+    {"title":"The Final Judgment","passages":[{"book":"REV","startChapter":20,"endChapter":20,"startVerse":11,"endVerse":15}]},
+    {"title":"A New Heaven and a New Earth","passages":[{"book":"REV","startChapter":21,"endChapter":21,"startVerse":1,"endVerse":8}]}
+  ]},
+  {"id":"holy-spirit","name":"The Holy Spirit","description":"Who the Holy Spirit is and what He does in the life of every believer.","days":[
+    {"title":"The Promise of the Spirit","passages":[{"book":"JOL","startChapter":2,"endChapter":2,"startVerse":28,"endVerse":32}]},
+    {"title":"Born of the Spirit","passages":[{"book":"JHN","startChapter":3,"endChapter":3,"startVerse":1,"endVerse":8}]},
+    {"title":"Another Helper","passages":[{"book":"JHN","startChapter":14,"endChapter":14,"startVerse":15,"endVerse":26}]},
+    {"title":"He Will Guide You Into Truth","passages":[{"book":"JHN","startChapter":16,"endChapter":16,"startVerse":5,"endVerse":15}]},
+    {"title":"Power From on High","passages":[{"book":"ACT","startChapter":2,"endChapter":2,"startVerse":1,"endVerse":21}]},
+    {"title":"The Spirit Helps Us in Weakness","passages":[{"book":"ROM","startChapter":8,"endChapter":8,"startVerse":18,"endVerse":30}]},
+    {"title":"Sealed With the Spirit","passages":[{"book":"EPH","startChapter":1,"endChapter":1,"startVerse":11,"endVerse":14}]},
+    {"title":"Do Not Grieve the Spirit","passages":[{"book":"EPH","startChapter":4,"endChapter":4,"startVerse":25,"endVerse":32}]},
+    {"title":"Be Filled With the Spirit","passages":[{"book":"EPH","startChapter":5,"endChapter":5,"startVerse":15,"endVerse":21}]},
+    {"title":"Walk by the Spirit","passages":[{"book":"GAL","startChapter":5,"endChapter":5,"startVerse":16,"endVerse":26}]}
+  ]},
+  {"id":"spiritual-habits","name":"Growing Daily: Spiritual Habits","description":"The everyday habits that help a Christian grow: the Word, prayer, fasting, rest, fellowship and confession.","days":[
+    {"title":"Meditate Day and Night","passages":[{"book":"PSA","startChapter":1,"endChapter":1}]},
+    {"title":"Hide the Word in Your Heart","passages":[{"book":"PSA","startChapter":119,"endChapter":119,"startVerse":9,"endVerse":16}]},
+    {"title":"Your Word Is a Lamp","passages":[{"book":"PSA","startChapter":119,"endChapter":119,"startVerse":97,"endVerse":112}]},
+    {"title":"Jesus Rose Early to Pray","passages":[{"book":"MRK","startChapter":1,"endChapter":1,"startVerse":29,"endVerse":39}]},
+    {"title":"The Fast God Chooses","passages":[{"book":"ISA","startChapter":58,"endChapter":58,"startVerse":1,"endVerse":12}]},
+    {"title":"The Sabbath Was Made for Man","passages":[{"book":"MRK","startChapter":2,"endChapter":2,"startVerse":23,"endVerse":28}]},
+    {"title":"Do Not Neglect Meeting Together","passages":[{"book":"HEB","startChapter":10,"endChapter":10,"startVerse":19,"endVerse":25}]},
+    {"title":"Confess Your Sins","passages":[{"book":"1JN","startChapter":1,"endChapter":1}]},
+    {"title":"Give Thanks in Everything","passages":[{"book":"1TH","startChapter":5,"endChapter":5,"startVerse":12,"endVerse":24}]},
+    {"title":"Train Yourself for Godliness","passages":[{"book":"1TI","startChapter":4,"endChapter":4,"startVerse":6,"endVerse":16}]}
+  ]},
+  {"id":"baptism-communion","name":"Baptism and the Lord's Supper","description":"Why we are baptized and why we share the bread and the cup.","days":[
+    {"title":"Jesus Is Baptized","passages":[{"book":"MAT","startChapter":3,"endChapter":3,"startVerse":13,"endVerse":17}]},
+    {"title":"Repent and Be Baptized","passages":[{"book":"ACT","startChapter":2,"endChapter":2,"startVerse":37,"endVerse":41}]},
+    {"title":"The Ethiopian Is Baptized","passages":[{"book":"ACT","startChapter":8,"endChapter":8,"startVerse":26,"endVerse":40}]},
+    {"title":"Buried and Raised With Christ","passages":[{"book":"ROM","startChapter":6,"endChapter":6,"startVerse":1,"endVerse":14}]},
+    {"title":"The Passover Lamb","passages":[{"book":"EXO","startChapter":12,"endChapter":12,"startVerse":1,"endVerse":14}]},
+    {"title":"The Last Supper","passages":[{"book":"LUK","startChapter":22,"endChapter":22,"startVerse":7,"endVerse":23}]},
+    {"title":"Do This in Remembrance of Me","passages":[{"book":"1CO","startChapter":11,"endChapter":11,"startVerse":17,"endVerse":34}]}
+  ]},
+  {"id":"the-church","name":"The Church: God's Family","description":"What the church is, how it began, and how we live and love together as one body.","days":[
+    {"title":"Upon This Rock","passages":[{"book":"MAT","startChapter":16,"endChapter":16,"startVerse":13,"endVerse":20}]},
+    {"title":"The First Believers","passages":[{"book":"ACT","startChapter":2,"endChapter":2,"startVerse":42,"endVerse":47}]},
+    {"title":"Of One Heart and Soul","passages":[{"book":"ACT","startChapter":4,"endChapter":4,"startVerse":32,"endVerse":37}]},
+    {"title":"Servants Chosen to Help","passages":[{"book":"ACT","startChapter":6,"endChapter":6,"startVerse":1,"endVerse":7}]},
+    {"title":"One New People","passages":[{"book":"EPH","startChapter":2,"endChapter":2,"startVerse":11,"endVerse":22}]},
+    {"title":"That They May Be One","passages":[{"book":"JHN","startChapter":17,"endChapter":17,"startVerse":20,"endVerse":26}]},
+    {"title":"If Your Brother Sins","passages":[{"book":"MAT","startChapter":18,"endChapter":18,"startVerse":15,"endVerse":20}]},
+    {"title":"Bear One Another's Burdens","passages":[{"book":"GAL","startChapter":6,"endChapter":6,"startVerse":1,"endVerse":10}]},
+    {"title":"Love One Another","passages":[{"book":"1JN","startChapter":3,"endChapter":3,"startVerse":11,"endVerse":24}]},
+    {"title":"The Bride of the Lamb","passages":[{"book":"REV","startChapter":19,"endChapter":19,"startVerse":6,"endVerse":9}]}
+  ]},
+  {"id":"family-relationships","name":"Family and Relationships","description":"God's design for marriage, parents and children, friendship and purity.","days":[
+    {"title":"Made for Each Other","passages":[{"book":"GEN","startChapter":2,"endChapter":2,"startVerse":18,"endVerse":25}]},
+    {"title":"Husbands and Wives","passages":[{"book":"EPH","startChapter":5,"endChapter":5,"startVerse":21,"endVerse":33}]},
+    {"title":"Children and Parents","passages":[{"book":"EPH","startChapter":6,"endChapter":6,"startVerse":1,"endVerse":4}]},
+    {"title":"Teach Them to Your Children","passages":[{"book":"DEU","startChapter":6,"endChapter":6,"startVerse":1,"endVerse":9}]},
+    {"title":"Unless the Lord Builds the House","passages":[{"book":"PSA","startChapter":127,"endChapter":127}]},
+    {"title":"A Wife of Noble Character","passages":[{"book":"PRO","startChapter":31,"endChapter":31,"startVerse":10,"endVerse":31}]},
+    {"title":"Love Is Patient","passages":[{"book":"1CO","startChapter":13,"endChapter":13}]},
+    {"title":"Forgive as the Lord Forgave You","passages":[{"book":"COL","startChapter":3,"endChapter":3,"startVerse":12,"endVerse":21}]},
+    {"title":"A Friend Closer Than a Brother","passages":[{"book":"1SA","startChapter":18,"endChapter":18,"startVerse":1,"endVerse":4}]},
+    {"title":"Called to Purity","passages":[{"book":"1TH","startChapter":4,"endChapter":4,"startVerse":1,"endVerse":8}]}
+  ]},
+  {"id":"money-work-generosity","name":"Money, Work and Generosity","description":"Being faithful with what God gives: tithing, giving, contentment and honest work.","days":[
+    {"title":"The Earth Is the Lord's","passages":[{"book":"PSA","startChapter":24,"endChapter":24}]},
+    {"title":"Bring the Whole Tithe","passages":[{"book":"MAL","startChapter":3,"endChapter":3,"startVerse":6,"endVerse":12}]},
+    {"title":"The Diligent Ant","passages":[{"book":"PRO","startChapter":6,"endChapter":6,"startVerse":6,"endVerse":11}]},
+    {"title":"The Rich Young Ruler","passages":[{"book":"MRK","startChapter":10,"endChapter":10,"startVerse":17,"endVerse":31}]},
+    {"title":"The Rich Fool","passages":[{"book":"LUK","startChapter":12,"endChapter":12,"startVerse":13,"endVerse":21}]},
+    {"title":"The Parable of the Talents","passages":[{"book":"MAT","startChapter":25,"endChapter":25,"startVerse":14,"endVerse":30}]},
+    {"title":"The Widow's Offering","passages":[{"book":"MRK","startChapter":12,"endChapter":12,"startVerse":41,"endVerse":44}]},
+    {"title":"A Cheerful Giver","passages":[{"book":"2CO","startChapter":9,"endChapter":9,"startVerse":6,"endVerse":15}]},
+    {"title":"Contentment Is Great Gain","passages":[{"book":"1TI","startChapter":6,"endChapter":6,"startVerse":6,"endVerse":19}]},
+    {"title":"Work as for the Lord","passages":[{"book":"COL","startChapter":3,"endChapter":3,"startVerse":22,"endVerse":25}]}
+  ]},
+  {"id":"sharing-your-faith","name":"Sharing Your Faith","description":"How Jesus and the early church shared the good news, and how we can too.","days":[
+    {"title":"Fishers of Men","passages":[{"book":"MRK","startChapter":1,"endChapter":1,"startVerse":14,"endVerse":20}]},
+    {"title":"The Harvest Is Plentiful","passages":[{"book":"MAT","startChapter":9,"endChapter":9,"startVerse":35,"endVerse":38}]},
+    {"title":"Peter Preaches Jesus","passages":[{"book":"ACT","startChapter":3,"endChapter":3,"startVerse":11,"endVerse":26}]},
+    {"title":"Philip and the Ethiopian","passages":[{"book":"ACT","startChapter":8,"endChapter":8,"startVerse":26,"endVerse":40}]},
+    {"title":"Paul in Athens","passages":[{"book":"ACT","startChapter":17,"endChapter":17,"startVerse":16,"endVerse":34}]},
+    {"title":"Ambassadors for Christ","passages":[{"book":"2CO","startChapter":5,"endChapter":5,"startVerse":11,"endVerse":21}]},
+    {"title":"Ready to Give an Answer","passages":[{"book":"1PE","startChapter":3,"endChapter":3,"startVerse":13,"endVerse":17}]}
+  ]},
+  {"id":"identity-in-christ","name":"Who I Am in Christ","description":"What God says is true of you once you belong to Jesus.","days":[
+    {"title":"Chosen and Adopted","passages":[{"book":"EPH","startChapter":1,"endChapter":1,"startVerse":3,"endVerse":14}]},
+    {"title":"Children of God","passages":[{"book":"1JN","startChapter":3,"endChapter":3,"startVerse":1,"endVerse":10}]},
+    {"title":"Fearfully and Wonderfully Made","passages":[{"book":"PSA","startChapter":139,"endChapter":139,"startVerse":1,"endVerse":18}]},
+    {"title":"A Chosen People","passages":[{"book":"1PE","startChapter":2,"endChapter":2,"startVerse":4,"endVerse":10}]},
+    {"title":"Crucified With Christ","passages":[{"book":"GAL","startChapter":2,"endChapter":2,"startVerse":15,"endVerse":21}]},
+    {"title":"God's Workmanship","passages":[{"book":"EPH","startChapter":2,"endChapter":2,"startVerse":1,"endVerse":10}]},
+    {"title":"Nothing Can Separate Us","passages":[{"book":"ROM","startChapter":8,"endChapter":8,"startVerse":31,"endVerse":39}]}
+  ]},
+  {"id":"standing-firm","name":"Standing Firm in Spiritual Battle","description":"Temptation, the enemy, and the armor God gives us to stand.","days":[
+    {"title":"Jesus Is Tempted","passages":[{"book":"MAT","startChapter":4,"endChapter":4,"startVerse":1,"endVerse":11}]},
+    {"title":"A Way of Escape","passages":[{"book":"1CO","startChapter":10,"endChapter":10,"startVerse":1,"endVerse":13}]},
+    {"title":"Resist the Devil","passages":[{"book":"JAS","startChapter":4,"endChapter":4,"startVerse":1,"endVerse":10}]},
+    {"title":"Your Adversary the Devil","passages":[{"book":"1PE","startChapter":5,"endChapter":5,"startVerse":6,"endVerse":11}]},
+    {"title":"Weapons Not of This World","passages":[{"book":"2CO","startChapter":10,"endChapter":10,"startVerse":1,"endVerse":6}]},
+    {"title":"The Armor of God","passages":[{"book":"EPH","startChapter":6,"endChapter":6,"startVerse":10,"endVerse":20}]},
+    {"title":"Greater Is He in You","passages":[{"book":"1JN","startChapter":4,"endChapter":4,"startVerse":1,"endVerse":6}]}
+  ]},
+  {"id":"big-story-of-the-bible","name":"The Big Story of the Bible","description":"Genesis to Revelation in 30 key chapters, to see how the whole Bible fits together in Jesus.","days":[
+    {"title":"In the Beginning","passages":[{"book":"GEN","startChapter":1,"endChapter":1}]},
+    {"title":"The Fall","passages":[{"book":"GEN","startChapter":3,"endChapter":3}]},
+    {"title":"Noah and the Flood","passages":[{"book":"GEN","startChapter":6,"endChapter":6,"startVerse":5,"endVerse":22}]},
+    {"title":"The Call of Abraham","passages":[{"book":"GEN","startChapter":12,"endChapter":12,"startVerse":1,"endVerse":9}]},
+    {"title":"The Burning Bush","passages":[{"book":"EXO","startChapter":3,"endChapter":3}]},
+    {"title":"The Passover","passages":[{"book":"EXO","startChapter":12,"endChapter":12}]},
+    {"title":"Crossing the Red Sea","passages":[{"book":"EXO","startChapter":14,"endChapter":14}]},
+    {"title":"The Ten Commandments","passages":[{"book":"EXO","startChapter":20,"endChapter":20,"startVerse":1,"endVerse":21}]},
+    {"title":"The Walls of Jericho","passages":[{"book":"JOS","startChapter":6,"endChapter":6}]},
+    {"title":"A Cycle of Turning Away","passages":[{"book":"JDG","startChapter":2,"endChapter":2}]},
+    {"title":"Israel Asks for a King","passages":[{"book":"1SA","startChapter":8,"endChapter":8}]},
+    {"title":"A Kingdom Forever","passages":[{"book":"2SA","startChapter":7,"endChapter":7}]},
+    {"title":"Solomon Dedicates the Temple","passages":[{"book":"1KI","startChapter":8,"endChapter":8,"startVerse":1,"endVerse":30}]},
+    {"title":"The Kingdom Divides","passages":[{"book":"1KI","startChapter":12,"endChapter":12,"startVerse":1,"endVerse":24}]},
+    {"title":"Elijah on Mount Carmel","passages":[{"book":"1KI","startChapter":18,"endChapter":18,"startVerse":20,"endVerse":39}]},
+    {"title":"Israel Goes Into Exile","passages":[{"book":"2KI","startChapter":17,"endChapter":17,"startVerse":1,"endVerse":23}]},
+    {"title":"Jerusalem Falls","passages":[{"book":"2KI","startChapter":25,"endChapter":25,"startVerse":1,"endVerse":21}]},
+    {"title":"A New Covenant","passages":[{"book":"JER","startChapter":31,"endChapter":31,"startVerse":23,"endVerse":37}]},
+    {"title":"Coming Home","passages":[{"book":"EZR","startChapter":1,"endChapter":1}]},
+    {"title":"The Suffering Servant","passages":[{"book":"ISA","startChapter":53,"endChapter":53}]},
+    {"title":"Jesus Is Born","passages":[{"book":"LUK","startChapter":2,"endChapter":2,"startVerse":1,"endVerse":20}]},
+    {"title":"Jesus Begins His Ministry","passages":[{"book":"MRK","startChapter":1,"endChapter":1,"startVerse":1,"endVerse":20}]},
+    {"title":"Lost and Found","passages":[{"book":"LUK","startChapter":15,"endChapter":15}]},
+    {"title":"The Cross","passages":[{"book":"MRK","startChapter":15,"endChapter":15}]},
+    {"title":"The Risen Lord","passages":[{"book":"LUK","startChapter":24,"endChapter":24,"startVerse":1,"endVerse":12}]},
+    {"title":"The Church Is Born","passages":[{"book":"ACT","startChapter":2,"endChapter":2,"startVerse":1,"endVerse":41}]},
+    {"title":"Saul Meets Jesus","passages":[{"book":"ACT","startChapter":9,"endChapter":9,"startVerse":1,"endVerse":22}]},
+    {"title":"Peace With God","passages":[{"book":"ROM","startChapter":5,"endChapter":5}]},
+    {"title":"All Things New","passages":[{"book":"REV","startChapter":21,"endChapter":21}]},
+    {"title":"Come, Lord Jesus","passages":[{"book":"REV","startChapter":22,"endChapter":22}]}
   ]}
 ]
