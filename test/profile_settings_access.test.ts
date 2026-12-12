@@ -39,7 +39,7 @@ test('Back walks Bible to Profile to Schedules, and swipes stay within the botto
 
 test('one notification bell: header only, hidden on Bible and Settings pages; reminder settings live in Settings',()=>{
  const app=readFileSync('src/App.tsx','utf8');
- assert.match(app,/onOpenNotifications=\{offlineReadOnly \|\| currentTab === 'outlines' \|\| \(currentTab === 'settings' && profileView === 'settings'\) \? undefined/);
+ assert.match(app,/onOpenNotifications=\{offlineReadOnly \|\| currentTab === 'outlines' \|\| \(currentTab === 'settings' && profileView !== 'home'\) \? undefined/);
  const profile=readFileSync('src/components/ProfileHome.tsx','utf8');
  assert.doesNotMatch(profile,/>Notifications<\/button>/);
  const settings=readFileSync('src/components/SettingsTab.tsx','utf8');
