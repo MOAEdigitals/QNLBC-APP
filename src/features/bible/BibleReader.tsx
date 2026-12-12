@@ -394,13 +394,19 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   // When the selection clears, the sheet stays a moment (showing the last reference) so it can slide down smoothly.
   const [barExit, setBarExit] = useState<string | null>(null);
   const lastCaption = useRef('');
+  // Switch to the leaving state in the same render the selection clears. Waiting for an effect left one frame with
+  // no sheet, so it vanished, rose again and then slid down (Marius, Dec 12: "parang nag-glitch").
+  const [wasPicking, setWasPicking] = useState(picking);
+  if (wasPicking !== picking) {
+    setWasPicking(picking);
+    setBarExit(!picking && lastCaption.current ? lastCaption.current : null);
+  }
   if (picking) lastCaption.current = pickedCaption;
   useEffect(() => {
-    if (picking || !lastCaption.current) { setBarExit(null); return; }
-    setBarExit(lastCaption.current);
-    const timer = window.setTimeout(() => setBarExit(null), 280);
+    if (barExit === null) return;
+    const timer = window.setTimeout(() => setBarExit(null), 300);
     return () => window.clearTimeout(timer);
-  }, [picking]);
+  }, [barExit]);
   function openStudy() {
     if (!pickedSorted.length) return;
     studyNext.current = true;
