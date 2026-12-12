@@ -165,6 +165,27 @@ const VOCAL_PART_OPTIONS: VocalPartLabel[] = [
   'Custom',
 ];
 
+// Upcoming rows are split by month, each with a month separator (Marius, Dec 12 2026).
+function monthSections<T>(items: T[], dateOf: (item: T) => string | undefined, renderGroup: (items: T[]) => React.ReactNode, lead?: { date: string; node: React.ReactNode }) {
+  const groups = new Map<string, T[]>();
+  if (lead) groups.set(lead.date.slice(0, 7), []);
+  for (const item of items) {
+    const key = (dateOf(item) || '').slice(0, 7);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(item);
+  }
+  return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([key, entries]) => {
+    const valid = /^\d{4}-\d{2}$/.test(key);
+    const label = valid ? new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'No date';
+    const leadHere = lead && lead.date.slice(0, 7) === key;
+    return <section key={`month-${key}`} aria-label={label} data-upcoming-month={key}>
+      <div className="sched-month" role="heading" aria-level={3}><span>{label}</span><i aria-hidden="true" /></div>
+      {leadHere && lead!.node}
+      {entries.length > 0 && <div className={leadHere ? 'mt-2' : undefined}>{renderGroup(entries)}</div>}
+    </section>;
+  });
+}
+
 export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
   birthdays = [],
   onLoadBirthdays,
@@ -1740,7 +1761,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
     catch { /* The database deletion has already completed. */ }
   };
 
-  // Song numbers render as rows in one grouped list (Coming up / Done), like Profile (Marius, Dec 12 2026).
+  // Song numbers render as rows in month sections, then Done month folds, like Profile (Marius, Dec 12 2026).
   const renderScheduleGroup = (items: SpecialNumberEntry[], completed = false) => {
     let month = '';
     return <div className="sched-group">{items.flatMap((item, index) => {
@@ -2014,7 +2035,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                   const upcoming = filteredScheduleEntries.filter(item => item.status !== 'completed' && !isPastDate(item.scheduledDate));
                   const done = filteredScheduleEntries.filter(item => item.status === 'completed' || isPastDate(item.scheduledDate));
                   return <>
-                    {upcoming.length > 0 && <section aria-label="Coming up"><h3 className="sched-section">Coming up</h3>{renderScheduleGroup(upcoming)}</section>}
+                    {monthSections(upcoming, item => item.scheduledDate, items => renderScheduleGroup(items, true))}
                     {done.length > 0 && <section aria-label="Done"><h3 className="sched-section">Done</h3><div className="sched-done">{completedMonthList(done, item => item.scheduledDate, items => renderScheduleGroup(items, true), { kind: 'song-numbers', count: ['song', 'songs'], reveal: !!scheduleSearchQuery.trim(), revealDate: filteredScheduleEntries.find(item => item.id === selectedEntryId)?.scheduledDate })}</div></section>}
                   </>;
                 })()}
@@ -2508,7 +2529,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                 const upcoming = filteredChoirEntries.filter(entry => !(entry.isDone || (isPastDate(entry.date) && !isToday(entry.date)))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
                 const done = filteredChoirEntries.filter(entry => entry.isDone || (isPastDate(entry.date) && !isToday(entry.date)));
                 return <>
-                  {(upcoming.length > 0 || addChoirPrompt) && <section aria-label="Coming up"><h3 className="sched-section">Coming up</h3>{addChoirPrompt}{upcoming.length > 0 && <div className={addChoirPrompt ? 'mt-2' : undefined}>{renderChoirGroup(upcoming)}</div>}</section>}
+                  {monthSections(upcoming, entry => entry.date, items => renderChoirGroup(items, true), addChoirPrompt ? { date: nextChoirSunday, node: addChoirPrompt } : undefined)}
                   {done.length > 0 && <section aria-label="Done"><h3 className="sched-section">Done</h3><div className="sched-done">{completedMonthList(done, entry => entry.date, items => renderChoirGroup(items, true), { kind: 'choir', count: ['song', 'songs'], reveal: !!choirSearchQuery.trim(), revealDate: filteredChoirEntries.find(item => item.id === selectedChoirId)?.date })}</div></section>}
                 </>;
               })()}

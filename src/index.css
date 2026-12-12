@@ -558,3 +558,6 @@ body:has(.ui-form-screen, .ui-viewport-screen, .ui-picker-viewport, .ui-bottom-s
 .sched-add { display: flex; width: 100%; align-items: center; gap: .75rem; padding: .75rem .875rem; border: 1.5px dashed var(--ui-border); border-radius: 1rem; background: transparent; color: var(--ui-accent); font-size: .9375rem; font-weight: 600; text-align: left; cursor: pointer; }
 .sched-add-plus { display: flex; width: 2rem; height: 2rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: .625rem; background: color-mix(in srgb, var(--ui-primary) 15%, transparent); font-size: 1.25rem; line-height: 1; }
 .qnlbc-app .special-screen .sched-row[data-past], .dark .qnlbc-app .special-screen .sched-row[data-past] { background-color: transparent; border-color: var(--ui-border); }
+.sched-month { display: flex; align-items: center; gap: .75rem; margin: 0 .25rem .5rem; }
+.sched-month > span { flex-shrink: 0; font-size: .875rem; font-weight: 700; }
+.sched-month > i { height: 1px; flex: 1; background: var(--ui-border); }
