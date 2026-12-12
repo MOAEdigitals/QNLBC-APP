@@ -8,18 +8,28 @@ import { useBackLayer } from '../../hooks/useBackLayer';
 // toggle remembered per account. Opening a plan always shows its days as a grid of numbered circles.
 type Layout = 'list' | 'grid';
 type Plan = typeof readingPlans[number];
-type Topic = 'Jesus' | 'Stories' | 'People' | 'Prophets' | 'Prayer' | 'Church' | 'Seasons';
-const topics: Topic[] = ['Jesus', 'Stories', 'People', 'Prophets', 'Prayer', 'Church', 'Seasons'];
+type Topic = 'Basics' | 'Jesus' | 'Worship' | 'Growing' | 'Stories' | 'People' | 'Prophets' | 'Prayer' | 'Church' | 'Seasons';
+const topics: Topic[] = ['Basics', 'Jesus', 'Worship', 'Growing', 'Stories', 'People', 'Prophets', 'Prayer', 'Church', 'Seasons'];
 const planTopic: Record<string, Topic> = {
   john: 'Jesus', parables: 'Jesus', 'seven-words': 'Jesus', 'miracles-of-jesus': 'Jesus', gospels: 'Jesus',
   joseph: 'Stories', moses: 'Stories', ruth: 'Stories', daniel: 'Stories', jonah: 'Stories', david: 'Stories',
   'characters-major': 'People', 'characters-minor': 'People', 'women-of-the-bible': 'People',
   prophets: 'Prophets', 'prophets-historical': 'Prophets', 'messianic-prophecies': 'Prophets',
   psalms: 'Prayer', prayer: 'Prayer', acts: 'Church', 'pauls-letters': 'Church', 'holy-week': 'Seasons', advent: 'Seasons',
+  // Added Dec 12 (Marius): worship-team plans plus foundations every Christian should know.
+  'new-believer-basics': 'Basics', 'what-we-believe': 'Basics', 'holy-spirit': 'Basics', 'baptism-communion': 'Basics', 'big-story-of-the-bible': 'Basics',
+  'sermon-on-the-mount': 'Jesus', 'resurrection-great-commission': 'Seasons',
+  'worship-spirit-truth': 'Worship', 'psalms-worship-leaders': 'Worship', 'levites-temple-musicians': 'Worship', 'names-of-god': 'Worship',
+  'servant-leadership': 'Growing', 'fruit-of-the-spirit': 'Growing', 'proverbs-in-a-month': 'Growing', 'spiritual-habits': 'Growing',
+  'family-relationships': 'Growing', 'money-work-generosity': 'Growing', 'sharing-your-faith': 'Growing', 'identity-in-christ': 'Growing', 'standing-firm': 'Growing',
+  'spiritual-gifts': 'Church', 'the-church': 'Church',
 };
 const topicOf = (plan: Plan): Topic => planTopic[plan.id] ?? 'Stories';
 // Cover colours by topic; ring is the progress colour drawn on that cover.
 const topicStyle: Record<Topic, { cover: string; ring: string; solid: string }> = {
+  Basics: { cover: 'from-emerald-700 to-emerald-900', ring: '#6ee7b7', solid: 'bg-emerald-700' },
+  Worship: { cover: 'from-fuchsia-700 to-purple-900', ring: '#f0abfc', solid: 'bg-fuchsia-700' },
+  Growing: { cover: 'from-lime-700 to-green-900', ring: '#bef264', solid: 'bg-lime-700' },
   Jesus: { cover: 'from-teal-700 to-teal-900', ring: '#5eead4', solid: 'bg-teal-700' },
   Stories: { cover: 'from-amber-700 to-amber-900', ring: '#fcd34d', solid: 'bg-amber-700' },
   People: { cover: 'from-orange-700 to-rose-900', ring: '#fdba74', solid: 'bg-orange-700' },

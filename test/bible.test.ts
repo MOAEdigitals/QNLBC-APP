@@ -102,7 +102,7 @@ test('the daily calendar contains 365 distinct verses in both required translati
 
 test('every reading plan has titles and valid passage boundaries in the bundled translations', () => {
   assert.equal(new Set(readingPlans.map(plan => plan.id)).size, readingPlans.length);
-  assert.equal(readingPlans.length, 23);
+  assert.equal(readingPlans.length, 45);
   const texts = bibleVersions.map(version => readBible(version.id));
   for (const plan of readingPlans) {
     for (const { title, passages } of plan.days) {
