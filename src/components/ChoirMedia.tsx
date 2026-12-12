@@ -39,7 +39,7 @@ export function ChoirMedia({ entry, currentUser, onSave }: { entry: ChoirEntry; 
   }
   useBackLayer(adding, () => { if (!lock.current) setAdding(false); });
   return <section className="space-y-3" aria-label="Choir media">
-    <div className="space-y-2">{files.map(item => <div key={item.id} className="flex gap-2 items-center rounded-xl border border-slate-200 dark:border-slate-700 p-2">
+    <div className="space-y-2">{files.map(item => <div key={item.id} className="flex gap-2 items-center py-1">
       <button type="button" aria-label={`Play ${item.title}`} aria-pressed={activeId === item.id} onClick={() => setActiveId(activeId === item.id ? null : item.id)} className="flex-1 min-w-0 flex items-center gap-3 text-left p-1"><Play className="w-4 h-4 shrink-0" /><span className="min-w-0"><span className="block text-sm font-semibold">{item.part}</span>{item.title !== item.part && <span className="block text-xs truncate">{item.title}</span>}</span></button>
       {canDelete && <button type="button" disabled={saving} aria-label={`Delete ${item.title} attachment`} className="p-2 text-rose-500" onClick={async () => { if ((await confirmAction(`Delete “${item.title}” attachment?`)) && await persist(files.filter(file => file.id !== item.id))) { if (activeId === item.id) setActiveId(null); } }}><Trash2 className="w-4 h-4" /></button>}
     </div>)}</div>
@@ -47,7 +47,7 @@ export function ChoirMedia({ entry, currentUser, onSave }: { entry: ChoirEntry; 
       {!isManagedMediaUrl(active.url) && <a href={active.url} target="_blank" rel="noopener noreferrer" className="inline-flex gap-1 items-center text-xs text-indigo-600 dark:text-indigo-300"><ExternalLink className="w-3 h-3" />Open link</a>}
     </div>}
     {error && <p role="alert" className="text-sm text-rose-500">{error}</p>}
-    {canEdit && onSave && (adding ? <form onSubmit={add} className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+    {canEdit && onSave && (adding ? <form onSubmit={add} className="space-y-3">
       <div className="flex justify-between items-center"><span className="text-sm font-semibold">Add attachment</span><button type="button" disabled={saving} aria-label="Close attachment form" onClick={() => setAdding(false)}><X className="w-4 h-4" /></button></div>
       <label className="block text-sm">Part<SheetSelect disabled={saving} value={part} onChange={e => setPart(e.target.value)} className="block w-full p-2 rounded-lg border dark:bg-slate-800">{parts.map(value => <option key={value}>{value}</option>)}</SheetSelect></label>
       <label className="block text-sm">Title (optional)<input disabled={saving} value={title} onChange={e => setTitle(e.target.value)} className="block w-full p-2 rounded-lg border dark:bg-slate-800" /></label>
