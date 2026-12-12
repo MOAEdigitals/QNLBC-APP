@@ -29,6 +29,7 @@ const colors = {
   blue: 'bible-hl-blue bg-[#0eaacb]/30',
   pink: 'bible-hl-pink bg-[#e0559f]/30',
 };
+const headerBottom = () => Math.max(0, document.querySelector<HTMLElement>('[data-app-header]')?.getBoundingClientRect().bottom ?? 0);
 const chipFill: Record<string, string> = { yellow: 'bg-[#cbc90b]/60', green: 'bg-[#51cc65]/55', blue: 'bg-[#0eaacb]/55', pink: 'bg-[#e0559f]/55' };
 type Mark = LocalMark;
 type QueuedVerse = { ref: VerseRef; active: boolean; id: string };
@@ -113,6 +114,9 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const [notice, setNotice] = useState('');
   const [localError, setLocalError] = useState('');
   const [jump, setJump] = useState<VerseRef | null>(() => reading.position.verse > 1 ? reading.position : null);
+  // A verse opened from elsewhere (Topics, My Study, a plan, a notification) glows briefly once it is on screen.
+  const flashNext = useRef(false);
+  const [flashId, setFlashId] = useState<string | null>(null);
   const [image, setImage] = useState<{ key: string; file: File } | null>(null);
   const [preparingImage, setPreparingImage] = useState(false);
   const syncBusy = useRef(false);
@@ -163,6 +167,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     setPassageTitle(title);
     setOpenVerse(null);
     setMode('Reader');
+    flashNext.current = position.verse > 1;
     setJump(position);
   }
 
@@ -184,6 +189,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     setPassageTitle('');
     setReturnTo(null);
     setMode('Reader');
+    flashNext.current = openRequest.ref.verse > 1;
     setJump(openRequest.ref);
     onRequestHandled?.();
   }, [openRequest, onRequestHandled]);
@@ -269,11 +275,37 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     const frame = requestAnimationFrame(() => {
       const id = referenceKey(jump);
       const chapter = document.getElementById('bible-chapter');
-      (jump.verse === 1 ? chapter : document.getElementById(`bible-verse-${id}`) ?? chapter)?.scrollIntoView?.({ block: 'start' });
+      // Scroll so the verse sits just under the app header (whatever its height), not hidden behind it.
+      const target = jump.verse === 1 ? chapter : document.getElementById(`bible-verse-${id}`) ?? chapter;
+      if (target) window.scrollTo({ top: Math.max(0, target.getBoundingClientRect().top + window.scrollY - headerBottom() - 8) });
+      if (flashNext.current) setFlashId(id);
+      flashNext.current = false;
       setJump(null);
     });
     return () => cancelAnimationFrame(frame);
   }, [jump, bible, mode]);
+  useEffect(() => {
+    if (!flashId) return;
+    const timer = window.setTimeout(() => setFlashId(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [flashId]);
+  // Opening the Bible resumes where you stopped (Marius, Dec 12): the first verse at the top of the screen is
+  // remembered as you scroll, not only the verse you last tapped.
+  useEffect(() => {
+    if (mode !== 'Reader' || !bible) return;
+    let timer = 0;
+    const onScroll = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const line = headerBottom() + 16;
+        const shown = [...document.querySelectorAll<HTMLElement>('[id^="bible-verse-"]')].find(item => item.getBoundingClientRect().bottom > line);
+        const verse = shown ? Number(shown.id.split('.').pop()) : 0;
+        if (verse) setReading(current => current.position.verse === verse ? current : { ...current, position: { ...current.position, verse } });
+      }, 350);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { window.clearTimeout(timer); window.removeEventListener('scroll', onScroll); };
+  }, [mode, bible]);
 
 
   function mark(position: VerseRef, changes: Partial<Mark>) {
@@ -362,13 +394,19 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   // When the selection clears, the sheet stays a moment (showing the last reference) so it can slide down smoothly.
   const [barExit, setBarExit] = useState<string | null>(null);
   const lastCaption = useRef('');
+  // Switch to the leaving state in the same render the selection clears. Waiting for an effect left one frame with
+  // no sheet, so it vanished, rose again and then slid down (Marius, Dec 12: "parang nag-glitch").
+  const [wasPicking, setWasPicking] = useState(picking);
+  if (wasPicking !== picking) {
+    setWasPicking(picking);
+    setBarExit(!picking && lastCaption.current ? lastCaption.current : null);
+  }
   if (picking) lastCaption.current = pickedCaption;
   useEffect(() => {
-    if (picking || !lastCaption.current) { setBarExit(null); return; }
-    setBarExit(lastCaption.current);
-    const timer = window.setTimeout(() => setBarExit(null), 280);
+    if (barExit === null) return;
+    const timer = window.setTimeout(() => setBarExit(null), 300);
     return () => window.clearTimeout(timer);
-  }, [picking]);
+  }, [barExit]);
   function openStudy() {
     if (!pickedSorted.length) return;
     studyNext.current = true;
@@ -522,7 +560,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
           const id = referenceKey({ ...ref, verse: number });
           const item = reading.marks[id];
           const underline = lineFor(picked.includes(number));
-          return <article id={`bible-verse-${id}`} key={id} data-current-verse={activeRef === id || undefined} className={`scroll-mt-20 rounded-lg transition-colors duration-300 ${shownColor(item) ? colors[shownColor(item)!] : ''}`}>
+          return <article id={`bible-verse-${id}`} key={id} data-current-verse={activeRef === id || undefined} data-flash={flashId === id || undefined} className={`bible-verse-row scroll-mt-20 rounded-lg transition-colors duration-300 ${shownColor(item) ? colors[shownColor(item)!] : ''}`}>
             <button type="button" className="flex w-full select-none gap-2 rounded-lg px-1 py-1 text-left" aria-pressed={picked.includes(number)} onClick={() => toggleVerse(number)}>
               <span className="w-6 shrink-0 pt-[0.35em] text-right font-sans text-xs tabular-nums opacity-60">{number}</span>
               <span className="grid min-w-0 flex-1 gap-2 font-serif sm:grid-cols-2" style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
@@ -537,8 +575,8 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
             const id = referenceKey({ ...ref, verse: number });
             const item = reading.marks[id];
             const color = shownColor(item);
-            return <div key={id} id={`bible-verse-${id}`} role="button" tabIndex={0} aria-pressed={picked.includes(number)} data-current-verse={activeRef === id || undefined}
-              className={`flex scroll-mt-20 cursor-pointer gap-2 rounded-md py-0.5 pe-1 outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${color ? colors[color].split(' ')[0] : ''}`}
+            return <div key={id} id={`bible-verse-${id}`} role="button" tabIndex={0} aria-pressed={picked.includes(number)} data-current-verse={activeRef === id || undefined} data-flash={flashId === id || undefined}
+              className={`bible-verse-row flex scroll-mt-20 cursor-pointer gap-2 rounded-md py-0.5 pe-1 outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${color ? colors[color].split(' ')[0] : ''}`}
               onClick={() => toggleVerse(number)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleVerse(number); } }}>
               <span className="flex w-6 shrink-0 justify-end pt-[0.3em]"><span className={`h-fit rounded px-1 font-sans text-[0.6em] leading-[1.6] tabular-nums transition-colors duration-300 ${color ? chipFill[color] : 'opacity-60'}`}>{number}</span></span>
               <span className="min-w-0 flex-1"><span className={`rounded-[3px] box-decoration-clone transition-colors duration-300 ${color ? `${colors[color].split(' ')[1]} py-[0.12em]` : ''} ${lineFor(picked.includes(number))}`}>{primaryText.get(number) ?? '—'}</span></span>
