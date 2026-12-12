@@ -1702,7 +1702,6 @@ export default function App() {
         </header>
       ) : hideMainHeader ? null : (
         <Navbar
-          online={isAndroidOfflineLibrary() ? !offlineReadOnly : undefined}
           currentTab={currentTab}
           title={currentTab === 'settings' && profileView === 'settings' ? 'Settings' : currentTab === 'outlines' && outlinesSection === 'sermons' ? 'Sermon outlines' : currentTab === 'outlines' && bibleMode !== 'Reader' ? bibleMode : undefined}
           onOpenSettings={currentTab === 'settings' && profileView === 'home' ? () => openSettingsPage() : undefined}
