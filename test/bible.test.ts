@@ -157,6 +157,7 @@ test('the reader opens the exact notification verse, retains it on language swit
     './share': {},
     './BibleReminders': () => null,
     './ReadingPlans': () => null,
+    './planIcons': { PlanIcon: () => null },
     './BibleBookPicker': () => null,
     './CommentarySettings': () => null,
     '../../components/BottomSheet': { BottomSheet: ({ open, title, children, onClose }: any) => open ? React.createElement('section', {}, React.createElement('button', { onClick: onClose }, `Close ${title}`), children) : null },
