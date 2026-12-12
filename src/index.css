@@ -108,7 +108,8 @@ input[type="search"]::-ms-clear { display: none; width: 0; height: 0; }
   display: inline-flex; align-items: center; justify-content: center;
   width: 34px; height: 44px; min-height: 44px; flex-shrink: 0; padding: 0;
 }
-/* Activities: no gradient on special events; the colour bar shows the kind (Marius, Dec 12 2026). */
+.special-screen [data-special-activity='true'] { background: linear-gradient(115deg, #cfe6ff, #ded2f7); border-color: #c7d2fe; }
+.dark .special-screen [data-special-activity='true'] { background: linear-gradient(115deg, #203f63, #4c2b5b); border-color: #3b4262; }
 /* One shared highlight treatment for next-up, upcoming and today cards. */
 .qnlbc-app .app-date-card[data-upcoming-card] { background-image: linear-gradient(115deg, #dfedff, #e7f1e8); border-color: #94a3b8; }
 .dark .qnlbc-app .app-date-card[data-upcoming-card] { background-image: linear-gradient(115deg, #192d46, #244033); border-color: #64748b; }
@@ -132,9 +133,11 @@ input[type="search"]::-ms-clear { display: none; width: 0; height: 0; }
   opacity: .7;
 }
 .birthday-card[data-birthday-celebrant] > div { position: relative; }
+.special-screen [data-special-activity='true'] + [data-special-activity='true'],
 .birthday-card[data-birthday-celebrant] + .birthday-card[data-birthday-celebrant] {
   margin-block-start: 4px;
 }
+.special-screen [data-special-activity='true'] + [data-special-activity='true']::before,
 .birthday-card[data-birthday-celebrant] + .birthday-card[data-birthday-celebrant] > .birthday-row-separator {
   display: none;
 }
