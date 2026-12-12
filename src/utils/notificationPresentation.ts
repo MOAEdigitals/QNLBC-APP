@@ -19,6 +19,20 @@ export function notificationDone(item: AssignmentNotification, now = Date.now())
   return serviceEnd(item.service_date, item.source_title || item.title) <= now;
 }
 
+// Since Dec 2026 the server writes the final wording for these reminders, with
+// the date and time in the body. Show it as written, except that a day-before
+// card read on the day itself says "today".
+const currentTitle = /^(?:(?:Today|Tomorrow|Coming up|Lyrics needed): |You[’']re (?:serving today!|singing backup|a backup singer |on the setlist on ))|\s(?:today|tomorrow|on \w{3}, \w{3} \d{1,2})$/;
+function currentCopy(item: AssignmentNotification, today: boolean): { title: string; body: string } | null {
+  if (!['event', 'practice', 'backup_setlist', 'missing_lyrics'].includes(item.kind)) return null;
+  if (!currentTitle.test(item.title) && !(item.kind === 'practice' && / · Sunday Service\b/.test(item.body))) return null;
+  if (!today || item.kind === 'practice' || item.kind === 'backup_setlist') return { title: item.title, body: item.body };
+  return {
+    title: item.title.replace(/^Tomorrow: /, 'Today: ').replace(/ tomorrow$/, ' today'),
+    body: item.body.replace(/^Performance is tomorrow/, 'Performance is today'),
+  };
+}
+
 export function notificationCopy(item: AssignmentNotification, now: Date): { title: string; body: string; emphasis?: string } {
   const eventDate = item.service_date;
   const today = eventDate === philippineDate(now);
@@ -31,6 +45,8 @@ export function notificationCopy(item: AssignmentNotification, now: Date): { tit
     ?? /^(?:New assignment|Assignment updated|Assignment removed|Assignment reminder):\s*(.+)$/i.exec(item.title)?.[1]
     ?? /(?:assigned as|setlist as)\s+(.+?)(?:\s+(?:on|for)\s+|[.!]?$)/i.exec(body)?.[1]?.trim();
   if (item.kind === 'announcement' || item.kind === 'bible_verse') return { title: item.title, body };
+  const stored = currentCopy(item, today);
+  if (stored) return stored;
   if (item.kind === 'practice' && item.service_date) {
     const sentDay = philippineDate(new Date(item.created_at));
     if (sentDay < item.service_date && sentDay < philippineDate(now)) return {

@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 const migrationsDir = 'supabase/migrations';
 const migrationCheckpoints = {
+  '20261212060000_clearer_notifications_and_spacing.sql': ['clearer_notifications.sql'],
   '20261208082358_bible_study_and_verse_notifications.sql': ['bible_notifications.sql'],
   '20261208083942_retire_special_recognition_notifications.sql': ['retire_special_recognition.sql'],
   '20261208050943_revised_notification_copy.sql': ['revised_notification_copy.sql'],

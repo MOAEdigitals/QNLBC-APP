@@ -87,3 +87,17 @@ test('Saturday advance reminders become Done at Manila midnight while Sunday rem
   assert.equal(notificationDone(sunday,midnight+7*3600_000),false);
   assert.equal(notificationCopy(saturday,new Date(midnight)).body,'Worship Song Leader · Nov 22, 2026');
 });
+
+test('current server wording is shown as written, and a day-before event card says today on the day', () => {
+  const event = item({kind:'event',service_date:'2026-12-13',created_at:'2026-12-12T10:00:00Z',title:'Tomorrow: D1YF Ladies Fellowship',body:'Sun, Dec 13. See you there!'});
+  assert.deepEqual(notificationCopy(event,new Date('2026-12-12T20:00:00+08:00')),{title:'Tomorrow: D1YF Ladies Fellowship',body:'Sun, Dec 13. See you there!'});
+  assert.deepEqual(notificationCopy(event,new Date('2026-12-13T09:00:00+08:00')),{title:'Today: D1YF Ladies Fellowship',body:'Sun, Dec 13. See you there!'});
+  const prayer = item({kind:'event',service_date:'2026-12-16',title:'Midweek Prayer Meeting today',body:'Wed, Dec 16. Let’s pray together!'});
+  assert.deepEqual(notificationCopy(prayer,new Date('2026-12-16T16:00:00+08:00')),{title:'Midweek Prayer Meeting today',body:'Wed, Dec 16. Let’s pray together!'});
+  const practice = item({kind:'practice',slot:'presider',service_date:'2026-12-13',created_at:'2026-12-12T02:00:00Z',title:'You’re on tomorrow’s setlist!',body:'Presider · Sunday Service, Dec 13 at 8:00 AM. Tap to view the songs.'});
+  assert.equal(notificationCopy(practice,new Date('2026-12-12T11:00:00+08:00')).body,'Presider · Sunday Service, Dec 13 at 8:00 AM. Tap to view the songs.');
+  const serving = item({kind:'practice',slot:'presider',service_date:'2026-12-13',created_at:'2026-12-12T22:00:00Z',title:'You’re serving today!',body:'Presider · Sunday Service at 8:00 AM. God bless!'});
+  assert.deepEqual(notificationCopy(serving,new Date('2026-12-13T06:00:00+08:00')),{title:'You’re serving today!',body:'Presider · Sunday Service at 8:00 AM. God bless!'});
+  const lyrics = item({kind:'missing_lyrics',service_date:'2026-12-13',source_title:'Sis Joan',title:'Lyrics needed: Sis Joan’s song number',body:'Performance is tomorrow (Sun, Dec 13). Please add the lyrics so AVP can project them.'});
+  assert.equal(notificationCopy(lyrics,new Date('2026-12-13T07:30:00+08:00')).body,'Performance is today (Sun, Dec 13). Please add the lyrics so AVP can project them.');
+});
