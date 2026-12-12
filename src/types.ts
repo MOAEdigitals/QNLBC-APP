@@ -17,6 +17,12 @@ export interface UserAccount {
   role: UserRole;
   active: boolean;
   permissions?: UserPermissions;
+  /** Full name, e.g. for the directory; displayName stays the short "BRO MARIUS" form. */
+  fullName?: string | null;
+  /** Access switches the admin turned on (see src/features/access/access.ts). null = database not migrated yet. */
+  access?: string[] | null;
+  /** Ministry role ids (labels only, never access). */
+  ministryRoleIds?: string[];
   avatar?: string;
   avatarUrl?: string;
   avatar_url?: string | null;

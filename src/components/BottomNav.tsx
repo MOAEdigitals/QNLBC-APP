@@ -9,6 +9,8 @@ interface BottomNavProps {
   /** Signed-in person's photo and name; the Profile tab shows the photo, or their initial. */
   avatarUrl?: string;
   name?: string;
+  /** Tabs the admin turned off for this person are left out (Settings → People & Accounts). */
+  isTabVisible?: (tab: AppTab) => boolean;
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({
@@ -16,6 +18,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onChangeTab,
   avatarUrl,
   name,
+  isTabVisible,
 }) => {
   const navRef = useRef<HTMLElement>(null);
   // Triple tap on any tab reloads the app.
@@ -53,7 +56,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       className="app-bottom-nav fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-slate-950 pb-[var(--app-safe-bottom)] no-print"
     >
       <div className="max-w-4xl mx-auto flex items-center justify-around px-0 sm:px-2 py-1.5">
-        {tabs.map((tab) => {
+        {tabs.filter(tab => !isTabVisible || isTabVisible(tab.id)).map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id || (tab.id === 'settings' && activeTab === 'outlines');
 

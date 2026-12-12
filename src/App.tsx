@@ -24,6 +24,8 @@ import type { BibleOpenRequest } from './features/bible/notifications';
 import type { BibleMode, BibleModeRequest } from './features/bible/BibleReader';
 import type { SongNavigationRequest } from './utils/songMediaNavigation';
 import { isBackLayerMounted, useBackLayer } from './hooks/useBackLayer';
+import { canSeeTab } from './features/access/access';
+import { swipeTabs } from './utils/swipeNavigation';
 import React, { lazy, Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   UserAccount,
@@ -848,8 +850,12 @@ export default function App() {
   }, Boolean(currentUser) && !offlineReadOnly && !isLoadingInitialData && !isLoadingCoreData && !isPracticeDetailOpen);
 
   // Tab Navigation
+  // Tabs the admin turned off for this person (Settings → People & Accounts) are hidden and can't be opened.
+  const isTabVisible = useCallback((tab: AppTab) => !currentUser || canSeeTab(currentUser, tab), [currentUser]);
+  const visibleSwipeTabs = useMemo(() => swipeTabs.filter(isTabVisible), [isTabVisible]);
   const handleNavigateTab = useCallback(
     (newTab: AppTab, options?: { instantScroll?: boolean; preserveSongSelection?: boolean }) => {
+      if (!isTabVisible(newTab)) return;
       if (newTab === 'outlines') {
         setOutlinesSection('bible');
       }
@@ -897,8 +903,11 @@ export default function App() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     },
-    [currentTab, setlistJourney]
+    [currentTab, setlistJourney, isTabVisible]
   );
+  useEffect(() => {
+    if (currentUser && !isTabVisible(currentTab)) handleNavigateTab(visibleSwipeTabs[0] ?? 'settings');
+  }, [currentUser, currentTab, isTabVisible, visibleSwipeTabs, handleNavigateTab]);
 
   // Popstate history listener
   useEffect(() => {
@@ -1680,7 +1689,7 @@ export default function App() {
   };
 
   return (
-    <SwipeNavigationProvider currentTab={currentTab} onNavigate={handleNavigateTab}>
+    <SwipeNavigationProvider currentTab={currentTab} onNavigate={handleNavigateTab} tabs={visibleSwipeTabs}>
     <HeaderSearchProvider>
     <div className="qnlbc-app min-h-screen bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col transition-colors">
       <PullToRefreshIndicator {...pullRefresh} />
@@ -1933,6 +1942,7 @@ export default function App() {
       <BottomNav
         activeTab={currentTab}
         onChangeTab={handleNavigateTab}
+        isTabVisible={isTabVisible}
         avatarUrl={currentUser.avatar || currentUser.avatarUrl}
         name={currentUser.displayName || currentUser.username}
       />

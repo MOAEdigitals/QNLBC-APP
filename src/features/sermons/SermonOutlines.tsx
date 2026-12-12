@@ -1,4 +1,5 @@
 import { CopyIcon as Copy } from '../../components/AnimatedIcons';
+import { hasAccess } from '../access/access';
 import { useScreenRefresh } from '../../hooks/usePullToRefresh';
 import { copyWithFeedback } from '../../services/clipboard';
 import { SheetDateField } from '../../components/SheetDateField';
@@ -61,7 +62,8 @@ export default function SermonOutlines({ currentUser, collapseSignal, initialRow
   const lastProcessedSignalRef = useRef<number>(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const isAdmin = currentUser?.role === 'admin';
-  const canAdd = !readOnly && !!currentUser?.active && (isAdmin || !!currentUser?.permissions?.canAdd);
+  // Posting outlines needs Add plus the "Post sermon outlines" switch (Settings → People & Accounts).
+  const canAdd = !readOnly && !!currentUser?.active && (isAdmin || (!!currentUser?.permissions?.canAdd && hasAccess(currentUser, 'post_outlines')));
   const canEdit = (row: SermonOutline) => !readOnly && !!currentUser?.active && (isAdmin || (row.author_id === currentUser.id && !!currentUser.permissions?.canEdit));
   const canDelete = (row: SermonOutline) => !readOnly && !!currentUser?.active && (isAdmin || (row.author_id === currentUser.id && !!currentUser.permissions?.canDelete));
   const selected = rows.find(row => row.id === selectedId);
