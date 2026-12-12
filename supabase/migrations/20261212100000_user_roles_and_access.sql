@@ -68,7 +68,7 @@ create table public.ministry_roles (
 );
 create unique index ministry_roles_name_key on public.ministry_roles (lower(btrim(name)));
 alter table public.ministry_roles enable row level security;
-create policy ministry_roles_read on public.ministry_roles for select to authenticated using (public.is_active_member() or public.is_admin());
+create policy ministry_roles_read on public.ministry_roles for select to authenticated using (exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.active));
 create policy ministry_roles_admin_insert on public.ministry_roles for insert to authenticated with check (public.is_admin());
 create policy ministry_roles_admin_update on public.ministry_roles for update to authenticated using (public.is_admin()) with check (public.is_admin());
 create policy ministry_roles_admin_delete on public.ministry_roles for delete to authenticated using (public.is_admin());
@@ -86,7 +86,7 @@ create table public.profile_ministry_roles (
 create index profile_ministry_roles_role_idx on public.profile_ministry_roles(role_id);
 alter table public.profile_ministry_roles enable row level security;
 create policy profile_ministry_roles_read on public.profile_ministry_roles for select to authenticated
-  using (profile_id = (select auth.uid()) or public.is_active_member() or public.is_admin());
+  using (profile_id = (select auth.uid()) or exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.active));
 revoke all on public.profile_ministry_roles from anon;
 grant select on public.profile_ministry_roles to authenticated;
 
