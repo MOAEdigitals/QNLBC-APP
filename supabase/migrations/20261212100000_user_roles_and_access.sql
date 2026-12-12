@@ -69,9 +69,9 @@ create table public.ministry_roles (
 create unique index ministry_roles_name_key on public.ministry_roles (lower(btrim(name)));
 alter table public.ministry_roles enable row level security;
 create policy ministry_roles_read on public.ministry_roles for select to authenticated using (exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.active));
-create policy ministry_roles_admin_insert on public.ministry_roles for insert to authenticated with check (public.is_admin());
-create policy ministry_roles_admin_update on public.ministry_roles for update to authenticated using (public.is_admin()) with check (public.is_admin());
-create policy ministry_roles_admin_delete on public.ministry_roles for delete to authenticated using (public.is_admin());
+create policy ministry_roles_admin_insert on public.ministry_roles for insert to authenticated with check (exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.active and p.role = 'admin'));
+create policy ministry_roles_admin_update on public.ministry_roles for update to authenticated using (exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.active and p.role = 'admin')) with check (exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.active and p.role = 'admin'));
+create policy ministry_roles_admin_delete on public.ministry_roles for delete to authenticated using (exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.active and p.role = 'admin'));
 revoke all on public.ministry_roles from anon;
 grant select, insert, update, delete on public.ministry_roles to authenticated;
 
@@ -100,7 +100,7 @@ select a.user_id, r.id from qnlbc_private.avp_lyrics_recipients a join public.mi
 create or replace function public.set_profile_ministry_roles(target uuid, role_ids uuid[])
 returns void language plpgsql security definer set search_path = '' as $$
 begin
-  if not public.is_admin() then raise exception 'Only an admin can change roles' using errcode = '42501'; end if;
+  if not exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.active and p.role = 'admin') then raise exception 'Only an admin can change roles' using errcode = '42501'; end if;
   delete from public.profile_ministry_roles where profile_id = target and role_id <> all (coalesce(role_ids, '{}'));
   insert into public.profile_ministry_roles(profile_id, role_id)
   select target, r.id from public.ministry_roles r where r.id = any (coalesce(role_ids, '{}'))
