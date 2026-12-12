@@ -239,7 +239,7 @@ export default function ReadingPlans({ userId, language, onOpen, showTitle = tru
         {list.map(item => {
           const finished = doneCount(item) >= item.days.length;
           return <li key={item.id}><button type="button" onClick={() => openPlan(item)} className="flex min-h-12 w-full items-center gap-3 py-2 text-left">
-            <span aria-hidden="true" className={`grid size-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white ${topicStyle[topicOf(item)].cover}`}><PlanIcon planId={item.id} strokeWidth={2.75} className="size-9" /></span>
+            <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${topicStyle[topicOf(item)].solid}`} />
             <span className="min-w-0 flex-1 font-medium">{item.name}</span>
             <span className={`shrink-0 text-sm ${finished ? 'text-emerald-600 dark:text-emerald-400' : muted}`}>{finished ? 'Finished' : `${item.days.length} days`}</span>
           </button></li>;
