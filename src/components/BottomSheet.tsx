@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { useBackLayer } from '../hooks/useBackLayer';
 import { isTopModal, useModalFocus } from '../hooks/useModalFocus';
 
-export function BottomSheet({ open, title, children, onClose, onBack, role = 'dialog', dismissible = true, light = false, riseFrom, tall = false, compact = false }: {
+export function BottomSheet({ open, title, children, onClose, onBack, role = 'dialog', dismissible = true, light = false, riseFrom, tall = false, compact = false, swipeAnywhere = false }: {
   open: boolean; title: string; children: React.ReactNode; onClose: () => void;
   onBack?: () => void; role?: 'dialog' | 'alertdialog'; dismissible?: boolean;
   /** Lighter backdrop so the page behind (e.g. the Bible text) stays readable. */
@@ -15,6 +15,8 @@ export function BottomSheet({ open, title, children, onClose, onBack, role = 'di
   tall?: boolean;
   /** The Bible verse sheet's own look: small centred title and close button, so Study keeps the collapsed sheet's layout. */
   compact?: boolean;
+  /** Swipe down from anywhere on the sheet (not just its top bar) to close it, once its content is scrolled to the top. */
+  swipeAnywhere?: boolean;
 }) {
   const id = useId();
   const sheet = useRef<HTMLDivElement>(null);
@@ -53,6 +55,53 @@ export function BottomSheet({ open, title, children, onClose, onBack, role = 'di
     timer.current = setTimeout(onClose, 180);
   };
   useBackLayer(open, () => { if (onBack) onBack(); else close(); });
+  const closeRef = useRef(close); closeRef.current = close;
+  // Swipe down anywhere on the card (Marius, Dec 13). The sheet follows the finger directly (no re-render per move),
+  // only when its content is already at the top, so scrolling up inside Study still scrolls the notes.
+  useEffect(() => {
+    const node = sheet.current;
+    if (!open || !swipeAnywhere || !node) return;
+    const body = () => node.querySelector<HTMLElement>('.ui-sheet-body');
+    let track: { x: number; y: number; time: number; atTop: boolean; active: boolean; distance: number } | null = null;
+    const start = (event: TouchEvent) => {
+      const target = event.target as Element;
+      if (event.touches.length !== 1 || target.closest('.ui-sheet-header, input, textarea, select, [contenteditable=true]')) { track = null; return; }
+      const touch = event.touches[0];
+      track = { x: touch.clientX, y: touch.clientY, time: event.timeStamp, atTop: (body()?.scrollTop ?? 0) <= 0, active: false, distance: 0 };
+    };
+    const move = (event: TouchEvent) => {
+      if (!track) return;
+      const touch = event.touches[0];
+      const dy = touch.clientY - track.y, dx = touch.clientX - track.x;
+      if (!track.active) {
+        if (track.atTop && (body()?.scrollTop ?? 0) <= 0 && dy > 8 && dy > Math.abs(dx)) { track.active = true; track.y += 8; }
+        else if (Math.abs(dy) > 8 || Math.abs(dx) > 8) { track = null; return; }
+        else return;
+      }
+      event.preventDefault();
+      track.distance = Math.max(0, touch.clientY - track.y);
+      node.style.transition = 'none';
+      node.style.transform = `translateY(${track.distance}px)`;
+    };
+    const end = (event: TouchEvent) => {
+      const done = track; track = null;
+      if (!done?.active) return;
+      const speed = done.distance / Math.max(1, event.timeStamp - done.time);
+      node.style.transition = '';
+      if (done.distance > 90 || (done.distance > 30 && speed > .55)) closeRef.current();
+      else node.style.transform = '';
+    };
+    node.addEventListener('touchstart', start, { passive: true });
+    node.addEventListener('touchmove', move, { passive: false });
+    node.addEventListener('touchend', end);
+    node.addEventListener('touchcancel', end);
+    return () => {
+      node.removeEventListener('touchstart', start);
+      node.removeEventListener('touchmove', move);
+      node.removeEventListener('touchend', end);
+      node.removeEventListener('touchcancel', end);
+    };
+  }, [open, swipeAnywhere, present]);
   useModalFocus(sheet, open, close, '[data-sheet-focus]');
   useEffect(() => {
     if (!open) return;

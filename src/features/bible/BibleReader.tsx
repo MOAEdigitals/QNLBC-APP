@@ -496,7 +496,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
       {mode === 'Reader' && <div className="ml-auto">{readerControls}</div>}
     </header>}
     {/* My Study, Topics and Reading Plans open from Profile tiles; this sheet keeps the reading settings. */}
-    <BottomSheet open={panel === 'tools'} title="Reading settings" onClose={() => setPanel(null)}>
+    <BottomSheet open={panel === 'tools'} swipeAnywhere title="Reading settings" onClose={() => setPanel(null)}>
       <section className="space-y-3">
         <div className="flex flex-wrap gap-2">
           {languageAlternate && <button type="button" className={action} onClick={() => setReading(current => ({ ...current, version: languageAlternate.id }))}>Read in {languageAlternate.language === 'tl' ? 'Tagalog' : 'English'}</button>}
@@ -514,12 +514,12 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
         {panel === 'tools' && <CommentarySettings key={userId} userId={userId} />}
       </section>
     </BottomSheet>
-    <BottomSheet open={panel === 'books'} title="Books" onClose={() => setPanel(null)}>
+    <BottomSheet open={panel === 'books'} swipeAnywhere title="Books" onClose={() => setPanel(null)}>
       {panel === 'books' && canonical && <BibleBookPicker bible={canonical} position={ref} language={version.language} onOpen={position => { setPanel(null); showVerse(position); }} />}
     </BottomSheet>
     {/* Study keeps the verse sheet's layout (Marius, Dec 13): same title row and action row, the verse text above it
         and the study notes below. */}
-    <BottomSheet open={!!sheetPosition} light tall compact riseFrom={studyRise} title={sheetPosition ? captionFor(sheetNumbers) : 'Verse'} onClose={() => { setOpenVerse(null); setStudyRise(undefined); }}>
+    <BottomSheet open={!!sheetPosition} light tall compact swipeAnywhere riseFrom={studyRise} title={sheetPosition ? captionFor(sheetNumbers) : 'Verse'} onClose={() => { setOpenVerse(null); setStudyRise(undefined); }}>
       {sheetPosition && openVerse && <div className="space-y-3">
         <p className="font-serif text-[15px] leading-relaxed opacity-90">{sheetNumbers.map(number => primaryText.get(number)).join(' ')}</p>
         {actionRow(sheetNumbers, true, false)}
