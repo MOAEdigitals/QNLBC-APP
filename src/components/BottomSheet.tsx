@@ -4,11 +4,15 @@ import { X } from 'lucide-react';
 import { useBackLayer } from '../hooks/useBackLayer';
 import { isTopModal, useModalFocus } from '../hooks/useModalFocus';
 
-export function BottomSheet({ open, title, children, onClose, onBack, role = 'dialog', dismissible = true, light = false }: {
+export function BottomSheet({ open, title, children, onClose, onBack, role = 'dialog', dismissible = true, light = false, riseFrom, tall = false }: {
   open: boolean; title: string; children: React.ReactNode; onClose: () => void;
   onBack?: () => void; role?: 'dialog' | 'alertdialog'; dismissible?: boolean;
   /** Lighter backdrop so the page behind (e.g. the Bible text) stays readable. */
   light?: boolean;
+  /** Pixels of the screen bottom a dragged panel already covered: the sheet starts there instead of rising from the edge. */
+  riseFrom?: number;
+  /** Opens at a fixed tall height, so content that arrives later (Bible Study notes) never makes the sheet jump. */
+  tall?: boolean;
 }) {
   const id = useId();
   const sheet = useRef<HTMLDivElement>(null);
@@ -17,6 +21,17 @@ export function BottomSheet({ open, title, children, onClose, onBack, role = 'di
   const canDismiss = useRef(dismissible); canDismiss.current = dismissible;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  // Continue a drag hand-off (the Bible verse sheet pulled up into Study): start where the finger left it, then settle.
+  useLayoutEffect(() => {
+    const node = sheet.current;
+    if (!open || !node || !riseFrom) return;
+    const start = Math.max(0, node.getBoundingClientRect().height - riseFrom);
+    node.style.animation = 'none';
+    if (!start || typeof node.animate !== 'function') return;
+    const motion = node.animate([{ transform: `translateY(${start}px)` }, { transform: 'translateY(0)' }], { duration: 320, easing: 'cubic-bezier(.22,1,.36,1)' });
+    return () => motion.cancel();
+  }, [open]);
   const [leaving, setLeaving] = useState(false);
   const [present, setPresent] = useState(open);
   const reduceMotion = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -61,16 +76,16 @@ export function BottomSheet({ open, title, children, onClose, onBack, role = 'di
   }, [open]);
   if (!open && (!present || reduceMotion)) return null;
   return createPortal(<div className="ui-bottom-sheet-backdrop" data-light={light || undefined} inert={!open} data-leaving={leaving || undefined} data-no-swipe onPointerDown={event => { if (event.target === event.currentTarget) close(); }}>
-    <div ref={sheet} role={role} aria-modal="true" aria-labelledby={id} tabIndex={-1} className="ui-bottom-sheet" data-leaving={leaving || undefined} style={offset ? { transform: `translateY(${offset}px)` } : undefined}>
+    <div ref={sheet} role={role} aria-modal="true" aria-labelledby={id} tabIndex={-1} className="ui-bottom-sheet" data-leaving={leaving || undefined} style={{ ...(offset ? { transform: `translateY(${offset}px)`, transition: dragging ? 'none' : undefined } : {}), ...(tall ? { height: '88%' } : {}) }}>
       <header className="ui-sheet-header" onPointerDown={event => {
         if (event.button !== 0 || (event.target as Element).closest('button')) return;
-        drag.current = { y: event.clientY, time: event.timeStamp }; event.currentTarget.setPointerCapture?.(event.pointerId);
+        drag.current = { y: event.clientY, time: event.timeStamp }; setDragging(true); event.currentTarget.setPointerCapture?.(event.pointerId);
       }} onPointerMove={event => { if (drag.current) setOffset(Math.max(0, event.clientY - drag.current.y)); }} onPointerUp={event => {
-        const start = drag.current; drag.current = null; if (!start) return;
+        const start = drag.current; drag.current = null; setDragging(false); if (!start) return;
         const distance = event.clientY - start.y;
         if (distance > 72 || (distance > 30 && distance / Math.max(1, event.timeStamp - start.time) > .55)) close();
         else setOffset(0);
-      }} onPointerCancel={() => { drag.current = null; setOffset(0); }}>
+      }} onPointerCancel={() => { drag.current = null; setDragging(false); setOffset(0); }}>
         <div aria-hidden="true" className="ui-sheet-handle" />
         <div className="flex items-center justify-between gap-3"><h2 id={id} className="min-w-0 font-bold text-lg">{title}</h2><button type="button" aria-label={`Close ${title}`} disabled={!dismissible} onClick={close} className="ui-sheet-close"><X className="h-5 w-5" /></button></div>
       </header>

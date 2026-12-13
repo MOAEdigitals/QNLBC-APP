@@ -5,7 +5,7 @@ import { swipeDirection } from '../../utils/swipeNavigation';
 import { BookOpen, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, ChevronUp, Copy, Eraser, X, GraduationCap, Image as ImageIcon, LibraryBig, Share2 } from 'lucide-react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { copyWithFeedback } from '../../services/clipboard';
-import { loadBible } from './data';
+import { loadBible, loadHeadings, type BibleHeadings } from './data';
 import { makeVerseCard, shareVerseImage, shareVerseText } from './share';
 import ReadingPlans from './ReadingPlans';
 import BibleBookPicker from './BibleBookPicker';
@@ -69,7 +69,8 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   onModeChange?: (mode: BibleMode) => void;
 }) {
   const key = `qnlbc-bible-study:${userId}`;
-  const [reading, setReading] = useState(() => readStudy(key));
+  // Opening the Bible always starts at the very top of the chapter page (Marius, Dec 13), not where reading stopped.
+  const [reading, setReading] = useState(() => { const saved = readStudy(key); return { ...saved, position: { ...saved.position, verse: 1 } }; });
   const [mode, setMode] = useState<typeof modes[number]>('Reader');
   // The top bar shows "< My Study", "< Topics" and so on, not "< Bible" (Marius, Dec 11).
   useEffect(() => { onModeChange?.(mode); }, [mode, onModeChange]);
@@ -105,15 +106,15 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     studyNext.current = false;
     setVerseTool(back || study ? 'study' : null);
     setStudyView(back?.view);
+    // Opening Study leaves the page where it is: the text behind the sheet must not move (Marius, Dec 13).
     if (back) requestAnimationFrame(() => window.scrollTo({ top: back.scrollY }));
-    else if (openVerse) document.getElementById(`bible-verse-${openVerse}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   }, [openVerse]);
   const [books, setBooks] = useState<Record<string, BibleText>>({});
   const [retry, setRetry] = useState(0);
   const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
   const [localError, setLocalError] = useState('');
-  const [jump, setJump] = useState<VerseRef | null>(() => reading.position.verse > 1 ? reading.position : null);
+  const [jump, setJump] = useState<VerseRef | null>(() => reading.position);
   // A verse opened from elsewhere (Topics, My Study, a plan, a notification) glows briefly once it is on screen.
   const flashNext = useRef(false);
   const [flashId, setFlashId] = useState<string | null>(null);
@@ -158,6 +159,18 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     : primaryVerses.map(([number]) => number);
   const primaryText = new Map(primaryVerses);
   const secondaryText = new Map(secondaryVerses);
+  // Section headings ("Melchizedek and Abraham") over the verses they introduce, like the reference app (Marius, Dec 13).
+  const [headings, setHeadings] = useState<BibleHeadings>({});
+  useEffect(() => {
+    let active = true;
+    setHeadings({});
+    void loadHeadings(version.language).then(found => { if (active) setHeadings(found); }, () => undefined);
+    return () => { active = false; };
+  }, [version.language]);
+  const headingsBefore = new Map<number, string[]>();
+  for (const [verse, text] of headings[ref.book]?.[String(ref.chapter)] ?? []) headingsBefore.set(verse, [...headingsBefore.get(verse) ?? [], text]);
+  const headingRow = (number: number) => headingsBefore.get(number)?.map(text =>
+    <h3 key={text} className="bible-heading font-serif text-[1.05em] font-bold italic leading-snug">{text}</h3>);
   const previous = canonical ? adjacentChapter(canonical, ref, -1) : null;
   const next = canonical ? adjacentChapter(canonical, ref, 1) : null;
   function showVerse(position: VerseRef, title = '') {
@@ -270,14 +283,46 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     }, 800);
     return () => clearTimeout(timer);
   }, [readOnly, marksPulled, reading.dirtyMarks, reading.marks, userId, markAttempt]);
+  // Room under the last verse, so a verse near the end of a chapter can still be scrolled to the top of the screen.
+  const tailRoom = useRef<HTMLDivElement>(null);
+  const pin = useRef<() => void>(() => undefined);
+  useEffect(() => () => pin.current(), []);
   useEffect(() => {
     if (!jump || !bible || mode !== 'Reader') return;
     const frame = requestAnimationFrame(() => {
       const id = referenceKey(jump);
+      // A chapter opens at the very top of the page (Marius, Dec 13: "sa pinaka taas", not just at verse 1). Only a
+      // verse reference (Topics, My Study, search, a cross-reference, a link) opens at that verse, at the top of the
+      // screen just under the app header. It stays there while the page settles (fonts, a parallel text or headings
+      // arriving late), until the reader touches the page.
+      const target = () => jump.verse === 1 ? document.getElementById('bible-chapter') : document.getElementById(`bible-verse-${id}`) ?? document.getElementById('bible-chapter');
+      const align = () => {
+        const verse = target();
+        // A heading over the verse belongs to it, so it shows too.
+        const element = verse?.previousElementSibling?.classList.contains('bible-heading-group') ? verse.previousElementSibling : verse;
+        const room = tailRoom.current;
+        if (!element) return;
+        const top = jump.verse === 1 ? 0 : element.getBoundingClientRect().top + window.scrollY - headerBottom() - 8;
+        if (room) {
+          const without = document.documentElement.scrollHeight - room.offsetHeight;
+          room.style.height = `${jump.verse === 1 ? 0 : Math.max(0, Math.ceil(top + window.innerHeight - without))}px`;
+        }
+        window.scrollTo({ top: Math.max(0, top) });
+      };
+      pin.current();
+      align();
       const chapter = document.getElementById('bible-chapter');
-      // Scroll so the verse sits just under the app header (whatever its height), not hidden behind it.
-      const target = jump.verse === 1 ? chapter : document.getElementById(`bible-verse-${id}`) ?? chapter;
-      if (target) window.scrollTo({ top: Math.max(0, target.getBoundingClientRect().top + window.scrollY - headerBottom() - 8) });
+      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => align());
+      if (chapter) observer?.observe(chapter);
+      const stop = () => {
+        observer?.disconnect();
+        window.clearTimeout(timer);
+        for (const name of ['touchstart', 'wheel', 'keydown', 'mousedown'] as const) window.removeEventListener(name, stop);
+        pin.current = () => undefined;
+      };
+      const timer = window.setTimeout(stop, 2500);
+      for (const name of ['touchstart', 'wheel', 'keydown', 'mousedown'] as const) window.addEventListener(name, stop, { passive: true });
+      pin.current = stop;
       if (flashNext.current) setFlashId(id);
       flashNext.current = false;
       setJump(null);
@@ -289,23 +334,6 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     const timer = window.setTimeout(() => setFlashId(null), 1800);
     return () => window.clearTimeout(timer);
   }, [flashId]);
-  // Opening the Bible resumes where you stopped (Marius, Dec 12): the first verse at the top of the screen is
-  // remembered as you scroll, not only the verse you last tapped.
-  useEffect(() => {
-    if (mode !== 'Reader' || !bible) return;
-    let timer = 0;
-    const onScroll = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        const line = headerBottom() + 16;
-        const shown = [...document.querySelectorAll<HTMLElement>('[id^="bible-verse-"]')].find(item => item.getBoundingClientRect().bottom > line);
-        const verse = shown ? Number(shown.id.split('.').pop()) : 0;
-        if (verse) setReading(current => current.position.verse === verse ? current : { ...current, position: { ...current.position, verse } });
-      }, 350);
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => { window.clearTimeout(timer); window.removeEventListener('scroll', onScroll); };
-  }, [mode, bible]);
 
 
   function mark(position: VerseRef, changes: Partial<Mark>) {
@@ -391,6 +419,10 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const actionTile = 'flex min-h-14 w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl bg-slate-100 text-[11px] font-medium hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700';
   const barSwipe = useRef<number | null>(null);
   const [barLift, setBarLift] = useState(0);
+  const [barDragging, setBarDragging] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+  // How much of the screen the dragged sheet covered when it was let go, so Study continues from there.
+  const [studyRise, setStudyRise] = useState<number | undefined>();
   // When the selection clears, the sheet stays a moment (showing the last reference) so it can slide down smoothly.
   const [barExit, setBarExit] = useState<string | null>(null);
   const lastCaption = useRef('');
@@ -468,7 +500,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     <BottomSheet open={panel === 'books'} title="Books" onClose={() => setPanel(null)}>
       {panel === 'books' && canonical && <BibleBookPicker bible={canonical} position={ref} language={version.language} onOpen={position => { setPanel(null); showVerse(position); }} />}
     </BottomSheet>
-    <BottomSheet open={!!sheetPosition} light title={sheetCaption || 'Verse'} onClose={() => setOpenVerse(null)}>
+    <BottomSheet open={!!sheetPosition} light tall riseFrom={studyRise} title={sheetCaption || 'Verse'} onClose={() => { setOpenVerse(null); setStudyRise(undefined); }}>
       {sheetPosition && openVerse && <div className="space-y-3">
         {sheetText && <p className="line-clamp-2 font-serif text-sm opacity-80">{sheetText}</p>}
         <div className="flex items-center gap-3" role="group" aria-label="Highlight color">
@@ -560,7 +592,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
           const id = referenceKey({ ...ref, verse: number });
           const item = reading.marks[id];
           const underline = lineFor(picked.includes(number));
-          return <article id={`bible-verse-${id}`} key={id} data-current-verse={activeRef === id || undefined} data-flash={flashId === id || undefined} className={`bible-verse-row scroll-mt-20 rounded-lg transition-colors duration-300 ${shownColor(item) ? colors[shownColor(item)!] : ''}`}>
+          return <React.Fragment key={id}>{headingRow(number) && <div className="bible-heading-group ps-1 pt-3 pb-1">{headingRow(number)}</div>}<article id={`bible-verse-${id}`} data-current-verse={activeRef === id || undefined} data-flash={flashId === id || undefined} className={`bible-verse-row scroll-mt-20 rounded-lg transition-colors duration-300 ${shownColor(item) ? colors[shownColor(item)!] : ''}`}>
             <button type="button" className="flex w-full select-none gap-2 rounded-lg px-1 py-1 text-left" aria-pressed={picked.includes(number)} onClick={() => toggleVerse(number)}>
               <span className="w-6 shrink-0 pt-[0.35em] text-right font-sans text-xs tabular-nums opacity-60">{number}</span>
               <span className="grid min-w-0 flex-1 gap-2 font-serif sm:grid-cols-2" style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
@@ -568,33 +600,40 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
                 {otherVersion && <span className="border-s border-slate-400/35 ps-3"><span className={underline}>{secondaryText.get(number) ?? '—'}</span></span>}
               </span>
             </button>
-          </article>;
+          </article></React.Fragment>;
         }) : <div className="select-none px-1 pb-2 font-serif" style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
-          <p aria-hidden="true" className="mb-1 ps-8 font-serif text-[2.4em] leading-none opacity-60">{ref.chapter}</p>
           {verses.map(number => {
             const id = referenceKey({ ...ref, verse: number });
             const item = reading.marks[id];
             const color = shownColor(item);
-            return <div key={id} id={`bible-verse-${id}`} role="button" tabIndex={0} aria-pressed={picked.includes(number)} data-current-verse={activeRef === id || undefined} data-flash={flashId === id || undefined}
+            // The first verse opens with a large chapter number beside it, two lines tall (Marius, Dec 13, like the reference
+            // app); every other verse keeps its number on the left. Headings sit above the verse they introduce.
+            const first = number === verses[0];
+            const text = <span className={`rounded-[3px] box-decoration-clone transition-colors duration-300 ${color ? `${colors[color].split(' ')[1]} py-[0.12em]` : ''} ${lineFor(picked.includes(number))}`}>{primaryText.get(number) ?? '—'}</span>;
+            return <React.Fragment key={id}>{headingRow(number) && <div className="bible-heading-group pt-4 pb-1 first:pt-1">{headingRow(number)}</div>}<div id={`bible-verse-${id}`} role="button" tabIndex={0} aria-pressed={picked.includes(number)} data-current-verse={activeRef === id || undefined} data-flash={flashId === id || undefined}
               className={`bible-verse-row flex scroll-mt-20 cursor-pointer gap-2 rounded-md py-0.5 pe-1 outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${color ? colors[color].split(' ')[0] : ''}`}
               onClick={() => toggleVerse(number)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleVerse(number); } }}>
-              <span className="flex w-6 shrink-0 justify-end pt-[0.3em]"><span className={`h-fit rounded px-1 font-sans text-[0.6em] leading-[1.6] tabular-nums transition-colors duration-300 ${color ? chipFill[color] : 'opacity-60'}`}>{number}</span></span>
-              <span className="min-w-0 flex-1"><span className={`rounded-[3px] box-decoration-clone transition-colors duration-300 ${color ? `${colors[color].split(' ')[1]} py-[0.12em]` : ''} ${lineFor(picked.includes(number))}`}>{primaryText.get(number) ?? '—'}</span></span>
-            </div>;
+              {first
+                ? <span className="min-w-0 flex-1 ps-8"><span aria-hidden="true" className="bible-drop-cap float-left -ms-8 me-2 font-serif leading-none opacity-60" style={{ fontSize: `${2 * reading.spacing * 0.98}em` }}>{ref.chapter}</span><span className="sr-only">{number} </span>{text}</span>
+                : <><span className="flex w-6 shrink-0 justify-end pt-[0.3em]"><span className={`h-fit rounded px-1 font-sans text-[0.6em] leading-[1.6] tabular-nums transition-colors duration-300 ${color ? chipFill[color] : 'opacity-60'}`}>{number}</span></span>
+                  <span className="min-w-0 flex-1">{text}</span></>}
+            </div></React.Fragment>;
           })}
         </div>}
+        <div ref={tailRoom} aria-hidden="true" />
       </section>}
       {/* Verse sheet, modeled on the reference app Marius showed (Dec 12): it slides up over the app's bottom tabs with
           highlight colours, Save, Copy and Share; drag it up for Study, down to close. It slides back down when closed. */}
-      {!submitted && canonical && (picking || barExit) && (() => {
+      {!submitted && canonical && !sheetPosition && (picking || barExit) && (() => {
         const live = picking;
         const allSaved = live && pickedSorted.every(number => shownColor(reading.marks[referenceKey({ ...ref, verse: number })]));
         const tile = (label: string, text: string, icon: React.ReactNode, onClick: () => void, pressed?: boolean) =>
           <button type="button" className={actionTile} aria-label={label} aria-pressed={pressed} tabIndex={live ? undefined : -1} onClick={onClick}>{icon}{text}</button>;
         return <div role={live ? 'toolbar' : undefined} aria-label={live ? 'Selected verses' : undefined} aria-hidden={live ? undefined : true}
           data-leaving={live ? undefined : ''} className="bible-chapter-nav bible-verse-actions" data-no-swipe
-          style={live && barLift < 0 ? { transform: `translateY(${-barLift}px)`, transition: 'none' } : undefined}
-          onTouchStart={event => { barSwipe.current = event.touches[0]?.clientY ?? null; }}
+          ref={barRef}
+          style={live && barLift < 0 ? { transform: `translateY(${-barLift}px)`, transition: barDragging ? 'none' : undefined } : undefined}
+          onTouchStart={event => { barSwipe.current = event.touches[0]?.clientY ?? null; setBarDragging(true); }}
           onTouchMove={event => {
             // The sheet follows the finger: up towards Study, down towards closing.
             const start = barSwipe.current; const y = event.touches[0]?.clientY;
@@ -602,13 +641,15 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
           }}
           onTouchEnd={event => {
             const start = barSwipe.current; barSwipe.current = null;
+            setBarDragging(false);
             const end = event.changedTouches[0]?.clientY;
             const moved = start != null && end != null ? start - end : 0;
-            if (moved > 50) { openStudy(); window.setTimeout(() => setBarLift(0), 320); }
+            // Let go after dragging up: Study takes over from exactly where the sheet is, with no jump or second rise.
+            if (moved > 50) { setStudyRise(window.innerHeight - (barRef.current?.getBoundingClientRect().top ?? window.innerHeight)); openStudy(); setBarLift(0); }
             else if (moved < -50) { setBarLift(0); setPicked([]); }
             else setBarLift(0);
           }}
-          onTouchCancel={() => { barSwipe.current = null; setBarLift(0); }}>
+          onTouchCancel={() => { barSwipe.current = null; setBarDragging(false); setBarLift(0); }}>
           <span aria-hidden="true" className="mx-auto mt-1 h-1 w-10 shrink-0 rounded-full bg-slate-300 dark:bg-slate-600" />
           <div className="flex items-center gap-2 ps-11">
             <span className="min-w-0 flex-1 truncate text-center text-sm font-semibold" aria-live={live ? 'polite' : undefined}>{live ? pickedCaption : barExit}</span>
@@ -628,10 +669,10 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
           </div>
           {/* Dragging up stretches the sheet from the bottom, so it keeps covering the tabs (like the reference app). */}
           {/* The space it opens is never empty: it fades in a preview of Study for the first selected verse. */}
-          {live && barLift > 0 && <div aria-hidden="true" className="order-last -mx-3 shrink-0 overflow-hidden border-t border-slate-200 px-4 pt-3 dark:border-slate-700" style={{ height: barLift, opacity: Math.min(1, barLift / 120) }}>
+          {live && <div aria-hidden="true" className="order-last -mx-3 shrink-0 overflow-hidden" style={{ height: Math.max(0, barLift), opacity: Math.min(1, Math.max(0, barLift) / 120), transition: barDragging ? 'none' : 'height 280ms cubic-bezier(.22,1,.36,1), opacity 280ms ease-out' }}><div className="border-t border-slate-200 px-4 pt-3 dark:border-slate-700">
             <p className="line-clamp-3 font-serif text-sm opacity-80">{primaryText.get(pickedSorted[0])}</p>
             {['Hebrew/Greek meaning', 'Cross-references', 'Commentary'].map(label => <p key={label} className="mt-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-400"><ChevronRight className="size-3.5" />{label}</p>)}
-          </div>}
+          </div></div>}
           <button type="button" tabIndex={live ? undefined : -1} className="mx-auto flex items-center gap-1 px-4 pb-0.5 text-[11px] text-slate-500 dark:text-slate-400" aria-label="More: Study this verse" onClick={openStudy}>
             <ChevronUp aria-hidden="true" className="size-3.5" /><span aria-hidden="true">Swipe up for more</span>
           </button>

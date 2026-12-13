@@ -146,7 +146,7 @@ test('the reader opens the exact notification verse, retains it on language swit
     react: React,
     'lucide-react': new Proxy({}, { get: () => () => null }),
     './model': model,
-    './data': { loadBible: async ({ id }: { id: string }) => books[id] },
+    './data': { loadBible: async ({ id }: { id: string }) => books[id], loadHeadings: async () => ({}) },
     './notifications': {
       loadBibleMarks: async (userId: string) => userId === 'fixture' ? [{
         book: 'JHN', chapter: 3, verse: 17, bookmark: false, color: 'green', note: 'From my phone', tags: '', collections: [], updated_at: '2026-12-01T00:00:00Z',
@@ -227,6 +227,10 @@ test('the reader opens the exact notification verse, retains it on language swit
     await click('Highlight green');
     await act(() => new Promise(resolve => setTimeout(resolve, 900)));
     assert.deepEqual(uploads.map(({ userId, key, mark }) => [userId, key, mark?.color]), [['fixture', 'JHN.3.16', 'green']]);
+    // The verse bar steps aside while Study is open (it would show through the sheet) and returns when Study closes.
+    assert.equal(document.querySelector('[aria-label="Selected verses"]'), null);
+    await act(async () => [...document.querySelectorAll('button')].find(item => item.textContent?.startsWith('Close '))!.click());
+    await act(() => new Promise(resolve => setTimeout(resolve, 250)));
     await click('Clear selection');
     assert.equal(document.querySelector('[aria-label="Selected verses"]'), null);
     // Taps add verses; tapping a selected verse again removes it; the bar highlights them all at once.
@@ -289,7 +293,8 @@ test('the reader opens the exact notification verse, retains it on language swit
     await act(async () => root.render(React.createElement(exports.default, { key: 'another-account', userId: 'another-account' })));
     assert.equal(document.querySelector<HTMLSelectElement>('select[aria-label="Translation"]')!.value, 'kjv');
     assert.equal(document.querySelector<HTMLSelectElement>('select[aria-label="Compare with"]')!.value, 'adb1905');
-    assert.equal(activeVerse(), 'bible-verse-JHN.3.16');
+    // Reopening the Bible starts at the top of the saved chapter, not at the verse last read (Marius, Dec 13).
+    assert.equal(activeVerse(), 'bible-verse-JHN.3.1');
     await act(async () => root.render(React.createElement(exports.default, { key: 'another-account', userId: 'another-account', modeRequest: { mode: 'Reading Plans' }, onModeHandled() {} })));
     assert.equal(document.querySelector('button[aria-label="Today first"]')!.getAttribute('aria-pressed'), 'true');
     await openPlan('21 Days in John');
