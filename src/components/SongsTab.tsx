@@ -1058,7 +1058,7 @@ if (isEditing && !savingSongRef.current) {
     const file = readyDownload?.id === attachment.id ? readyDownload : null;
     return (
     <div data-attachment-actions={attachment.id} className="relative shrink-0" onClick={(event) => event.stopPropagation()}>
-      <button type="button" aria-expanded={openAttachmentMenuId === attachment.id} aria-label={`Actions for ${attachment.name}`} title="Track actions" onClick={(event) => {
+      <button type="button" aria-expanded={openAttachmentMenuId === attachment.id} aria-label={`Actions for ${attachment.name}`} title={convertingTrack === attachment.id ? "Preparing MP3…" : "Track actions"} onClick={(event) => {
         event.stopPropagation();
         const anchor = event.currentTarget.getBoundingClientRect();
         const width = Math.min(176, window.innerWidth - 24);
@@ -1069,9 +1069,9 @@ if (isEditing && !savingSongRef.current) {
         });
         setOpenAttachmentMenuId(current => current === attachment.id ? null : attachment.id);
       }} className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-white">
-        <MoreHorizontal className="h-4 w-4" />
+        {convertingTrack === attachment.id ? <Loader2 className="h-4 w-4 animate-spin text-blue-600 dark:text-blue-300" aria-hidden="true" /> : <MoreHorizontal className="h-4 w-4" />}
       </button>
-      {convertingTrack === attachment.id && <span role="status" className="absolute right-0 z-30 whitespace-nowrap rounded-md bg-white px-2 py-1 text-xs shadow dark:bg-slate-900">Preparing MP3…</span>}
+      {convertingTrack === attachment.id && <span role="status" className="sr-only">Preparing MP3…</span>}
       {file && <a href={file.href} download={file.filename} aria-label="Save MP3" title="Save MP3" className="absolute right-full top-0 grid size-11 place-items-center rounded-lg text-blue-700 dark:text-blue-300">
         <Download className="size-4" aria-hidden="true" />
       </a>}
