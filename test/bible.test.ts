@@ -146,7 +146,7 @@ test('the reader opens the exact notification verse, retains it on language swit
     react: React,
     'lucide-react': new Proxy({}, { get: () => () => null }),
     './model': model,
-    './data': { loadBible: async ({ id }: { id: string }) => books[id] },
+    './data': { loadBible: async ({ id }: { id: string }) => books[id], loadHeadings: async () => ({}) },
     './notifications': {
       loadBibleMarks: async (userId: string) => userId === 'fixture' ? [{
         book: 'JHN', chapter: 3, verse: 17, bookmark: false, color: 'green', note: 'From my phone', tags: '', collections: [], updated_at: '2026-12-01T00:00:00Z',
@@ -218,15 +218,20 @@ test('the reader opens the exact notification verse, retains it on language swit
     assert.match(verse.querySelector('button')!.innerHTML, /decoration-dotted[^"]*decoration-current/);
     assert.ok(document.querySelector('[aria-label="Selected verses"]'));
     await click('More: Study this verse');
-    // Per-verse notes and Send to Outline are gone (Marius, Dec 11): the sheet has Share and Study only.
+    // Study keeps the collapsed sheet's row (Marius, Dec 13): colours, Save, Copy and Share, then the study notes.
     const sheetTiles = [...document.querySelectorAll('button')].map(item => item.getAttribute('aria-label') ?? item.textContent);
-    assert.ok(sheetTiles.includes('Study tools'));
+    for (const kept of ['Save selected verses', 'Copy selected verses', 'Share selected verses']) assert.ok(sheetTiles.includes(kept), kept);
+    assert.equal(sheetTiles.includes('Study tools'), false);
     for (const gone of ['Insert in outline', 'Note', 'Outline']) assert.equal(sheetTiles.includes(gone), false, gone);
     assert.equal(document.querySelector('textarea'), null);
     // Bookmark and highlight are one: a colour dot in the sheet saves the verse.
-    await click('Highlight green');
+    await click('Highlight selected green');
     await act(() => new Promise(resolve => setTimeout(resolve, 900)));
     assert.deepEqual(uploads.map(({ userId, key, mark }) => [userId, key, mark?.color]), [['fixture', 'JHN.3.16', 'green']]);
+    // The verse bar steps aside while Study is open (it would show through the sheet) and returns when Study closes.
+    assert.equal(document.querySelector('[aria-label="Selected verses"]'), null);
+    await act(async () => [...document.querySelectorAll('button')].find(item => item.textContent?.startsWith('Close '))!.click());
+    await act(() => new Promise(resolve => setTimeout(resolve, 250)));
     await click('Clear selection');
     assert.equal(document.querySelector('[aria-label="Selected verses"]'), null);
     // Taps add verses; tapping a selected verse again removes it; the bar highlights them all at once.
@@ -289,7 +294,8 @@ test('the reader opens the exact notification verse, retains it on language swit
     await act(async () => root.render(React.createElement(exports.default, { key: 'another-account', userId: 'another-account' })));
     assert.equal(document.querySelector<HTMLSelectElement>('select[aria-label="Translation"]')!.value, 'kjv');
     assert.equal(document.querySelector<HTMLSelectElement>('select[aria-label="Compare with"]')!.value, 'adb1905');
-    assert.equal(activeVerse(), 'bible-verse-JHN.3.16');
+    // Reopening the Bible starts at the top of the saved chapter, not at the verse last read (Marius, Dec 13).
+    assert.equal(activeVerse(), 'bible-verse-JHN.3.1');
     await act(async () => root.render(React.createElement(exports.default, { key: 'another-account', userId: 'another-account', modeRequest: { mode: 'Reading Plans' }, onModeHandled() {} })));
     assert.equal(document.querySelector('button[aria-label="Today first"]')!.getAttribute('aria-pressed'), 'true');
     await openPlan('21 Days in John');
