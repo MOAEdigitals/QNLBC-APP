@@ -418,6 +418,9 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   const [barLift, setBarLift] = useState(0);
   const [barDragging, setBarDragging] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
+  // Height of the selected verse's text in the drag preview, measured once a drag starts.
+  const previewText = useRef<HTMLParagraphElement>(null);
+  const [previewHeight, setPreviewHeight] = useState(0);
   // How much of the screen the dragged sheet covered when it was let go, so Study continues from there.
   const [studyRise, setStudyRise] = useState<number | undefined>();
   // When the selection clears, the sheet stays a moment (showing the last reference) so it can slide down smoothly.
@@ -625,7 +628,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
           data-leaving={live ? undefined : ''} className="bible-chapter-nav bible-verse-actions" data-no-swipe
           ref={barRef}
           style={live && barLift < 0 ? { transform: `translateY(${-barLift}px)`, transition: barDragging ? 'none' : undefined } : undefined}
-          onTouchStart={event => { barSwipe.current = event.touches[0]?.clientY ?? null; setBarDragging(true); }}
+          onTouchStart={event => { barSwipe.current = event.touches[0]?.clientY ?? null; setBarDragging(true); setPreviewHeight(previewText.current?.scrollHeight ?? 0); }}
           onTouchMove={event => {
             // The sheet follows the finger: up towards Study, down towards closing.
             const start = barSwipe.current; const y = event.touches[0]?.clientY;
@@ -647,11 +650,25 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
             <span className="min-w-0 flex-1 truncate text-center text-sm font-semibold" aria-live={live ? 'polite' : undefined}>{live ? pickedCaption : barExit}</span>
             <button type="button" tabIndex={live ? undefined : -1} className="grid size-9 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Clear selection" onClick={() => setPicked([])}><X aria-hidden="true" className="size-4" /></button>
           </div>
-          {/* Dragging up opens room above the row for the verse, as in Study, so the row itself never changes. */}
-          {live && <div aria-hidden="true" className="-mx-3 shrink-0 overflow-hidden" style={{ height: Math.max(0, barLift), opacity: Math.min(1, Math.max(0, barLift) / 120), transition: barDragging ? 'none' : 'height 280ms cubic-bezier(.22,1,.36,1), opacity 280ms ease-out' }}>
-            <p className="px-3 pt-1 font-serif text-[15px] leading-relaxed opacity-90">{pickedSorted.map(number => primaryText.get(number)).join(' ')}</p>
-          </div>}
+          {/* Dragging up (Marius, Dec 13, picked option 1): the verse opens above the row first, so the row stays right
+              under it as in Study, with no empty gap; dragging further fades in a preview of Study below the row. */}
+          {live && (() => {
+            const lift = Math.max(0, barLift);
+            const above = Math.min(lift, previewHeight);
+            const motion = barDragging ? 'none' : 'height 280ms cubic-bezier(.22,1,.36,1), opacity 280ms ease-out';
+            return <div aria-hidden="true" className="-mx-3 shrink-0 overflow-hidden" style={{ height: above, opacity: Math.min(1, above / 60), transition: motion }}>
+              <p ref={previewText} className="px-3 pb-2 font-serif text-[15px] leading-relaxed opacity-90">{pickedSorted.map(number => primaryText.get(number)).join(' ')}</p>
+            </div>;
+          })()}
           {actionRow(pickedSorted, live, true)}
+          {live && (() => {
+            const below = Math.max(0, Math.max(0, barLift) - previewHeight);
+            return <div aria-hidden="true" className="-mx-3 shrink-0 overflow-hidden" style={{ height: below, opacity: Math.min(1, below / 100), transition: barDragging ? 'none' : 'height 280ms cubic-bezier(.22,1,.36,1), opacity 280ms ease-out' }}>
+              <div className="border-t border-slate-200 px-3 pt-3 dark:border-slate-700">
+                {['Commentary', 'Hebrew/Greek meaning', 'Cross-references'].map(label => <p key={label} className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300"><ChevronRight className="size-3.5" />{label}</p>)}
+              </div>
+            </div>;
+          })()}
           <button type="button" tabIndex={live ? undefined : -1} className="mx-auto flex items-center gap-1 px-4 pb-0.5 text-[11px] text-slate-500 dark:text-slate-400" aria-label="More: Study this verse" onClick={openStudy}>
             <ChevronUp aria-hidden="true" className="size-3.5" /><span aria-hidden="true">Swipe up for more</span>
           </button>
