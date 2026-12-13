@@ -218,13 +218,14 @@ test('the reader opens the exact notification verse, retains it on language swit
     assert.match(verse.querySelector('button')!.innerHTML, /decoration-dotted[^"]*decoration-current/);
     assert.ok(document.querySelector('[aria-label="Selected verses"]'));
     await click('More: Study this verse');
-    // Per-verse notes and Send to Outline are gone (Marius, Dec 11): the sheet has Share and Study only.
+    // Study keeps the collapsed sheet's row (Marius, Dec 13): colours, Save, Copy and Share, then the study notes.
     const sheetTiles = [...document.querySelectorAll('button')].map(item => item.getAttribute('aria-label') ?? item.textContent);
-    assert.ok(sheetTiles.includes('Study tools'));
+    for (const kept of ['Save selected verses', 'Copy selected verses', 'Share selected verses']) assert.ok(sheetTiles.includes(kept), kept);
+    assert.equal(sheetTiles.includes('Study tools'), false);
     for (const gone of ['Insert in outline', 'Note', 'Outline']) assert.equal(sheetTiles.includes(gone), false, gone);
     assert.equal(document.querySelector('textarea'), null);
     // Bookmark and highlight are one: a colour dot in the sheet saves the verse.
-    await click('Highlight green');
+    await click('Highlight selected green');
     await act(() => new Promise(resolve => setTimeout(resolve, 900)));
     assert.deepEqual(uploads.map(({ userId, key, mark }) => [userId, key, mark?.color]), [['fixture', 'JHN.3.16', 'green']]);
     // The verse bar steps aside while Study is open (it would show through the sheet) and returns when Study closes.
