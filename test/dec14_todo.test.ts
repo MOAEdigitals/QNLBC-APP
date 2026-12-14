@@ -44,3 +44,12 @@ test('add buttons are hidden for accounts without Add access', () => {
     assert.match(readFileSync(`src/components/${tab}.tsx`, 'utf8'), /\{!readOnly && canAdd && /, tab);
   }
 });
+
+test('Topics has Categories and List views, remembered per account', () => {
+  const source = readFileSync('src/features/bible/VerseStudy.tsx', 'utf8');
+  assert.match(source, /aria-label="Topics view"/);
+  assert.match(source, /qnlbc-bible-topic-layout:/);
+  const { topicGroups } = { topicGroups: [] as unknown[] };
+  void topicGroups;
+  for (const name of ['God and Jesus', 'Salvation', 'Worship and church', 'Christian life', 'Fruit and character', 'Family and friends', 'Hard times', 'Bible people']) assert.match(source, new RegExp(`'?${name}'?: \\{ icon:`));
+});

@@ -533,7 +533,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     {syncError && <p role="status" className="text-sm">{syncError} <button type="button" className={action} onClick={() => setSyncAttempt(count => count + 1)}>Retry sync</button></p>}
     {markSyncError && <p role="status" className="text-sm">{markSyncError} <button type="button" className={action} onClick={() => setMarkAttempt(count => count + 1)}>Retry sync</button></p>}
     {toolMode && <div hidden={mode === 'Reader'}>{toolMode === 'Reading Plans' ? <ReadingPlans userId={userId} language={version.language} showTitle={!onExitTool} onOpen={showVerse} />
-      : toolMode === 'Topics' ? <BibleTopics open={showVerse} language={version.language} bible={bible} visible={mode !== 'Reader'} query={topicQuery} onQueryChange={setTopicQuery} />
+      : toolMode === 'Topics' ? <BibleTopics userId={userId} open={showVerse} language={version.language} bible={bible} visible={mode !== 'Reader'} query={topicQuery} onQueryChange={setTopicQuery} />
       : <section className="space-y-3">
       {!onExitTool && <h2 className="text-lg font-bold">My Study</h2>}
       {displayedMarks.length === 0 && <p className="text-sm text-slate-500">No saved verses yet. Tap a verse and pick a highlight color to save it.</p>}
