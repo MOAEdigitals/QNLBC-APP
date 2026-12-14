@@ -595,7 +595,8 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
               <span className="w-6 shrink-0 pt-[0.35em] text-right font-sans text-xs tabular-nums opacity-60">{number}</span>
               <span className="grid min-w-0 flex-1 gap-2 font-serif sm:grid-cols-2" style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
                 <span><span className={underline}>{primaryText.get(number) ?? '—'}</span></span>
-                {otherVersion && <span className="border-s border-slate-400/35 ps-3"><span className={underline}>{secondaryText.get(number) ?? '—'}</span></span>}
+                {/* The second translation is in italics so the two verses read apart at a glance (Marius, Dec 14). */}
+                {otherVersion && <span className="border-s border-slate-400/35 ps-3 italic"><span className={underline}>{secondaryText.get(number) ?? '—'}</span></span>}
               </span>
             </button>
           </article></React.Fragment>;

@@ -232,6 +232,48 @@ export async function updateMyAvatar(avatar: string | null): Promise<UserAccount
     } finally { finishReadMutation(); }
 }
 
+// Admin changes another member's profile picture (Marius, Dec 14).
+export async function adminSetMemberAvatar(userId: string, avatar: string | null): Promise<void> {
+  const finishReadMutation = beginReadMutation('profiles');
+  try {
+    const { error } = await supabase.rpc('admin_set_member_avatar', { target_user: userId, new_avatar: avatar });
+    if (error) throw new Error(error.message || 'Could not update profile picture.');
+    window.dispatchEvent(new Event('qnlbc-avatar-updated'));
+  } finally { finishReadMutation(); }
+}
+
+export type DeletionLogEntry = {
+  id: number;
+  tableName: string;
+  recordId: string;
+  label: string;
+  deletedAt: string;
+  deletedByName: string | null;
+  restoredAt: string | null;
+  restoredByName: string | null;
+};
+
+// Delete history for admins: what was deleted, by whom and when (Marius, Dec 14).
+export async function fetchDeletionLog(limit = 200): Promise<DeletionLogEntry[]> {
+  const { data, error } = await supabase.rpc('list_deletion_log', { max_rows: limit });
+  if (error) throw new Error(error.message || 'Could not load delete history.');
+  return (Array.isArray(data) ? data : []).map((row: any) => ({
+    id: Number(row.id),
+    tableName: String(row.table_name || ''),
+    recordId: String(row.record_id || ''),
+    label: String(row.label || ''),
+    deletedAt: String(row.deleted_at || ''),
+    deletedByName: row.deleted_by_name || null,
+    restoredAt: row.restored_at || null,
+    restoredByName: row.restored_by_name || null,
+  }));
+}
+
+export async function restoreDeletedItem(logId: number): Promise<void> {
+  const { error } = await supabase.rpc('restore_deleted_item', { log_id: logId });
+  if (error) throw new Error(error.message || 'Could not restore this item.');
+}
+
 export type IssuedAccountAccess = { code: string; expiresAt: string };
 
 function readAccountCode(value: any): IssuedAccountAccess | null {

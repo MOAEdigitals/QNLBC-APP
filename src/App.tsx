@@ -749,11 +749,11 @@ export default function App() {
   }, []);
 
   const [isNotificationInboxOpen, setNotificationInboxOpen] = useState(false);
-  const [songNumberRequest, setSongNumberRequest] = useState<{id: string} | null>(null);
+  const [songNumberRequest, setSongNumberRequest] = useState<{ id: string; edit?: boolean; newDate?: string } | null>(null);
   const [activityRequest, setActivityRequest] = useState<{id: string | null} | null>(null);
   const clearActivityRequest = useCallback(() => setActivityRequest(null), []);
-  const openSongNumberNotification = useCallback((id: string) => {
-    setSongNumberRequest({ id });
+  const openSongNumberNotification = useCallback((id: string, edit?: boolean) => {
+    setSongNumberRequest(edit ? { id, edit } : { id });
     setNotificationInboxOpen(false);
     setCurrentTab('special-numbers');
     if (window.location.hash !== '#special-numbers') {
@@ -1756,7 +1756,8 @@ export default function App() {
           onOpenSetlist={id => { setProfileReturnTab('home'); openAssignedSetlist(id); }}
           onOpenSetlists={() => { setProfileReturnTab('home'); handleNavigateTab('home'); }}
           onOpenSongNumbers={() => { setProfileReturnTab('special-numbers'); setScheduleEntryRequest({ subtab: 'schedules' }); handleNavigateTab('special-numbers'); }}
-          onOpenSongNumber={id => { setProfileReturnTab('special-numbers'); openSongNumberNotification(id); }}
+          onOpenSongNumber={(id, edit) => { setProfileReturnTab('special-numbers'); openSongNumberNotification(id, edit); }}
+          onOpenNewSongNumber={date => { setProfileReturnTab('special-numbers'); setSongNumberRequest({ id: '', newDate: date }); handleNavigateTab('special-numbers'); }}
           onOpenChoir={id => { setProfileReturnTab('special-numbers'); setScheduleEntryRequest({ subtab: 'choir', id }); handleNavigateTab('special-numbers'); }}
           onOpenVerse={ref => { setBibleRequest({ notificationId: '', ref, language: 'both' }); handleNavigateTab('outlines'); }}
           onOpenBibleTool={mode => { handleNavigateTab('outlines'); setBibleModeRequest({ mode }); }}
@@ -1931,9 +1932,6 @@ export default function App() {
             }}
           />
         ))}
-        {currentTab === 'settings' && profileView === 'settings' && !offlineReadOnly && !isSettingsSectionOpen && loadedSectionsRef.current.has('settings') && <div className="ui-revamp mx-auto max-w-3xl border-t border-slate-200 dark:border-slate-800">
-          <button type="button" className="ui-settings-row text-rose-600 dark:text-rose-400" onClick={() => void handleSignOut()}>Sign out</button>
-        </div>}
         </>}
         </Suspense>
       </main>

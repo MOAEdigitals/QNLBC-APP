@@ -6,7 +6,8 @@ export type ChecklistAction =
   | { kind: 'setlists' }
   | { kind: 'setlist'; id: string }
   | { kind: 'song-numbers' }
-  | { kind: 'song-number'; id: string }
+  | { kind: 'song-number'; id: string; edit?: boolean }
+  | { kind: 'song-number-new'; date: string }
   | { kind: 'choir' }
   | { kind: 'choir-entry'; id: string }
   | { kind: 'outlines' }
@@ -39,15 +40,16 @@ export function sundayChecklist(input: {
   if (input.specialNumbers) {
     const resolve = songResolver(songs);
     const numbers = input.specialNumbers.filter(entry => (entry.scheduledDate || entry.scheduled_date) === sunday && entry.status !== 'cancelled');
-    if (!numbers.length) items.push({ id: 'special-number', label: 'Schedule the special number', detail: 'No special number for this Sunday yet', action: { kind: 'song-numbers' } });
+    // Ask who is singing and what, then add the song and lyrics or pick it from the list (Marius, Dec 14).
+    if (!numbers.length) items.push({ id: 'special-number', label: 'Add the special number song & lyrics', detail: 'Ask what will be sung, then add the lyrics or pick from the list', action: { kind: 'song-number-new', date: sunday } });
     for (const entry of numbers) {
       const mode = entry.lyricsMode || entry.lyrics_mode;
       const song = resolve(entry.songId || entry.song_id, entry.songTitle || entry.song_title);
       const lyrics = mode && mode !== 'live' ? entry.lyricsSnapshot ?? entry.lyrics_snapshot ?? entry.lyrics : song?.lyrics ?? entry.lyrics;
       const title = entry.songTitle || entry.song_title;
       const who = entry.performerName || entry.performer_name || 'Special number';
-      if (!title?.trim()) items.push({ id: `sn-song-${entry.id}`, label: 'Pick the special number song', detail: who, action: { kind: 'song-number', id: entry.id } });
-      else if (!lyrics?.trim()) items.push({ id: `sn-lyrics-${entry.id}`, label: 'Add the special number lyrics', detail: `${who} · ${title}`, action: { kind: 'song-number', id: entry.id } });
+      if (!title?.trim()) items.push({ id: `sn-song-${entry.id}`, label: 'Add the special number song & lyrics', detail: `Ask ${who} what they will sing`, action: { kind: 'song-number', id: entry.id, edit: true } });
+      else if (!lyrics?.trim()) items.push({ id: `sn-lyrics-${entry.id}`, label: 'Add the special number lyrics', detail: `${who} · ${title}`, action: { kind: 'song-number', id: entry.id, edit: true } });
     }
   }
   if (input.choir) {
