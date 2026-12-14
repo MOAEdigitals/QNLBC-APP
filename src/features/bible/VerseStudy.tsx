@@ -17,7 +17,7 @@ const topicGroupLook: Record<string, { icon: LucideIcon; tone: string }> = {
   'Hard times': { icon: CloudRain, tone: 'from-slate-500 to-slate-700' },
   'Bible people': { icon: BookUser, tone: 'from-violet-500 to-indigo-600' },
 };
-type TopicLayout = 'grid' | 'list';
+type TopicLayout = 'groups' | 'az';
 const topicLayoutKey = (userId?: string) => `qnlbc-bible-topic-layout:${userId || 'device'}`;
 
 const action = 'ui-secondary min-h-11';
@@ -279,11 +279,11 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
   const [section, setSection] = useState<{ index: number; scroll: number } | null>(null);
   const [shown, setShown] = useState(PAGE);
   // All topics A–Z (Marius, Dec 14): one letter at a time, so the 5,000+ titles never render at once.
-  const [browse, setBrowse] = useState<{ letter: string; scroll: number } | null>(null);
-  const [layout, setLayoutState] = useState<TopicLayout>(() => { try { return localStorage.getItem(topicLayoutKey(userId)) === 'list' ? 'list' : 'grid'; } catch { return 'grid'; } });
+  // Two views (Marius, Dec 14), switched like Reading Plans and remembered per account: Categories (topics grouped under
+  // coloured headings) and A–Z (every topic, one letter at a time so the 5,000+ titles never render at once).
+  const [layout, setLayoutState] = useState<TopicLayout>(() => { try { return localStorage.getItem(topicLayoutKey(userId)) === 'az' ? 'az' : 'groups'; } catch { return 'groups'; } });
   const setLayout = (next: TopicLayout) => { setLayoutState(next); try { localStorage.setItem(topicLayoutKey(userId), next); } catch { /* still switches for this visit */ } };
-  // The category opened from the Categories view.
-  const [openGroup, setOpenGroup] = useState<{ name: string; scroll: number } | null>(null);
+  const [letter, setLetter] = useState('A');
   useEffect(() => {
     let active = true;
     setError(false);
@@ -297,7 +297,7 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
   const group = section && outline?.groups[section.index];
   const titles = useMemo(() => new Set(topics?.map(([title]) => title)), [topics]);
   // A new search starts from the results again.
-  useEffect(() => { setTrail([]); setSection(null); setBrowse(null); setOpenGroup(null); }, [submitted]);
+  useEffect(() => { setTrail([]); setSection(null); }, [submitted]);
   const toTop = () => requestAnimationFrame(() => window.scrollTo({ top: 0 }));
   const restore = (scroll: number) => requestAnimationFrame(() => window.scrollTo({ top: scroll }));
   const openTopic = (title: string) => { setTrail(value => [...value, { title, scroll: window.scrollY }]); setSection(null); toTop(); };
@@ -306,10 +306,6 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
   const closeTopic = () => { if (current) restore(current.scroll); setTrail(value => value.slice(0, -1)); };
   useBackLayer(visible && !!section, closeSection);
   useBackLayer(visible && !section && trail.length > 0, closeTopic);
-  const closeBrowse = () => { if (browse) restore(browse.scroll); setBrowse(null); };
-  useBackLayer(visible && !!browse && trail.length === 0, closeBrowse);
-  const closeGroup = () => { if (openGroup) restore(openGroup.scroll); setOpenGroup(null); };
-  useBackLayer(visible && !!openGroup && !browse && trail.length === 0, closeGroup);
   const letters = useMemo(() => topics ? topicsByLetter(topics.map(([title]) => title)) : [], [topics]);
   const find = (value: string) => { setQuery(value); setSubmitted(value.trim()); };
 
@@ -351,35 +347,6 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
     </div>;
   }
 
-  if (topics && openGroup && !browse && !submitted) {
-    const look = topicGroupLook[openGroup.name];
-    const Icon = look?.icon ?? List;
-    const list = (topicGroups.find(([name]) => name === openGroup.name)?.[1] ?? []).filter(title => titles.has(title));
-    return <div className="space-y-3">
-      <div className={`flex items-center gap-3 rounded-2xl bg-gradient-to-br ${look?.tone ?? 'from-sky-600 to-indigo-600'} p-4 text-white`}>
-        <Icon aria-hidden="true" className="size-8 shrink-0" />
-        <div><h2 className="text-xl font-bold">{openGroup.name}</h2><p className="text-sm opacity-90">{plural(list.length, 'topic')}</p></div>
-      </div>
-      <div>{list.map(title => <button key={title} type="button" className={rowClass} onClick={() => openTopic(title)}>
-        <span className="min-w-0 font-medium">{topicChipLabel(title)}</span><span aria-hidden="true" className="shrink-0 text-slate-400">›</span>
-      </button>)}</div>
-    </div>;
-  }
-
-  if (topics && browse && !submitted) {
-    const list = letters.find(([letter]) => letter === browse.letter)?.[1] ?? [];
-    return <div className="space-y-3">
-      <div><h2 className="text-lg font-bold">All topics A–Z</h2><p className="text-sm text-slate-500 dark:text-slate-400">{topics.length.toLocaleString('en')} topics from Nave’s Topical Bible</p></div>
-      <nav aria-label="Jump to letter" className="flex flex-wrap gap-1 py-1">
-        {letters.map(([letter]) => <button key={letter} type="button" aria-pressed={letter === browse.letter} onClick={() => setBrowse(value => value && { ...value, letter })}
-          className={`grid size-9 place-items-center rounded-lg text-sm font-semibold ${letter === browse.letter ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{letter}</button>)}
-      </nav>
-      <div>{list.map(title => <button key={title} type="button" className={rowClass} onClick={() => openTopic(title)}>
-        <span className="min-w-0">{title}</span><span aria-hidden="true" className="shrink-0 text-slate-400">›</span>
-      </button>)}</div>
-    </div>;
-  }
-
   return <div className="space-y-3">
     {!controlled && <form className="flex gap-2" onSubmit={event => { event.preventDefault(); find(query); }}>
       <input className="ui-input min-h-11 min-w-0 flex-1" aria-label="Search topical index" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search topics, e.g. faith, prayer, Abraham" />
@@ -390,22 +357,11 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
       : !submitted ? <div className="space-y-2">
         <p className="text-sm">{controlled ? `Tap the search icon above to search ${topics.length.toLocaleString('en')} topics, or pick one:` : `Search ${topics.length.toLocaleString('en')} topics from Nave’s Topical Bible.`}</p>
         <div className="flex justify-end"><div role="group" aria-label="Topics view" className="flex rounded-xl border border-slate-200 p-0.5 dark:border-slate-700">
-          {([['grid', LayoutGrid, 'Categories'], ['list', List, 'List']] as const).map(([value, Icon, label]) =>
+          {([['groups', LayoutGrid, 'Categories'], ['az', List, 'All topics A–Z']] as const).map(([value, Icon, label]) =>
             <button key={value} type="button" aria-label={label} title={label} aria-pressed={layout === value} onClick={() => setLayout(value)}
               className={`grid size-9 place-items-center rounded-lg ${layout === value ? 'bg-[#1d63ed] text-white' : 'text-slate-600 dark:text-slate-400'}`}><Icon aria-hidden="true" className="size-4" /></button>)}
         </div></div>
-        {layout === 'grid' ? <div className="grid grid-cols-2 gap-3">
-          {topicGroups.map(([name, list]) => {
-            const look = topicGroupLook[name];
-            const Icon = look?.icon ?? List;
-            const count = list.filter(title => titles.has(title)).length;
-            return !!count && <button key={name} type="button" onClick={() => { setOpenGroup({ name, scroll: window.scrollY }); toTop(); }}
-              className={`flex min-h-28 flex-col justify-between rounded-2xl bg-gradient-to-br ${look?.tone ?? 'from-sky-600 to-indigo-600'} p-3.5 text-left text-white shadow-sm active:scale-[0.98] transition-transform`}>
-              <Icon aria-hidden="true" className="size-7" />
-              <span><span className="block text-base font-bold leading-tight">{name}</span><span className="block text-xs opacity-90">{plural(count, 'topic')}</span></span>
-            </button>;
-          })}
-        </div> : topicGroups.map(([name, list]) => {
+        {layout === 'groups' ? topicGroups.map(([name, list]) => {
           const look = topicGroupLook[name];
           const Icon = look?.icon ?? List;
           const found = list.filter(title => titles.has(title));
@@ -413,10 +369,15 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
             <h3 className={`mb-2 flex items-center gap-2 rounded-xl bg-gradient-to-r ${look?.tone ?? 'from-sky-600 to-indigo-600'} px-3 py-2 text-base font-bold text-white`}><Icon aria-hidden="true" className="size-5" />{name}</h3>
             <div className="flex flex-wrap gap-2">{found.map(title => <button key={title} type="button" className={action} onClick={() => openTopic(title)}>{topicChipLabel(title)}</button>)}</div>
           </section>;
-        })}
-        <button type="button" className={`${rowClass} mt-4 font-semibold`} onClick={() => { setBrowse({ letter: letters[0]?.[0] ?? 'A', scroll: window.scrollY }); toTop(); }}>
-          <span>All topics A–Z</span><span className="shrink-0 text-sm font-normal text-slate-500 dark:text-slate-400">{topics.length.toLocaleString('en')} ›</span>
-        </button>
+        }) : <>
+          <nav aria-label="Jump to letter" className="flex flex-wrap gap-1 py-1">
+            {letters.map(([item]) => <button key={item} type="button" aria-pressed={item === letter} onClick={() => setLetter(item)}
+              className={`grid size-9 place-items-center rounded-lg text-sm font-semibold ${item === letter ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{item}</button>)}
+          </nav>
+          <div>{(letters.find(([item]) => item === letter)?.[1] ?? []).map(title => <button key={title} type="button" className={rowClass} onClick={() => openTopic(title)}>
+            <span className="min-w-0">{title}</span><span aria-hidden="true" className="shrink-0 text-slate-400">›</span>
+          </button>)}</div>
+        </>}
       </div>
       : results.length === 0 ? <p>No topics match “{submitted}”.</p>
       : <div>{results.map(item => <button key={item[0]} type="button" className={rowClass} onClick={() => openTopic(item[0])}>
