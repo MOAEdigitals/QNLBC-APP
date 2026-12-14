@@ -36,3 +36,11 @@ test('Topics page shows grouped topics that all exist, and an A–Z list', async
   assert.equal(letters.reduce((sum, [, list]) => sum + list.length, 0), titles.size);
   assert.equal(topicChipLabel('Zeal, Religious'), 'Zeal');
 });
+
+test('add buttons are hidden for accounts without Add access', () => {
+  const app = readFileSync('src/App.tsx', 'utf8');
+  assert.equal(app.match(/canAdd=\{hasPermission\('add'\)\}/g)?.length, 4);
+  for (const tab of ['SongsTab', 'SetlistsTab', 'SpecialNumberTab', 'RecognitionsTab']) {
+    assert.match(readFileSync(`src/components/${tab}.tsx`, 'utf8'), /\{!readOnly && canAdd && /, tab);
+  }
+});

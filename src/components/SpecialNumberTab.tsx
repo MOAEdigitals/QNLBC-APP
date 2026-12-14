@@ -115,6 +115,8 @@ interface SpecialNumberTabProps {
   entryRequest?: { subtab: 'choir' | 'practice' | 'schedules'; id?: string } | null;
   onEntryRequestHandled?: () => void;
   readOnly?: boolean;
+  /** Account may add new items (Marius, Dec 14: no add buttons without Add access). */
+  canAdd?: boolean;
   offlineActivities?: ChurchActivity[];
   birthdays?: BirthdayCelebrant[];
   onLoadBirthdays?: () => Promise<void>;
@@ -215,6 +217,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
   onPracticeDetailChange,
   practiceCloseSignal,
   readOnly = false,
+  canAdd = true,
   offlineActivities,
   activityRequest,
   onActivityRequestHandled,
@@ -1996,7 +1999,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
           )}
 
           {/* Vacant Fellowship / Event Alerts */}
-          {!readOnly && vacantEvents.length > 0 && (
+          {!readOnly && canAdd && vacantEvents.length > 0 && (
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs text-slate-800 dark:text-slate-200">
               <div className="flex items-center gap-2">
                 <Info className="w-4 h-4 text-sky-600 shrink-0" />
@@ -3399,7 +3402,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
       />
 
       {/* Floating Action Button (FAB) for Song Numbers - Circular & anchored at lower-right across all sub-tabs */}
-      {!readOnly && activeSubTab !== 'activities' && !isEditingSchedule && !isEditingPractice && !isEditingChoir && !isAddingTrackModal && !isAddingVocalPartModal && !(activeSubTab === 'practice' && selectedPracticeId) && (
+      {!readOnly && canAdd && activeSubTab !== 'activities' && !isEditingSchedule && !isEditingPractice && !isEditingChoir && !isAddingTrackModal && !isAddingVocalPartModal && !(activeSubTab === 'practice' && selectedPracticeId) && (
         <button
           type="button"
           onClick={() => {
