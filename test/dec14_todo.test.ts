@@ -24,3 +24,15 @@ test('admins get Delete history and can change a member picture', () => {
   assert.match(sql, /create or replace function public\.list_deletion_log/);
   assert.match(sql, /if not qnlbc_private\.caller_is_admin\(\)/);
 });
+
+test('Topics page shows grouped topics that all exist, and an A–Z list', async () => {
+  const { topicGroups, topicsByLetter, topicChipLabel } = await import('../src/features/bible/topics.ts');
+  const titles = new Set((JSON.parse(readFileSync('public/bible/study/topics.json', 'utf8')).topics as [string][]).map(([title]) => title));
+  const all = topicGroups.flatMap(([, list]) => list);
+  assert.ok(all.length >= 100);
+  assert.deepEqual(all.filter(title => !titles.has(title)), []);
+  const letters = topicsByLetter([...titles]);
+  assert.equal(letters[0][0], 'A');
+  assert.equal(letters.reduce((sum, [, list]) => sum + list.length, 0), titles.size);
+  assert.equal(topicChipLabel('Zeal, Religious'), 'Zeal');
+});

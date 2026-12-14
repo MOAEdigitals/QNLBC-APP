@@ -97,3 +97,32 @@ export function topicPassageText(bible: BibleText | undefined, value: string): s
   const last = !start ? first + 2 : endChapter ? Infinity : Number(end ?? first);
   return verses.filter(([number]) => number >= first && number <= last).slice(0, 6).map(([, text]) => text).join(' ');
 }
+
+/**
+ * Topics shown on the Topics page before any search, grouped so they are easy to pick (Marius, Dec 14: "ang konti ng
+ * pamimilian"). Titles are Nave's own; any title missing from the index is skipped. Everything else is under All topics A–Z.
+ */
+export const topicGroups: readonly (readonly [group: string, titles: readonly string[]])[] = [
+  ['God and Jesus', ['God', 'Jesus, The Christ', 'Holy Spirit', 'Grace Of God', 'Love', 'Mercy', 'Lord', 'Word Of God', 'Promises', 'Covenant']],
+  ['Salvation', ['Salvation', 'Faith', 'Repentance', 'Forgiveness', 'Redemption', 'Atonement', 'Justification', 'Sanctification', 'Resurrection', 'Heaven', 'Judgment', 'Gospel']],
+  ['Worship and church', ['Worship', 'Praise', 'Music', 'Singing', 'Song', 'Thankfulness', 'Prayer', 'Fasting', "Lord's Supper", "Lord's Day", 'Baptism', 'Church', 'Unity', 'Fellowship', 'Pastor', 'Shepherd', 'Elder', 'Deacon', 'Tithes', 'Liberality']],
+  ['Christian life', ['Obedience', 'Holiness', 'Righteousness', 'Wisdom', 'Knowledge', 'Humility', 'Self-Denial', 'Self-Control', 'Diligence', 'Courage', 'Zeal, Religious', 'Witness', 'Evangelism', 'Missions', 'Temptation', 'Sin']],
+  ['Fruit and character', ['Joy', 'Peace', 'Patience', 'Kindness', 'Meekness', 'Gentleness', 'Compassion', 'Contentment', 'Truth', 'Honesty', 'Hope', 'Trust']],
+  ['Family and friends', ['Marriage', 'Husband', 'Wife', 'Children', 'Parents', 'Family', 'Friendship', 'Widow', 'Old Age']],
+  ['Hard times', ['Fear', 'Anxiety', 'Comfort', 'Suffering', 'Persecution', 'Sickness', 'Death', 'Anger', 'Pride', 'Envy', 'Money', 'Riches', 'Poor', 'Work']],
+  ['Bible people', ['Abraham', 'Moses', 'David', 'Joseph', 'Daniel', 'Elijah', 'Ruth', 'Esther', 'Mary', 'Paul', 'Peter', 'John', 'Noah', 'Job', 'Solomon', 'Jonah', 'Gideon', 'Samuel', 'Hannah', 'Isaiah']],
+];
+
+/** Short chip label for a Nave title ("Zeal, Religious" -> "Zeal", "Jesus, The Christ" -> "Jesus"). */
+export const topicChipLabel = (title: string) => title === 'Jesus, The Christ' ? 'Jesus' : title.replace(/, Religious$/, '');
+
+/** All topic titles by first letter, A–Z, for browsing the whole index. */
+export function topicsByLetter(titles: readonly string[]): [letter: string, titles: string[]][] {
+  const byLetter = new Map<string, string[]>();
+  for (const title of titles) {
+    const letter = /^[a-z]/i.test(title) ? title[0].toUpperCase() : '#';
+    byLetter.set(letter, [...byLetter.get(letter) ?? [], title]);
+  }
+  return [...byLetter.entries()].sort(([a], [b]) => a === '#' ? 1 : b === '#' ? -1 : a.localeCompare(b))
+    .map(([letter, list]) => [letter, list.sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }))]);
+}

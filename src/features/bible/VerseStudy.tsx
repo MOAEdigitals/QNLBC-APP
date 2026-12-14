@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { parseReference, referenceLabel, type BibleText, type VerseRef } from './model';
 import { commentariesFor, enabledCommentaries, loadCommentary, loadStrongEntries, loadTopics, loadVerseStudy, type CommentaryId, type CommentaryNote } from './studyAssets';
-import { searchTopics, topicOutline, topicPassageText, topicReference, type Topic, type TopicGroup } from './topics';
+import { searchTopics, topicChipLabel, topicGroups, topicOutline, topicPassageText, topicReference, topicsByLetter, type Topic, type TopicGroup } from './topics';
 import { useBackLayer } from '../../hooks/useBackLayer';
 
 const action = 'ui-secondary min-h-11';
@@ -225,7 +225,6 @@ export function VerseStudy({ reference, open: openVerse, userId, initialView }: 
     </>}
   </div></ViewContext.Provider>;
 }
-const suggestedTopics = ['Faith', 'Prayer', 'Love', 'Grace Of God', 'Hope', 'Forgiveness', 'Salvation', 'Holy Spirit'];
 
 const PAGE = 20;
 const rowClass = 'flex min-h-12 w-full items-center justify-between gap-3 border-b border-slate-200 px-1 py-3 text-left dark:border-slate-700';
@@ -263,6 +262,8 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
   const [trail, setTrail] = useState<{ title: string; scroll: number }[]>([]);
   const [section, setSection] = useState<{ index: number; scroll: number } | null>(null);
   const [shown, setShown] = useState(PAGE);
+  // All topics A–Z (Marius, Dec 14): one letter at a time, so the 5,000+ titles never render at once.
+  const [browse, setBrowse] = useState<{ letter: string; scroll: number } | null>(null);
   useEffect(() => {
     let active = true;
     setError(false);
@@ -276,7 +277,7 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
   const group = section && outline?.groups[section.index];
   const titles = useMemo(() => new Set(topics?.map(([title]) => title)), [topics]);
   // A new search starts from the results again.
-  useEffect(() => { setTrail([]); setSection(null); }, [submitted]);
+  useEffect(() => { setTrail([]); setSection(null); setBrowse(null); }, [submitted]);
   const toTop = () => requestAnimationFrame(() => window.scrollTo({ top: 0 }));
   const restore = (scroll: number) => requestAnimationFrame(() => window.scrollTo({ top: scroll }));
   const openTopic = (title: string) => { setTrail(value => [...value, { title, scroll: window.scrollY }]); setSection(null); toTop(); };
@@ -285,6 +286,9 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
   const closeTopic = () => { if (current) restore(current.scroll); setTrail(value => value.slice(0, -1)); };
   useBackLayer(visible && !!section, closeSection);
   useBackLayer(visible && !section && trail.length > 0, closeTopic);
+  const closeBrowse = () => { if (browse) restore(browse.scroll); setBrowse(null); };
+  useBackLayer(visible && !!browse && trail.length === 0, closeBrowse);
+  const letters = useMemo(() => topics ? topicsByLetter(topics.map(([title]) => title)) : [], [topics]);
   const find = (value: string) => { setQuery(value); setSubmitted(value.trim()); };
 
   if (topics && current && outline && group && section) {
@@ -325,6 +329,20 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
     </div>;
   }
 
+  if (topics && browse && !submitted) {
+    const list = letters.find(([letter]) => letter === browse.letter)?.[1] ?? [];
+    return <div className="space-y-3">
+      <div><h2 className="text-lg font-bold">All topics A–Z</h2><p className="text-sm text-slate-500 dark:text-slate-400">{topics.length.toLocaleString('en')} topics from Nave’s Topical Bible</p></div>
+      <nav aria-label="Jump to letter" className="flex flex-wrap gap-1 py-1">
+        {letters.map(([letter]) => <button key={letter} type="button" aria-pressed={letter === browse.letter} onClick={() => setBrowse(value => value && { ...value, letter })}
+          className={`grid size-9 place-items-center rounded-lg text-sm font-semibold ${letter === browse.letter ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{letter}</button>)}
+      </nav>
+      <div>{list.map(title => <button key={title} type="button" className={rowClass} onClick={() => openTopic(title)}>
+        <span className="min-w-0">{title}</span><span aria-hidden="true" className="shrink-0 text-slate-400">›</span>
+      </button>)}</div>
+    </div>;
+  }
+
   return <div className="space-y-3">
     {!controlled && <form className="flex gap-2" onSubmit={event => { event.preventDefault(); find(query); }}>
       <input className="ui-input min-h-11 min-w-0 flex-1" aria-label="Search topical index" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search topics, e.g. faith, prayer, Abraham" />
@@ -334,7 +352,16 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
       : topics === null ? <p role="status">Loading topics…</p>
       : !submitted ? <div className="space-y-2">
         <p className="text-sm">{controlled ? `Tap the search icon above to search ${topics.length.toLocaleString('en')} topics, or pick one:` : `Search ${topics.length.toLocaleString('en')} topics from Nave’s Topical Bible.`}</p>
-        <div className="flex flex-wrap gap-2">{suggestedTopics.filter(name => titles.has(name)).map(name => <button key={name} type="button" className={action} onClick={() => openTopic(name)}>{name}</button>)}</div>
+        {topicGroups.map(([name, list]) => {
+          const found = list.filter(title => titles.has(title));
+          return !!found.length && <section key={name} aria-label={name}>
+            <h3 className={groupHeading}>{name}</h3>
+            <div className="flex flex-wrap gap-2">{found.map(title => <button key={title} type="button" className={action} onClick={() => openTopic(title)}>{topicChipLabel(title)}</button>)}</div>
+          </section>;
+        })}
+        <button type="button" className={`${rowClass} mt-4 font-semibold`} onClick={() => { setBrowse({ letter: letters[0]?.[0] ?? 'A', scroll: window.scrollY }); toTop(); }}>
+          <span>All topics A–Z</span><span className="shrink-0 text-sm font-normal text-slate-500 dark:text-slate-400">{topics.length.toLocaleString('en')} ›</span>
+        </button>
       </div>
       : results.length === 0 ? <p>No topics match “{submitted}”.</p>
       : <div>{results.map(item => <button key={item[0]} type="button" className={rowClass} onClick={() => openTopic(item[0])}>
