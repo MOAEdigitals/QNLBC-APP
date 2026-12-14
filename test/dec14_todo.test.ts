@@ -24,3 +24,32 @@ test('admins get Delete history and can change a member picture', () => {
   assert.match(sql, /create or replace function public\.list_deletion_log/);
   assert.match(sql, /if not qnlbc_private\.caller_is_admin\(\)/);
 });
+
+test('Topics page shows grouped topics that all exist, and an A–Z list', async () => {
+  const { topicGroups, topicsByLetter, topicChipLabel } = await import('../src/features/bible/topics.ts');
+  const titles = new Set((JSON.parse(readFileSync('public/bible/study/topics.json', 'utf8')).topics as [string][]).map(([title]) => title));
+  const all = topicGroups.flatMap(([, list]) => list);
+  assert.ok(all.length >= 100);
+  assert.deepEqual(all.filter(title => !titles.has(title)), []);
+  const letters = topicsByLetter([...titles]);
+  assert.equal(letters[0][0], 'A');
+  assert.equal(letters.reduce((sum, [, list]) => sum + list.length, 0), titles.size);
+  assert.equal(topicChipLabel('Zeal, Religious'), 'Zeal');
+});
+
+test('add buttons are hidden for accounts without Add access', () => {
+  const app = readFileSync('src/App.tsx', 'utf8');
+  assert.equal(app.match(/canAdd=\{hasPermission\('add'\)\}/g)?.length, 4);
+  for (const tab of ['SongsTab', 'SetlistsTab', 'SpecialNumberTab', 'RecognitionsTab']) {
+    assert.match(readFileSync(`src/components/${tab}.tsx`, 'utf8'), /\{!readOnly && canAdd && /, tab);
+  }
+});
+
+test('Topics has Categories and List views, remembered per account', () => {
+  const source = readFileSync('src/features/bible/VerseStudy.tsx', 'utf8');
+  assert.match(source, /aria-label="Topics view"/);
+  assert.match(source, /qnlbc-bible-topic-layout:/);
+  const { topicGroups } = { topicGroups: [] as unknown[] };
+  void topicGroups;
+  for (const name of ['God and Jesus', 'Salvation', 'Worship and church', 'Christian life', 'Fruit and character', 'Family and friends', 'Hard times', 'Bible people']) assert.match(source, new RegExp(`'?${name}'?: \\{ icon:`));
+});

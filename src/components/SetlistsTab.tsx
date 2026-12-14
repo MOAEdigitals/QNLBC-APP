@@ -183,6 +183,8 @@ function SetlistPerson({ role, name, avatars }: { role: string; name?: string; a
 
 interface SetlistsTabProps {
   readOnly?: boolean;
+  /** Account may add new items (Marius, Dec 14: no add buttons without Add access). */
+  canAdd?: boolean;
   directoryAvatars?: Record<string, string>;
   userId?: string;
   getStageSongs: (setlist: Setlist) => StageSong[];
@@ -212,6 +214,7 @@ interface SetlistsTabProps {
 
 export const SetlistsTab: React.FC<SetlistsTabProps> = ({
   readOnly = false,
+  canAdd = true,
   directoryAvatars = {},
   userId,
   getStageSongs,
@@ -2084,7 +2087,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
         </EditorDialog>
       )}
 
-      {!readOnly && !isEditing && (
+      {!readOnly && canAdd && !isEditing && (
         <div onClick={(event) => event.stopPropagation()}>
           {showTypeSelector && (
             <BottomSheet open title="New setlist" onClose={() => setShowTypeSelector(false)}><div className="ui-sheet-options">

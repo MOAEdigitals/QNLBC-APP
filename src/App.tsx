@@ -1774,6 +1774,7 @@ export default function App() {
             userId={currentUser.id}
             getStageSongs={item => setlistStageSongs(setlists.find(raw => raw.id === item.id) ?? item, resolveLibrarySong)}
             readOnly={offlineReadOnly}
+            canAdd={hasPermission('add')}
             directoryAvatars={directoryAvatars}
             setlists={linkedSetlists}
             songs={songs}
@@ -1804,6 +1805,7 @@ export default function App() {
         {currentTab === 'recognitions' && (!offlineReadOnly && !loadedSectionsRef.current.has('recognitions') ? <TabLoadingSkeleton /> : (
           <RecognitionsTab
             readOnly={offlineReadOnly}
+            canAdd={hasPermission('add')}
             birthdays={offlineReadOnly ? offlineText?.birthdays ?? [] : birthdays}
             anniversaries={offlineReadOnly ? offlineText?.anniversaries ?? [] : anniversaries}
             visitors={offlineReadOnly ? offlineText?.visitors ?? [] : visitors}
@@ -1820,6 +1822,7 @@ export default function App() {
         {currentTab === 'special-numbers' && (!offlineReadOnly && (isLoadingCoreData || !loadedSectionsRef.current.has('special-numbers')) ? <TabLoadingSkeleton /> : (
           <SpecialNumberTab
             readOnly={offlineReadOnly}
+            canAdd={hasPermission('add')}
             activityRequest={activityRequest}
             onActivityRequestHandled={clearActivityRequest}
             songNumberRequest={songNumberRequest}
@@ -1865,6 +1868,7 @@ export default function App() {
         {currentTab === 'songs' && (isLoadingCoreData ? <TabLoadingSkeleton /> : (
           <SongsTab
             readOnly={offlineReadOnly}
+            canAdd={hasPermission('add')}
             userId={currentUser.id}
               canManageCategories={currentUser?.role === 'admin'}
             songs={songs}

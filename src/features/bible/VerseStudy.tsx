@@ -1,8 +1,24 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { parseReference, referenceLabel, type BibleText, type VerseRef } from './model';
 import { commentariesFor, enabledCommentaries, loadCommentary, loadStrongEntries, loadTopics, loadVerseStudy, type CommentaryId, type CommentaryNote } from './studyAssets';
-import { searchTopics, topicOutline, topicPassageText, topicReference, type Topic, type TopicGroup } from './topics';
+import { searchTopics, topicChipLabel, topicGroups, topicOutline, topicPassageText, topicReference, topicsByLetter, type Topic, type TopicGroup } from './topics';
 import { useBackLayer } from '../../hooks/useBackLayer';
+import { BookUser, CloudRain, Cross, Crown, Footprints, LayoutGrid, List, Music, Sprout, Users, type LucideIcon } from 'lucide-react';
+
+// Topics page categories stand out (Marius, Dec 14): each has its own colour and icon. Two views, switched like Reading
+// Plans and remembered per account: "Categories" (big cards, tap to open) and "List" (every category with its topics).
+const topicGroupLook: Record<string, { icon: LucideIcon; tone: string }> = {
+  'God and Jesus': { icon: Crown, tone: 'from-amber-500 to-orange-600' },
+  Salvation: { icon: Cross, tone: 'from-rose-500 to-red-600' },
+  'Worship and church': { icon: Music, tone: 'from-sky-500 to-blue-600' },
+  'Christian life': { icon: Footprints, tone: 'from-emerald-500 to-teal-600' },
+  'Fruit and character': { icon: Sprout, tone: 'from-lime-500 to-green-600' },
+  'Family and friends': { icon: Users, tone: 'from-pink-500 to-fuchsia-600' },
+  'Hard times': { icon: CloudRain, tone: 'from-slate-500 to-slate-700' },
+  'Bible people': { icon: BookUser, tone: 'from-violet-500 to-indigo-600' },
+};
+type TopicLayout = 'groups' | 'az';
+const topicLayoutKey = (userId?: string) => `qnlbc-bible-topic-layout:${userId || 'device'}`;
 
 const action = 'ui-secondary min-h-11';
 
@@ -225,7 +241,6 @@ export function VerseStudy({ reference, open: openVerse, userId, initialView }: 
     </>}
   </div></ViewContext.Provider>;
 }
-const suggestedTopics = ['Faith', 'Prayer', 'Love', 'Grace Of God', 'Hope', 'Forgiveness', 'Salvation', 'Holy Spirit'];
 
 const PAGE = 20;
 const rowClass = 'flex min-h-12 w-full items-center justify-between gap-3 border-b border-slate-200 px-1 py-3 text-left dark:border-slate-700';
@@ -248,7 +263,7 @@ function TopicVerse({ value, bible, language, open }: { value: string; bible?: B
  * of verses with their text, 20 at a time. The top bar Back (and phone Back) steps out one level; no in-page back link (one back per screen). With query/onQueryChange the search box lives
  * in the app's top bar and results follow typing.
  */
-export function BibleTopics({ open, language = 'en', bible, visible = true, query: controlledQuery, onQueryChange }: { open: (ref: VerseRef) => void; language?: string; bible?: BibleText; visible?: boolean; query?: string; onQueryChange?: (value: string) => void }) {
+export function BibleTopics({ open, language = 'en', bible, visible = true, query: controlledQuery, onQueryChange, userId }: { open: (ref: VerseRef) => void; language?: string; bible?: BibleText; visible?: boolean; query?: string; onQueryChange?: (value: string) => void; userId?: string }) {
   const [ownQuery, setOwnQuery] = useState('');
   const [ownSubmitted, setSubmitted] = useState('');
   const controlled = onQueryChange !== undefined;
@@ -263,6 +278,12 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
   const [trail, setTrail] = useState<{ title: string; scroll: number }[]>([]);
   const [section, setSection] = useState<{ index: number; scroll: number } | null>(null);
   const [shown, setShown] = useState(PAGE);
+  // All topics A–Z (Marius, Dec 14): one letter at a time, so the 5,000+ titles never render at once.
+  // Two views (Marius, Dec 14), switched like Reading Plans and remembered per account: Categories (topics grouped under
+  // coloured headings) and A–Z (every topic, one letter at a time so the 5,000+ titles never render at once).
+  const [layout, setLayoutState] = useState<TopicLayout>(() => { try { return localStorage.getItem(topicLayoutKey(userId)) === 'az' ? 'az' : 'groups'; } catch { return 'groups'; } });
+  const setLayout = (next: TopicLayout) => { setLayoutState(next); try { localStorage.setItem(topicLayoutKey(userId), next); } catch { /* still switches for this visit */ } };
+  const [letter, setLetter] = useState('A');
   useEffect(() => {
     let active = true;
     setError(false);
@@ -285,6 +306,7 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
   const closeTopic = () => { if (current) restore(current.scroll); setTrail(value => value.slice(0, -1)); };
   useBackLayer(visible && !!section, closeSection);
   useBackLayer(visible && !section && trail.length > 0, closeTopic);
+  const letters = useMemo(() => topics ? topicsByLetter(topics.map(([title]) => title)) : [], [topics]);
   const find = (value: string) => { setQuery(value); setSubmitted(value.trim()); };
 
   if (topics && current && outline && group && section) {
@@ -334,7 +356,28 @@ export function BibleTopics({ open, language = 'en', bible, visible = true, quer
       : topics === null ? <p role="status">Loading topics…</p>
       : !submitted ? <div className="space-y-2">
         <p className="text-sm">{controlled ? `Tap the search icon above to search ${topics.length.toLocaleString('en')} topics, or pick one:` : `Search ${topics.length.toLocaleString('en')} topics from Nave’s Topical Bible.`}</p>
-        <div className="flex flex-wrap gap-2">{suggestedTopics.filter(name => titles.has(name)).map(name => <button key={name} type="button" className={action} onClick={() => openTopic(name)}>{name}</button>)}</div>
+        <div className="flex justify-end"><div role="group" aria-label="Topics view" className="flex rounded-xl border border-slate-200 p-0.5 dark:border-slate-700">
+          {([['groups', LayoutGrid, 'Categories'], ['az', List, 'All topics A–Z']] as const).map(([value, Icon, label]) =>
+            <button key={value} type="button" aria-label={label} title={label} aria-pressed={layout === value} onClick={() => setLayout(value)}
+              className={`grid size-9 place-items-center rounded-lg ${layout === value ? 'bg-[#1d63ed] text-white' : 'text-slate-600 dark:text-slate-400'}`}><Icon aria-hidden="true" className="size-4" /></button>)}
+        </div></div>
+        {layout === 'groups' ? topicGroups.map(([name, list]) => {
+          const look = topicGroupLook[name];
+          const Icon = look?.icon ?? List;
+          const found = list.filter(title => titles.has(title));
+          return !!found.length && <section key={name} aria-label={name} className="pt-2">
+            <h3 className={`mb-2 flex items-center gap-2 rounded-xl bg-gradient-to-r ${look?.tone ?? 'from-sky-600 to-indigo-600'} px-3 py-2 text-base font-bold text-white`}><Icon aria-hidden="true" className="size-5" />{name}</h3>
+            <div className="flex flex-wrap gap-2">{found.map(title => <button key={title} type="button" className={action} onClick={() => openTopic(title)}>{topicChipLabel(title)}</button>)}</div>
+          </section>;
+        }) : <>
+          <nav aria-label="Jump to letter" className="flex flex-wrap gap-1 py-1">
+            {letters.map(([item]) => <button key={item} type="button" aria-pressed={item === letter} onClick={() => setLetter(item)}
+              className={`grid size-9 place-items-center rounded-lg text-sm font-semibold ${item === letter ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{item}</button>)}
+          </nav>
+          <div>{(letters.find(([item]) => item === letter)?.[1] ?? []).map(title => <button key={title} type="button" className={rowClass} onClick={() => openTopic(title)}>
+            <span className="min-w-0">{title}</span><span aria-hidden="true" className="shrink-0 text-slate-400">›</span>
+          </button>)}</div>
+        </>}
       </div>
       : results.length === 0 ? <p>No topics match “{submitted}”.</p>
       : <div>{results.map(item => <button key={item[0]} type="button" className={rowClass} onClick={() => openTopic(item[0])}>

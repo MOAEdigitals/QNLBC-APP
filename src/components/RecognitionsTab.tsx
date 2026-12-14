@@ -41,6 +41,8 @@ import {
 
 interface RecognitionsTabProps {
   readOnly?: boolean;
+  /** Account may add new items (Marius, Dec 14: no add buttons without Add access). */
+  canAdd?: boolean;
   birthdays: BirthdayCelebrant[];
   anniversaries: AnniversaryCelebrant[];
   visitors: Visitor[];
@@ -55,6 +57,7 @@ interface RecognitionsTabProps {
 
 export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
   readOnly = false,
+  canAdd = true,
   birthdays,
   anniversaries,
   onSaveBirthday,
@@ -543,7 +546,7 @@ export const RecognitionsTab: React.FC<RecognitionsTabProps> = ({
       )}
 
       {/* Floating Action Button (FAB) for Add Celebrant / Anniversary */}
-      {!readOnly && !isAnyModalOpen && (
+      {!readOnly && canAdd && !isAnyModalOpen && (
         <button
           type="button"
           onClick={() => {

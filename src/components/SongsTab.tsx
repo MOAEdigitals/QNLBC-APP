@@ -142,6 +142,8 @@ function SongExpansion({ open, children }: { open: boolean; children: React.Reac
 interface SongsTabProps {
   userId?: string;
   readOnly?: boolean;
+  /** Account may add new items (Marius, Dec 14: no add buttons without Add access). */
+  canAdd?: boolean;
   songs: Song[];
   canManageCategories?: boolean;
   setlists: Setlist[];
@@ -163,6 +165,7 @@ interface SongsTabProps {
 export const SongsTab: React.FC<SongsTabProps> = ({
   userId,
   readOnly = false,
+  canAdd = true,
   songs: persistedSongs,
   canManageCategories = false,
   setlists,
@@ -2123,7 +2126,7 @@ if (isEditing && !savingSongRef.current) {
       />
 
       {/* Floating Action Button (FAB) for New Song - Circular & anchored at lower-right */}
-      {!readOnly && !isEditing && !isStagePrompterOpen && (
+      {!readOnly && canAdd && !isEditing && !isStagePrompterOpen && (
         <button
           type="button"
           onClick={handleStartCreateSong}
