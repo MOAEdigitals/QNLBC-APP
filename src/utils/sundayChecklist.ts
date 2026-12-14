@@ -84,6 +84,19 @@ export function bibleStreak(days: string[], today: string): number {
   return count;
 }
 
+/** Device record of the verses (BOOK.CHAPTER.VERSE keys) the person has read in the reader, each kept once. */
+export const bibleVersesReadKey = (userId: string) => `qnlbc-bible-verses-read:${userId}`;
+
+/**
+ * Profile's Verses number (Marius, Dec 14): every verse read (on screen a few seconds in the reader), together with
+ * every highlighted or bookmarked verse, each verse counted once.
+ */
+export function versesReadCount(read: string[], study: Parameters<typeof markedVerseCount>[0]): number {
+  const all = new Set(read);
+  for (const [id, item] of Object.entries(study?.marks ?? {})) if (item.bookmark || item.color) all.add(id);
+  return all.size;
+}
+
 /** Verses the person highlighted in the Bible (the same list My Study shows; notes, Tags and Collections are gone), from this device's synced study data. */
 export function markedVerseCount(study: { marks?: Record<string, { bookmark?: boolean; color?: string; note?: string; tags?: string; collections?: string[] }> } | null): number {
   return Object.values(study?.marks ?? {}).filter(item => item.bookmark || item.color).length;
