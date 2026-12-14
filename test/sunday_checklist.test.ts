@@ -23,7 +23,7 @@ test('the Sunday checklist lists only what is still missing, each with where to 
   assert.equal(items[0].label, 'Add a Minus One for 1 song');
   assert.equal(items[0].detail, 'Blessed Assurance');
   assert.deepEqual(items[0].action, { kind: 'setlist', id: 'sun' });
-  assert.deepEqual(items[1].action, { kind: 'song-number', id: 'sn' });
+  assert.deepEqual(items[1].action, { kind: 'song-number', id: 'sn', edit: true });
   assert.equal(items[3].detail, '21 Days in John · Day 3 · John 3');
 });
 

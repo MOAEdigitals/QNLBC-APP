@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { trackDownloadName } from '../src/utils/trackName.ts';
+
+test('downloaded tracks are named Title - Minus One/Plus One - Source', () => {
+  assert.equal(trackDownloadName('Way Maker', { name: 'Ministers Hub', category: 'minus_one' }), 'Way Maker - Minus One - Ministers Hub');
+  assert.equal(trackDownloadName('Way Maker', { name: 'Ministers Hub.mp3', category: 'plus_one' }), 'Way Maker - Plus One - Ministers Hub');
+  assert.equal(trackDownloadName('Way Maker', { name: 'Minus One' }), 'Way Maker - Minus One');
+  assert.equal(trackDownloadName('A/B: Song?', { name: 'Hub' }), 'A B Song - Minus One - Hub');
+});
+
+test('Settings shows one Sign out button', () => {
+  const app = readFileSync('src/App.tsx', 'utf8');
+  assert.doesNotMatch(app, /ui-settings-row text-rose-600[^\n]*Sign out/);
+  assert.match(readFileSync('src/components/SettingsTab.tsx', 'utf8'), /Sign out<\/button>/);
+});
+
+test('admins get Delete history and can change a member picture', () => {
+  const settings = readFileSync('src/components/SettingsTab.tsx', 'utf8');
+  assert.match(settings, /deleted: 'Delete history'/);
+  assert.match(settings, /adminSetMemberAvatar\(member\.id/);
+  const sql = readFileSync('supabase/migrations/20261214040000_deletion_history_and_admin_avatars.sql', 'utf8');
+  assert.match(sql, /create or replace function public\.list_deletion_log/);
+  assert.match(sql, /if not public\.is_admin\(\)/);
+});

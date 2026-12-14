@@ -109,7 +109,7 @@ type ScheduledSongDraft = Pick<Partial<PracticeGroupEntry>, 'songId' | 'songTitl
 interface SpecialNumberTabProps {
   activityRequest?: { id: string | null } | null;
   onActivityRequestHandled?: () => void;
-  songNumberRequest?: { id: string } | null;
+  songNumberRequest?: { id: string; edit?: boolean; newDate?: string } | null;
   onSongNumberRequestHandled?: () => void;
   /** Opens a sub-tab, or one Choir or Practice entry (from Profile's Sunday checklist). */
   entryRequest?: { subtab: 'choir' | 'practice' | 'schedules'; id?: string } | null;
@@ -250,8 +250,18 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
     if (!songNumberRequest) return;
     setScheduleSearchQuery('');
     setActiveSubTab('schedules');
-    setSelectedEntryId(songNumberRequest.id);
-    setNotificationTargetId(songNumberRequest.id);
+    // From Profile's Sunday checklist (Marius, Dec 14): open the song form straight away, so the song and its
+    // lyrics can be added (Create song) or picked from the list (Select song).
+    if (songNumberRequest.newDate && !readOnly) {
+      resetScheduledSong();
+      setEditingSchedule({ id: generateUUID(), performerName: '', scheduledDate: songNumberRequest.newDate, songTitle: '', minusOneLink: '', notes: '', lyrics: '', createdAt: new Date().toISOString() });
+      setIsEditingSchedule(true);
+    } else if (songNumberRequest.id) {
+      setSelectedEntryId(songNumberRequest.id);
+      setNotificationTargetId(songNumberRequest.id);
+      const entry = songNumberRequest.edit && !readOnly ? specialNumbers.find(item => item.id === songNumberRequest.id) : undefined;
+      if (entry) { resetScheduledSong(entry); setEditingSchedule(entry); setIsEditingSchedule(true); }
+    }
     onSongNumberRequestHandled?.();
   }, [songNumberRequest, setActiveSubTab, onSongNumberRequestHandled]);
   useEffect(() => {

@@ -26,7 +26,7 @@ function extensionFor(type: string, source: string) {
 }
 
 /** Fetch the attachment's audio into a local blob so the browser saves it instead of opening a player tab. */
-export async function downloadAttachmentAudio(attachment: SongAttachment, signal: AbortSignal) {
+export async function downloadAttachmentAudio(attachment: SongAttachment, signal: AbortSignal, downloadName?: string) {
   const raw = (attachment.urlOrData || attachment.url || '').trim();
   const localId = localRecordingId(raw);
   const stored = localId ? await getAudioFromStorage(localId) : raw;
@@ -44,7 +44,8 @@ export async function downloadAttachmentAudio(attachment: SongAttachment, signal
   const file = await response.blob();
   if (!file.size) throw new Error('The track was empty.');
   signal.throwIfAborted();
-  const base = attachment.name.replace(/\.(mp3|m4a|aac|wav|ogg|flac|opus)$/i, '')
+  const base = (downloadName || attachment.name).replace(/\.(mp3|m4a|aac|wav|ogg|flac|opus)$/i, '')
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').trim().slice(0, 120) || 'QNLBC track';
   return { href: URL.createObjectURL(file), filename: `${base}.${extensionFor(file.type || response.headers.get('Content-Type') || '', source)}` };
 }
+

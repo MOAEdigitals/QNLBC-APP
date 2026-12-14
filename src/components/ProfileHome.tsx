@@ -53,7 +53,8 @@ interface ProfileHomeProps {
   onOpenSetlist: (id: string) => void;
   onOpenSetlists: () => void;
   onOpenSongNumbers: () => void;
-  onOpenSongNumber: (id: string) => void;
+  onOpenSongNumber: (id: string, edit?: boolean) => void;
+  onOpenNewSongNumber?: (date: string) => void;
   onOpenVerse: (ref: VerseRef, title: string) => void;
   /** Bible tools as Profile tiles. */
   onOpenBibleTool: (mode: 'My Study' | 'Topics' | 'Reading Plans') => void;
@@ -87,7 +88,7 @@ const SundayLine: React.FC<{ icon: React.ElementType; label: string; detail: str
 
 const lastSeen: { userId: string; sermons: SermonOutline[] | null; specialNumbers: SpecialNumberEntry[] | null; choir: ChoirEntry[] | null } = { userId: '', sermons: null, specialNumbers: null, choir: null };
 
-export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSermons, onOpenNotepad, onOpenNotifications, onOpenDuty, setlists, songs, specialNumbers, choirEntries, onOpenChoir, onOpenSetlist, onOpenSetlists, onOpenSongNumbers, onOpenSongNumber, onOpenVerse, onOpenBibleTool, onOpenMinistryHelps }) => {
+export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, notifications, onOpenBible, onOpenSermons, onOpenNotepad, onOpenNotifications, onOpenDuty, setlists, songs, specialNumbers, choirEntries, onOpenChoir, onOpenSetlist, onOpenSetlists, onOpenSongNumbers, onOpenSongNumber, onOpenNewSongNumber, onOpenVerse, onOpenBibleTool, onOpenMinistryHelps }) => {
   const name = currentUser.displayName || currentUser.username;
   const avatar = currentUser.avatar || currentUser.avatarUrl;
   const role = currentUser.role === 'admin' ? 'Admin' : 'Member';
@@ -127,7 +128,8 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
     if (action.kind === 'setlists') onOpenSetlists();
     else if (action.kind === 'setlist') onOpenSetlist(action.id);
     else if (action.kind === 'song-numbers') onOpenSongNumbers();
-    else if (action.kind === 'song-number') onOpenSongNumber(action.id);
+    else if (action.kind === 'song-number') onOpenSongNumber(action.id, action.edit);
+    else if (action.kind === 'song-number-new') onOpenNewSongNumber?.(action.date);
     else if (action.kind === 'choir') onOpenChoir();
     else if (action.kind === 'choir-entry') onOpenChoir(action.id);
     else if (action.kind === 'outlines') onOpenSermons();

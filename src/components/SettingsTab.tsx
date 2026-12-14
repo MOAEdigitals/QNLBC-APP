@@ -7,6 +7,7 @@ import { NotificationSoundSettings } from './NotificationSoundSettings';
 import BibleReminders from '../features/bible/BibleReminders';
 import { CopyDiagnostics } from './CopyDiagnostics';
 import { AdminAnnouncements } from './AdminAnnouncements';
+import { DeletionHistory } from './DeletionHistory';
 import { NotificationScheduleSettings } from './NotificationScheduleSettings';
 import { DirectoryAccountSelect, DirectoryManagement } from './DirectoryManagement';
 import { fetchDirectoryMembers, type DirectoryMember } from '../services/directory';
@@ -38,6 +39,7 @@ import {
   toggleProfileActive,
   updateUserProfile,
   updateMyAvatar,
+  adminSetMemberAvatar,
   createManagedUser,
   updateManagedUser,
   issueManagedAccountCode,
@@ -79,6 +81,7 @@ import {
   AlarmClock,
   ChevronRight,
   ShieldCheck,
+  History,
 } from 'lucide-react';
 import { MIGRATION_PROMPT_TEXT } from '../data/migrationPrompt';
 import { exportChurchArchive } from '../services/backup';
@@ -155,7 +158,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const announcementBack = useRef<(() => void) | null>(null);
   const registerAnnouncementBack = useCallback((handler: (() => void) | null) => { announcementBack.current = handler; }, []);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
-  const sectionLabels: Record<string, string> = { account: 'My Account', notifications: 'Notifications', appearance: 'Appearance', members: 'People & access', data: 'Data & backup', connection: 'Connection details', announcements: 'Announcements', notificationSchedules: 'Notification schedules' };
+  const sectionLabels: Record<string, string> = { account: 'My Account', notifications: 'Notifications', appearance: 'Appearance', members: 'People & access', data: 'Data & backup', connection: 'Connection details', announcements: 'Announcements', notificationSchedules: 'Notification schedules', deleted: 'Delete history' };
   // Existing section content remains mounted while navigating settings.
   const isAccountCollapsed = false;
   const isAppearanceCollapsed = false;
@@ -292,6 +295,26 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       setAvatarNoticeMsg(err instanceof Error ? err.message : 'Could not update profile picture. Please try again.');
       setTimeout(() => setAvatarNoticeMsg(null), 5000);
     } finally { avatarBusyRef.current = false; setSavingAvatar(false); }
+  };
+
+  // Admin changes another member's profile picture (Marius, Dec 14).
+  const [memberAvatarBusy, setMemberAvatarBusy] = useState<string | null>(null);
+  const [memberAvatarNotice, setMemberAvatarNotice] = useState<{ id: string; text: string; error?: boolean } | null>(null);
+  const memberAvatarInputRef = useRef<HTMLInputElement>(null);
+  const handleMemberAvatarChange = async (member: UserAccount, file: File | null) => {
+    if (memberAvatarBusy) return;
+    setMemberAvatarBusy(member.id); setMemberAvatarNotice(null);
+    try {
+      if (file && file.size > 10 * 1024 * 1024) throw new Error('Choose an image smaller than 10 MB.');
+      const avatar = file ? await compressImageToAvatar(file) : null;
+      await adminSetMemberAvatar(member.id, avatar);
+      const updated = { ...member, avatar: avatar || undefined, avatarUrl: avatar || undefined, avatar_url: avatar || undefined } as UserAccount;
+      onUpdateUsers(users.map(user => user.id === member.id ? updated : user));
+      if (member.id === currentUser.id) onUpdateCurrentUser({ ...currentUser, avatar: avatar || undefined, avatarUrl: avatar || undefined } as UserAccount);
+      setMemberAvatarNotice({ id: member.id, text: file ? 'Profile picture updated.' : 'Profile picture removed.' });
+    } catch (err) {
+      setMemberAvatarNotice({ id: member.id, text: err instanceof Error ? err.message : 'Could not update profile picture.', error: true });
+    } finally { setMemberAvatarBusy(null); }
   };
 
   // Directory Name Management
@@ -798,7 +821,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </button>
         {([
           ['App', [['notifications', Bell, 'Sounds, daily verse'], ['appearance', Palette, 'Dark mode, font']]],
-          ...(isAdmin ? [['Admin', [['members', Users, 'Accounts, roles, access, directory'], ['announcements', Megaphone, 'Messages to the team'], ['notificationSchedules', AlarmClock, 'When reminders go out'], ['data', Database, 'Backup, import, connection']]]] : []),
+          ...(isAdmin ? [['Admin', [['members', Users, 'Accounts, roles, access, directory'], ['announcements', Megaphone, 'Messages to the team'], ['notificationSchedules', AlarmClock, 'When reminders go out'], ['deleted', History, 'What was deleted and who deleted it'], ['data', Database, 'Backup, import, connection']]]] : []),
         ] as [string, [string, typeof Bell, string][]][]).map(([title, rows]) => <section key={title} aria-label={title}>
           <h3 className="settings-group-title">{title}</h3>
           <div className="settings-group">
@@ -1098,7 +1121,20 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       <div className="min-w-0"><CardActions label={name} disabled={isManaging} onEdit={() => { setSelectedMemberId(u.id); startEditingMember(u); }} onDelete={isCurrent ? undefined : () => void handleDeleteMember(u)} /></div>
                     </article>;
                   }
+                  const detailAvatar = u.avatar || u.avatarUrl || u.avatar_url;
+                  const detailName = u.displayName || u.name || u.username;
                   return <article key={u.id} className="space-y-3">
+                    {selectedMemberId && <div className="flex items-center gap-3">
+                      <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full border border-slate-200 bg-slate-100 text-lg font-semibold dark:border-slate-700 dark:bg-slate-800">
+                        {detailAvatar ? <img src={detailAvatar} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : detailName.slice(0, 2).toUpperCase()}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <input ref={memberAvatarInputRef} type="file" accept="image/*" className="hidden" aria-label={`Choose profile picture for ${detailName}`} onChange={event => { const file = event.target.files?.[0] || null; event.target.value = ''; if (file) void handleMemberAvatarChange(u, file); }} />
+                        <button type="button" disabled={!!memberAvatarBusy} className="ui-secondary" onClick={() => memberAvatarInputRef.current?.click()}><Camera className="h-4 w-4" />{memberAvatarBusy === u.id ? 'Saving picture…' : 'Change picture'}</button>
+                        {detailAvatar && <button type="button" disabled={!!memberAvatarBusy} className="min-h-11 px-2 text-sm text-slate-500 disabled:opacity-50" onClick={() => void handleMemberAvatarChange(u, null)}>Remove</button>}
+                      </div>
+                    </div>}
+                    {selectedMemberId && memberAvatarNotice?.id === u.id && <p role={memberAvatarNotice.error ? 'alert' : 'status'} className={`text-sm ${memberAvatarNotice.error ? 'text-rose-600' : 'text-emerald-600'}`}>{memberAvatarNotice.text}</p>}
                     <div className="space-y-1 min-w-0">
                       <h3 className="font-semibold break-words">{u.displayName || u.name || u.username}{isCurrent ? ' (You)' : ''}</h3>
                       {u.fullName && <p className="text-sm">{u.fullName}</p>}
@@ -1171,6 +1207,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       </div>}
       {isAdmin && settingsSection === 'announcements' && <AdminAnnouncements key={currentUser.id} onBackHandlerChange={registerAnnouncementBack} />}
       {isAdmin && settingsSection === 'notificationSchedules' && <NotificationScheduleSettings key={currentUser.id} />}
+      {isAdmin && settingsSection === 'deleted' && <DeletionHistory key={currentUser.id} />}
       {isAdmin && settingsSection === 'members' && peopleTab === 'roles' && !selectedMemberId && <div id="people-roles-panel" role="tabpanel" aria-labelledby="people-roles-tab"><MinistryRolesManagement roles={ministryRoles} counts={roleCounts} onRefresh={refreshRoles} loadError={rolesError} /></div>}
       {isAdmin && settingsSection === 'members' && peopleTab === 'directory' && <div id="people-directory-panel" role="tabpanel" aria-labelledby="people-directory-tab"><DirectoryManagement members={directoryMembers} onRefresh={refreshDirectory} /></div>}
 

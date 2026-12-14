@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { downloadYoutubeMp3, youtubeMp3VideoId } from '../services/youtubeMp3';
 import { downloadAttachmentAudio, isDownloadableAudio } from '../services/attachmentAudio';
+import { trackDownloadName } from '../utils/trackName';
 import { SuccessIcon, CopyIcon as Copy, LoadingIcon as Loader2 } from './AnimatedIcons';
 import { copyWithFeedback } from '../services/clipboard';
 import { formatFreeShowLyrics } from '../utils/freeShowLyrics';
@@ -1021,7 +1022,7 @@ if (isEditing && !savingSongRef.current) {
   useEffect(() => () => conversion.current?.abort(), []);
   useEffect(() => () => { if (readyDownload) URL.revokeObjectURL(readyDownload.href); }, [readyDownload]);
 
-  async function convertTrack(attachment: SongAttachment, videoId?: string) {
+  async function convertTrack(attachment: SongAttachment, videoId?: string, songTitle = '') {
     if (conversion.current) return;
     const controller = new AbortController();
     conversion.current = controller;
@@ -1029,7 +1030,8 @@ if (isEditing && !savingSongRef.current) {
     setReadyDownload(null);
     setConvertingTrack(attachment.id);
     try {
-      const file = videoId ? await downloadYoutubeMp3(videoId, attachment.name, controller.signal) : await downloadAttachmentAudio(attachment, controller.signal);
+      const downloadName = trackDownloadName(songTitle, attachment);
+      const file = videoId ? await downloadYoutubeMp3(videoId, downloadName, controller.signal) : await downloadAttachmentAudio(attachment, controller.signal, downloadName);
       if (controller.signal.aborted) {
         URL.revokeObjectURL(file.href);
         return;
@@ -1052,7 +1054,7 @@ if (isEditing && !savingSongRef.current) {
     }
   }
 
-  const renderAttachmentActions = (attachment: SongAttachment) => {
+  const renderAttachmentActions = (attachment: SongAttachment, songTitle = '') => {
     const videoId = !Capacitor.isNativePlatform() && youtubeMp3VideoId(attachment.urlOrData || attachment.url || '');
     const audioFile = !videoId && !Capacitor.isNativePlatform() && isDownloadableAudio(attachment);
     const file = readyDownload?.id === attachment.id ? readyDownload : null;
@@ -1078,7 +1080,7 @@ if (isEditing && !savingSongRef.current) {
       {openAttachmentMenuId === attachment.id && createPortal(
         <div data-attachment-actions={attachment.id} style={attachmentMenuPosition} className="fixed z-[120] rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900">
           {file ? <a href={file.href} download={file.filename} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"><Download className="size-4 shrink-0" aria-hidden="true" />Save MP3</a>
-            : (videoId || audioFile) && <button type="button" disabled={!!convertingTrack} onClick={() => void convertTrack(attachment, videoId || undefined)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"><Download className="size-4 shrink-0" aria-hidden="true" />Download MP3</button>}
+            : (videoId || audioFile) && <button type="button" disabled={!!convertingTrack} onClick={() => void convertTrack(attachment, videoId || undefined, songTitle)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"><Download className="size-4 shrink-0" aria-hidden="true" />Download MP3</button>}
           <button type="button" onClick={(event) => handleOpenEditAttachment(attachment, event)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"><Edit3 className="size-4 shrink-0" />Edit</button>
           <button type="button" onClick={(event) => handleDeleteAttachment(attachment.id, event)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"><Trash2 className="size-4 shrink-0" />Delete</button>
         </div>, document.body)}
@@ -1637,7 +1639,7 @@ if (isEditing && !savingSongRef.current) {
                                       {att.name}
                                     </span>
 
-                                    {renderAttachmentActions(att)}
+                                    {renderAttachmentActions(att, song.title)}
                                   </div>
                                 );
                               })}
@@ -1698,7 +1700,7 @@ if (isEditing && !savingSongRef.current) {
                                       </span>
                                     </div>
 
-                                    {renderAttachmentActions(att)}
+                                    {renderAttachmentActions(att, song.title)}
                                   </div>
                                 );
                               })}
