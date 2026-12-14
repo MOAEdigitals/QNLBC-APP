@@ -281,6 +281,8 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
   // Room under the last verse, so a verse near the end of a chapter can still be scrolled to the top of the screen.
   const tailRoom = useRef<HTMLDivElement>(null);
   const pin = useRef<() => void>(() => undefined);
+  const inReader = useRef(mode === 'Reader');
+  inReader.current = mode === 'Reader';
   useEffect(() => () => pin.current(), []);
   useEffect(() => {
     if (!jump || !bible || mode !== 'Reader') return;
@@ -309,14 +311,20 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
       const chapter = document.getElementById('bible-chapter');
       const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => align());
       if (chapter) observer?.observe(chapter);
+      // Leaving a Topics (or Reading Plans) page drops its Back step, and the browser then puts back the scroll that
+      // page had, often the very top (Marius, Dec 14: John 3:16 from Salvation opened at verse 1). Any scroll that
+      // the reader did not make while the verse is pinned is put right again.
+      const settle = () => { if (inReader.current) align(); else stop(); };
       const stop = () => {
         observer?.disconnect();
         window.clearTimeout(timer);
         for (const name of ['touchstart', 'wheel', 'keydown', 'mousedown'] as const) window.removeEventListener(name, stop);
+        window.removeEventListener('scroll', settle);
         pin.current = () => undefined;
       };
       const timer = window.setTimeout(stop, 2500);
       for (const name of ['touchstart', 'wheel', 'keydown', 'mousedown'] as const) window.addEventListener(name, stop, { passive: true });
+      window.addEventListener('scroll', settle, { passive: true });
       pin.current = stop;
       if (flashNext.current) setFlashId(id);
       flashNext.current = false;
