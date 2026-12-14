@@ -2,6 +2,14 @@
 -- Also lets an admin change another member's profile picture.
 begin;
 
+-- Admin check (same rule as public.is_admin on the live project; that helper is not in the repository's migrations).
+create or replace function qnlbc_private.caller_is_admin()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.active and p.role = 'admin');
+$$;
+revoke all on function qnlbc_private.caller_is_admin() from public, anon;
+grant execute on function qnlbc_private.caller_is_admin() to authenticated;
+
 create table if not exists public.deletion_log (
   id bigint generated always as identity primary key,
   table_name text not null,
@@ -18,7 +26,7 @@ create index if not exists deletion_log_record_idx on public.deletion_log (table
 alter table public.deletion_log enable row level security;
 revoke all on public.deletion_log from public, anon, authenticated;
 drop policy if exists deletion_log_admin_read on public.deletion_log;
-create policy deletion_log_admin_read on public.deletion_log for select to authenticated using ((select public.is_admin()));
+create policy deletion_log_admin_read on public.deletion_log for select to authenticated using ((select qnlbc_private.caller_is_admin()));
 grant select on public.deletion_log to authenticated;
 
 create or replace function qnlbc_private.deletion_label(target_table text, r jsonb)
@@ -59,10 +67,12 @@ do $$
 declare t text;
 begin
   foreach t in array array['songs','setlists','special_numbers','choir_entries','practice_entries','birthdays','anniversaries','visitors','recognitions'] loop
+    continue when to_regclass(format('public.%I', t)) is null;
     execute format('drop trigger if exists zz_log_deletion on public.%I', t);
     execute format('create trigger zz_log_deletion after update of deleted_at on public.%I for each row execute function qnlbc_private.log_soft_delete()', t);
   end loop;
   foreach t in array array['church_activities','sermon_outlines'] loop
+    continue when to_regclass(format('public.%I', t)) is null;
     execute format('drop trigger if exists zz_log_deletion on public.%I', t);
     execute format('create trigger zz_log_deletion after delete on public.%I for each row execute function qnlbc_private.log_hard_delete()', t);
   end loop;
@@ -78,7 +88,7 @@ language sql stable security definer set search_path = '' as $$
   from public.deletion_log l
   left join public.profiles p on p.id = l.deleted_by
   left join public.profiles rp on rp.id = l.restored_by
-  where public.is_admin()
+  where qnlbc_private.caller_is_admin()
   order by l.deleted_at desc
   limit least(greatest(coalesce(max_rows, 200), 1), 500);
 $$;
@@ -91,7 +101,7 @@ declare
   entry public.deletion_log;
   affected integer;
 begin
-  if not public.is_admin() then raise exception 'Administrator access required' using errcode = '42501'; end if;
+  if not qnlbc_private.caller_is_admin() then raise exception 'Administrator access required' using errcode = '42501'; end if;
   select * into entry from public.deletion_log where id = log_id for update;
   if not found then raise exception 'This deleted item was not found.'; end if;
   if entry.restored_at is not null then raise exception 'This item was already restored.'; end if;
@@ -119,7 +129,7 @@ grant execute on function public.restore_deleted_item(bigint) to authenticated;
 create or replace function public.admin_set_member_avatar(target_user uuid, new_avatar text)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
-  if not public.is_admin() then raise exception 'Administrator access required' using errcode = '42501'; end if;
+  if not qnlbc_private.caller_is_admin() then raise exception 'Administrator access required' using errcode = '42501'; end if;
   if new_avatar is not null and (length(new_avatar) > 100000 or new_avatar !~ '^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$') then
     raise exception 'Choose a compressed JPEG profile picture.';
   end if;

@@ -22,5 +22,5 @@ test('admins get Delete history and can change a member picture', () => {
   assert.match(settings, /adminSetMemberAvatar\(member\.id/);
   const sql = readFileSync('supabase/migrations/20261214040000_deletion_history_and_admin_avatars.sql', 'utf8');
   assert.match(sql, /create or replace function public\.list_deletion_log/);
-  assert.match(sql, /if not public\.is_admin\(\)/);
+  assert.match(sql, /if not qnlbc_private\.caller_is_admin\(\)/);
 });
