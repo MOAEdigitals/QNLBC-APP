@@ -6,6 +6,7 @@ import { AppDialogHost } from './components/AppDialogHost';
 import './index.css';
 import { installInputAssistance } from './utils/inputAssistance';
 import { installFormViewport } from './utils/formViewport';
+import { installActionMenuPlacement } from './utils/actionMenuPlacement';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { recordDiagnostic } from './services/diagnostics';
 
@@ -14,7 +15,9 @@ if (import.meta.hot) import.meta.hot.dispose(removeInputAssistance);
 
 const removeFormViewport = installFormViewport();
 if (import.meta.hot) import.meta.hot.dispose(removeFormViewport);
-const reportRejection = () => recordDiagnostic('app-runtime', { code: 'UNHANDLED_REJECTION' });
+const removeActionMenuPlacement = installActionMenuPlacement();
+if (import.meta.hot) import.meta.hot.dispose(removeActionMenuPlacement);
+const reportRejection =() => recordDiagnostic('app-runtime', { code: 'UNHANDLED_REJECTION' });
 window.addEventListener('unhandledrejection', reportRejection);
 if (import.meta.hot) import.meta.hot.dispose(() => window.removeEventListener('unhandledrejection', reportRejection));
 
