@@ -12,6 +12,7 @@ import BibleBookPicker from './BibleBookPicker';
 import CommentarySettings from './CommentarySettings';
 import { BibleTopics, VerseStudy, type StudyView } from './VerseStudy';
 import { bilingualVerse, loadBibleMarks, syncBibleMark, syncSavedBibleVerse, type BibleOpenRequest } from './notifications';
+import { bibleVersesReadKey } from '../../utils/sundayChecklist';
 import { isEmptyMark, mergeRemoteMarks, type DirtyMarks, type LocalMark } from './markSync';
 import {
   adjacentChapter, bibleVersions, chapterVerses, firstVerse, parseReference, referenceKey,
@@ -145,6 +146,33 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     }, 60_000);
     return () => clearTimeout(timer);
   }, [mode, bible, userId]);
+  // Profile's Verses number counts verses read (Marius, Dec 14), not only highlighted ones: a verse counts once it has
+  // stayed on screen for 3 seconds in the reader, so scrolling quickly past does not. Kept per account on this device.
+  useEffect(() => {
+    if (mode !== 'Reader' || !bible || typeof IntersectionObserver === 'undefined') return;
+    const timers = new Map<Element, number>();
+    const save = (id: string) => {
+      try {
+        const key = bibleVersesReadKey(userId);
+        const read: string[] = JSON.parse(localStorage.getItem(key) || '[]');
+        if (!read.includes(id)) localStorage.setItem(key, JSON.stringify([...read, id]));
+      } catch { /* storage unavailable */ }
+    };
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const seen = entry.isIntersecting && (entry.intersectionRatio >= 0.5 || entry.intersectionRect.height >= (entry.rootBounds?.height ?? window.innerHeight) * 0.4);
+        if (seen && !timers.has(entry.target)) {
+          const id = entry.target.id.slice('bible-verse-'.length);
+          timers.set(entry.target, window.setTimeout(() => { timers.delete(entry.target); save(id); }, 3000));
+        } else if (!seen && timers.has(entry.target)) {
+          window.clearTimeout(timers.get(entry.target));
+          timers.delete(entry.target);
+        }
+      }
+    }, { rootMargin: `-${Math.round(headerBottom())}px 0px -10% 0px`, threshold: [0, 0.25, 0.5, 0.75, 1] });
+    const frame = requestAnimationFrame(() => document.querySelectorAll('#bible-chapter [id^="bible-verse-"]').forEach(element => observer.observe(element)));
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); timers.forEach(timer => window.clearTimeout(timer)); };
+  }, [mode, bible, userId, ref.book, ref.chapter, reading.parallel, reading.version]);
   const canonical = books[tagalog?.id ?? ''] ?? bible;
   const primaryVerses = chapterVerses(bible, ref);
   const secondaryVerses = reading.parallel

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sundayChecklist } from '../src/utils/sundayChecklist.ts';
-import { bibleStreak, markedVerseCount } from '../src/utils/sundayChecklist.ts';
+import { bibleStreak, markedVerseCount, versesReadCount } from '../src/utils/sundayChecklist.ts';
 import { finishedPlans, readingPlans } from '../src/features/bible/readingPlanCatalog.ts';
 
 const withTrack = (id: string, title: string, lyrics = 'la la') => ({ id, title, lyrics, attachments: [{ id: `${id}-t`, type: 'audio', category: 'minus_one', url: 'https://x/a.mp3' }] }) as any;
@@ -62,4 +62,9 @@ test('Profile counts marked verses and finished reading plans', () => {
   const plan = readingPlans[0];
   assert.equal(finishedPlans({ [plan.id]: plan.days.map((_, index) => index) }), 1);
   assert.equal(finishedPlans({ [plan.id]: [0] }), 0);
+});
+
+test('Profile Verses counts read and marked verses once each', () => {
+  assert.equal(versesReadCount(['JHN.3.16', 'JHN.3.17'], { marks: { 'JHN.3.16': { color: 'yellow' }, 'PSA.23.1': { bookmark: true }, 'GEN.1.1': { note: 'old' } } }), 3);
+  assert.equal(versesReadCount([], null), 0);
 });
