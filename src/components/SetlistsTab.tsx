@@ -592,7 +592,6 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
     () => sortedSetlists.find((s) => !isPastDate(s.date) && !isToday(s.date)),
     [sortedSetlists]
   );
-  const followingUpcoming = sortedSetlists.find(s => !isPastDate(s.date) && !isToday(s.date) && s.id !== soonestUpcoming?.id);
   const selectedSetlist = useMemo(
     () => setlists.find((s) => s.id === selectedSetlistId),
     [setlists, selectedSetlistId]
@@ -1022,7 +1021,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
                             {item.title || ({ sunday: 'Sunday Service', prayer_meeting: 'Midweek Prayer Meeting', fellowship: 'Fellowship', event: 'Special Event' }[item.type || 'sunday'])}
                           </h4>
 
-                          <UpcomingBadge status={today ? 'today' : isSoonest ? 'next-up' : !isPast && item.id === followingUpcoming?.id ? 'upcoming' : undefined} />
+                          <UpcomingBadge status={today ? 'today' : isSoonest ? 'next-up' : undefined} />
 
                         </div>
 
@@ -1172,6 +1171,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
                                     return (
                                       <div
                                         onClick={() => (matchedSong ? handleOpenSong(matchedSong.id, item.id) : null)}
+                                        data-setlist-song={item.welcomeSong || ''}
                                         className={`bg-white dark:bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 ${
                                           matchedSong
                                             ? 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors'
@@ -1200,6 +1200,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
                                     return (
                                       <div
                                         onClick={() => (matchedSong ? handleOpenSong(matchedSong.id, item.id) : null)}
+                                        data-setlist-song={item.closingSong || ''}
                                         className={`bg-white dark:bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 ${
                                           matchedSong
                                             ? 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors'
@@ -1242,6 +1243,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
                                       <div
                                         key={song.id || idx}
                                         onClick={() => (targetSongId ? handleOpenSong(targetSongId, item.id) : null)}
+                                        data-setlist-song={song.title || ''}
                                         className={`px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between transition-colors ${
                                           targetSongId
                                             ? 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -1288,6 +1290,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
                                       <div
                                         key={song.id || idx}
                                         onClick={() => (targetSongId ? handleOpenSong(targetSongId, item.id) : null)}
+                                        data-setlist-song={song.title || ''}
                                         className={`px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between transition-colors ${
                                           targetSongId
                                             ? 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -1324,6 +1327,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
                                     return (
                                       <div
                                         onClick={() => (targetSongId ? handleOpenSong(targetSongId, item.id) : null)}
+                                        data-setlist-song={item.themeSong || ''}
                                         className={`px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between transition-colors ${
                                           targetSongId
                                             ? 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -1371,6 +1375,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
                                 return (
                                   <div
                                     onClick={() => (matchedSong ? handleOpenSong(matchedSong.id, item.id) : null)}
+                                    data-setlist-song={item.welcomeSong || ''}
                                     className={`bg-white dark:bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 ${
                                       matchedSong
                                         ? 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors'
@@ -1399,6 +1404,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
                                 return (
                                   <div
                                     onClick={() => (matchedSong ? handleOpenSong(matchedSong.id, item.id) : null)}
+                                    data-setlist-song={item.closingSong || ''}
                                     className={`bg-white dark:bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 ${
                                       matchedSong
                                         ? 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors'
@@ -1436,6 +1442,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
                                 <div
                                   key={song.id || idx}
                                   onClick={() => (targetSongId ? handleOpenSong(targetSongId, item.id) : null)}
+                                  data-setlist-song={song.title || ''}
                                   className={`px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between transition-colors ${
                                     targetSongId
                                       ? 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -1470,6 +1477,7 @@ export const SetlistsTab: React.FC<SetlistsTabProps> = ({
                                     return (
                                       <div
                                         onClick={() => (targetSongId ? handleOpenSong(targetSongId, item.id) : null)}
+                                        data-setlist-song={item.themeSong || ''}
                                         className={`px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between transition-colors ${
                                           targetSongId
                                             ? 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'

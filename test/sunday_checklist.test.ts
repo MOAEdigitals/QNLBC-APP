@@ -22,7 +22,7 @@ test('the Sunday checklist lists only what is still missing, each with where to 
   assert.deepEqual(items.map(item => item.id), ['minus-one', 'sn-lyrics-sn', 'outline', 'bible']);
   assert.equal(items[0].label, 'Add a Minus One for 1 song');
   assert.equal(items[0].detail, 'Blessed Assurance');
-  assert.deepEqual(items[0].action, { kind: 'setlist', id: 'sun' });
+  assert.deepEqual(items[0].action, { kind: 'setlist', id: 'sun', songs: ['Blessed Assurance'] });
   assert.deepEqual(items[1].action, { kind: 'song-number', id: 'sn', edit: true });
   assert.equal(items[3].detail, '21 Days in John · Day 3 · John 3');
 });
@@ -30,6 +30,7 @@ test('the Sunday checklist lists only what is still missing, each with where to 
 test('missing setlist, special number and choir song are flagged; unloaded data is not', () => {
   const items = sundayChecklist({ sunday: '2026-12-13', songs, specialNumbers: [], choir: [{ id: 'old', date: '2026-12-06', songTitle: 'X', createdAt: '' }] as any, hasOutline: true, readBibleToday: true });
   assert.deepEqual(items.map(item => item.id), ['setlist', 'special-number', 'choir']);
+  assert.deepEqual(items[2].action, { kind: 'choir', date: '2026-12-13' });
   const choirNoLyrics = sundayChecklist({ sunday: '2026-12-13', songs, specialNumbers: null, choir: [{ id: 'ch', date: '2026-12-13', songTitle: 'Come Thou Fount', songId: 'c', createdAt: '' }] as any, hasOutline: null, readBibleToday: true });
   assert.deepEqual(choirNoLyrics.map(item => item.id), ['setlist', 'choir-lyrics-ch']);
   assert.deepEqual(sundayChecklist({ sunday: '2026-12-13', setlist: { ...setlist, sundaySchool: { songLeader: 'B', songs: [{ id: '1', songId: 'a', title: 'Amazing Grace' }] }, worshipService: { songLeader: 'C', songs: [] } }, songs, specialNumbers: null, choir: null, hasOutline: null, readBibleToday: true }), []);

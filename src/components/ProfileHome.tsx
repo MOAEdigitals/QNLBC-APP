@@ -49,8 +49,10 @@ interface ProfileHomeProps {
   /** null while Schedules data is not loaded; the special number checks wait for it. */
   specialNumbers: SpecialNumberEntry[] | null;
   choirEntries: ChoirEntry[] | null;
-  onOpenChoir: (id?: string) => void;
-  onOpenSetlist: (id: string) => void;
+  /** Choir sub-tab; with an id that entry is shown, with a date the new choir song form opens for that Sunday. */
+  onOpenChoir: (id?: string, newDate?: string) => void;
+  /** Opens a setlist; `songs` are titles to point out (they scroll into view and pulse). */
+  onOpenSetlist: (id: string, songs?: string[]) => void;
   onOpenSetlists: () => void;
   onOpenSongNumbers: () => void;
   onOpenSongNumber: (id: string, edit?: boolean) => void;
@@ -126,11 +128,11 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   const visibleChecklist = checklist.filter(item => { const key = todoAccessKey(item.id); return !key || hasAccess(currentUser, key); });
   const openItem = ({ action }: ChecklistItem) => {
     if (action.kind === 'setlists') onOpenSetlists();
-    else if (action.kind === 'setlist') onOpenSetlist(action.id);
+    else if (action.kind === 'setlist') onOpenSetlist(action.id, action.songs);
     else if (action.kind === 'song-numbers') onOpenSongNumbers();
     else if (action.kind === 'song-number') onOpenSongNumber(action.id, action.edit);
     else if (action.kind === 'song-number-new') onOpenNewSongNumber?.(action.date);
-    else if (action.kind === 'choir') onOpenChoir();
+    else if (action.kind === 'choir') onOpenChoir(undefined, action.date);
     else if (action.kind === 'choir-entry') onOpenChoir(action.id);
     else if (action.kind === 'outlines') onOpenSermons();
     else if (reading) onOpenVerse({ book: reading.passage.book, chapter: reading.passage.startChapter, verse: reading.passage.startVerse ?? 1 }, reading.title);
