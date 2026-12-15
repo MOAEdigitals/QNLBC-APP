@@ -304,11 +304,9 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
     setActiveSubTab(entryRequest.subtab);
     const id = entryRequest.id;
     if (!id) {
-      // Profile's "Add the choir song" opens the add form for that Sunday (the dashed add row is gone, Marius Dec 15).
-      if (entryRequest.subtab === 'choir' && entryRequest.newDate && !readOnly) {
-        resetScheduledSong();
-        setEditingChoir({ id: generateUUID(), choirGroup: 'Church Choir', songTitle: '', date: entryRequest.newDate, lyrics: '', notes: '', isDone: false, createdAt: new Date().toISOString() });
-        setIsEditingChoir(true);
+      // Profile's "Add the choir song" opens Choir and flashes the dashed "Add choir song" row (Marius, Dec 15).
+      if (entryRequest.subtab === 'choir' && entryRequest.newDate) {
+        flashCard('choir-add-prompt', () => activeSubTabRef.current === 'choir' && !isEditingChoirRef.current);
       }
     }
     else if (entryRequest.subtab === 'practice') setSelectedPracticeId(id);
@@ -1992,6 +1990,15 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                   </div>
                 );
   };
+  // Dashed "Add choir song for Sun, …" row when the coming Sunday has no choir song (restored, Marius Dec 15).
+  const nextChoirSunday = getNextSundayStr();
+  const addChoirPrompt = !readOnly && canAdd && !choirSearchQuery.trim() && !choirEntries.some(entry => entry.date === nextChoirSunday)
+    ? <button type="button" id="choir-add-prompt" className="sched-add" onClick={() => {
+        resetScheduledSong();
+        setEditingChoir({ id: generateUUID(), choirGroup: 'Church Choir', songTitle: '', date: nextChoirSunday, lyrics: '', notes: '', isDone: false, createdAt: new Date().toISOString() });
+        setIsEditingChoir(true);
+      }}><span className="sched-add-plus" aria-hidden="true">+</span><span>Add choir song for {parseDate(nextChoirSunday).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span></button>
+    : null;
 
   return (
     <div data-practice-open={activeSubTab === 'practice' && selectedPracticeId ? 'true' : undefined} className={`ui-revamp ui-screen special-screen space-y-5 ${activeSubTab === 'practice' ? 'practice-screen' : ''}`}>
@@ -2555,7 +2562,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
       {activeSubTab === 'choir' && (
         <div className="app-subtab-content space-y-4">
           {/* Choir Songs Lineup List */}
-          {filteredChoirEntries.length === 0 ? (
+          {filteredChoirEntries.length === 0 && !addChoirPrompt ? (
             choirSearchQuery ? (
               <div className="text-center py-6 text-xs text-slate-400 dark:text-slate-500">
                 No choir songs found matching &ldquo;{choirSearchQuery}&rdquo;.
@@ -2567,7 +2574,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                 const upcoming = filteredChoirEntries.filter(entry => !(entry.isDone || (isPastDate(entry.date) && !isToday(entry.date)))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
                 const done = filteredChoirEntries.filter(entry => entry.isDone || (isPastDate(entry.date) && !isToday(entry.date)));
                 return <>
-                  {monthSections(upcoming, entry => entry.date, items => renderChoirGroup(items, true))}
+                  {monthSections(upcoming, entry => entry.date, items => renderChoirGroup(items, true), addChoirPrompt ? { date: nextChoirSunday, node: addChoirPrompt } : undefined)}
                   {done.length > 0 && <section aria-label="Done"><h3 className="sched-section">Done</h3><div className="sched-done">{completedMonthList(done, entry => entry.date, items => renderChoirGroup(items, true), { kind: 'choir', count: ['song', 'songs'], reveal: !!choirSearchQuery.trim(), revealDate: filteredChoirEntries.find(item => item.id === requestedChoirId)?.date })}</div></section>}
                 </>;
               })()}
