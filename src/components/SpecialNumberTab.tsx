@@ -1823,7 +1823,8 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                   const isSoonest = !today && soonestEntry?.id === item.id;
                   const matchedSong = (item.songId ? songs.find(song => song.id === item.songId) : undefined)
                     || songs.find(song => song.title.trim().toLowerCase() === item.songTitle?.trim().toLowerCase());
-                  const canExpand = Boolean(matchedSong || item.lyrics?.trim() || (item.songTitle?.trim() && item.minusOneLink?.trim()));
+                  const lyricsText = (matchedSong?.lyrics?.trim() || item.lyricsSnapshot?.trim() || item.lyrics?.trim() || '');
+                  const canExpand = Boolean(item.songTitle?.trim() || matchedSong || lyricsText || item.minusOneLink?.trim());
                   const isSelected = canExpand && selectedEntryId === item.id;
 
                   return (
@@ -1870,6 +1871,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                             {/* Song title or RED 'No Song Yet' badge */}
                             <div className="sched-row-sub truncate">
                               {item.songTitle ? item.songTitle : <span data-missing>No song yet</span>}
+                              {item.songTitle && !lyricsText && <> · <span data-missing>No lyrics yet</span></>}
                             </div>
 
                           </div>
@@ -1886,9 +1888,14 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                         </div>
                       </div>
 
-                      {/* Compact details: playback and lyrics both use the existing Song Library. */}
+                      {/* Opens like Choir: lyrics right in the card, then the minus-one (Marius, Dec 15 2026). */}
                       {isSelected && (
-                        <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700 space-y-2 min-w-0" onClick={event => event.stopPropagation()}>
+                        <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3 min-w-0 cursor-default" onClick={event => event.stopPropagation()}>
+                          {lyricsText ? (
+                            <div className="text-[15px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">{lyricsText}</div>
+                          ) : (
+                            <p className="text-xs text-slate-400 italic py-1">No lyrics attached yet.</p>
+                          )}
                           {item.minusOneLink && (
                             <div className="flex min-w-0 items-center gap-2">
                               <button type="button" disabled={!matchedSong || !onPlaySongMedia} onClick={() => { if (matchedSong) onPlaySongMedia?.(matchedSong.id, item.minusOneLink!); }} title={item.minusOneLink} aria-label={`Play minus-one link for ${item.songTitle || item.performerName}`} className="flex-1 min-w-0 text-left cursor-pointer disabled:cursor-default">
@@ -1902,11 +1909,8 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                           )}
                           {matchedSong && (
                             <button type="button" onClick={() => onOpenSongDetail(matchedSong.id)} className="flex min-h-11 w-full min-w-0 items-center gap-2 text-left text-xs font-semibold text-[var(--ui-accent)] cursor-pointer">
-                              <Music className="h-4 w-4 shrink-0 text-slate-500" /><span className="min-w-0 flex-1">View lyrics in Song Library</span><ExternalLink className="h-4 w-4 shrink-0 text-slate-400" />
+                              <Music className="h-4 w-4 shrink-0 text-slate-500" /><span className="min-w-0 flex-1">Open in Songs</span><ExternalLink className="h-4 w-4 shrink-0 text-slate-400" />
                             </button>
-                          )}
-                          {!matchedSong && item.lyrics?.trim() && (
-                            <p className="whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-200">{item.lyrics}</p>
                           )}
                           {item.minusOneLink && !matchedSong && <p className="text-xs text-slate-500 dark:text-slate-400">Choose a song from the library in Edit to enable playback.</p>}
                         </div>
@@ -1940,11 +1944,9 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                     data-past={isElapsed || undefined}
                     data-upcoming-card={!entry.isDone && isToday(entry.date) ? 'today' : choirUpcoming.get(entry.id)}
                     onClick={() => {
+                      // One open card at a time, like Songs (Marius, Dec 15 2026).
                       const nextExpanded = !isLyricsExpanded;
-                      setExpandedChoirLyricsIds((prev) => ({
-                        ...prev,
-                        [entry.id]: nextExpanded,
-                      }));
+                      setExpandedChoirLyricsIds(nextExpanded ? { [entry.id]: true } : {});
                       setSelectedChoirId(nextExpanded ? entry.id : null);
                     }}
                     data-open={isLyricsExpanded || undefined}
