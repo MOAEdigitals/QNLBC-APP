@@ -8,7 +8,7 @@ import { finishedPlans, nextPlanReading, passageLabel, readingPlanStorageKey, up
 import type { VerseRef } from '../features/bible/model';
 import { philippineDate } from '../utils/serviceCompletion';
 import { setlistDuties, sundaySetlist, upcomingSunday } from '../utils/thisSunday';
-import { bibleDaysKey, bibleReadKey, bibleStreak, markedVerseCount, sundayChecklist, type ChecklistItem } from '../utils/sundayChecklist';
+import { bibleDaysKey, bibleReadKey, bibleStreak, bibleVersesReadKey, versesReadCount, sundayChecklist, type ChecklistItem } from '../utils/sundayChecklist';
 import type { AssignmentNotification } from '../services/assignmentNotifications';
 import { notificationCopy, notificationDone } from '../utils/notificationPresentation';
 import { isSupabaseConfigured } from '../supabase';
@@ -108,7 +108,12 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   const sunday = upcomingSunday(today);
   const setlist = sundaySetlist(setlists, sunday);
   const reading = useMemo(() => nextPlanReading(readPlanProgress(currentUser.id)), [currentUser.id]);
-  const verses = useMemo(() => { try { return markedVerseCount(JSON.parse(localStorage.getItem(`qnlbc-bible-study:${currentUser.id}`) || 'null')); } catch { return 0; } }, [currentUser.id]);
+  const verses = useMemo(() => {
+    let study = null; let read: string[] = [];
+    try { study = JSON.parse(localStorage.getItem(`qnlbc-bible-study:${currentUser.id}`) || 'null'); } catch { /* none yet */ }
+    try { read = JSON.parse(localStorage.getItem(bibleVersesReadKey(currentUser.id)) || '[]'); } catch { /* none yet */ }
+    return versesReadCount(Array.isArray(read) ? read : [], study);
+  }, [currentUser.id]);
   const plansDone = useMemo(() => finishedPlans(readPlanProgress(currentUser.id)), [currentUser.id]);
   const streak = useMemo(() => { try { return bibleStreak(JSON.parse(localStorage.getItem(bibleDaysKey(currentUser.id)) || '[]'), today); } catch { return 0; } }, [currentUser.id, today]);
   const readBibleToday = useMemo(() => { try { return localStorage.getItem(bibleReadKey(currentUser.id)) === today; } catch { return false; } }, [currentUser.id, today]);
@@ -139,7 +144,7 @@ export const ProfileHome: React.FC<ProfileHomeProps> = ({ currentUser, offline, 
   const itemIcon = (item: ChecklistItem) => item.id === 'bible' ? BookOpen : item.id === 'outline' ? FileText : item.id.startsWith('choir') ? Users : item.id.startsWith('sn') || item.id === 'special-number' ? Mic2 : ListMusic;
 
   const stats: Array<[string, number | string | null, () => void]> = [
-    // Personal numbers (Marius, Dec 10): marked verses, finished reading plans, Bible reading streak (no Duties count; the timeline below shows them).
+    // Personal numbers (Marius, Dec 10): verses read (Dec 14: read or marked, each once), finished reading plans, Bible reading streak (no Duties count; the timeline below shows them).
     ['Verses', verses, () => onOpenBibleTool('My Study')],
     ['Plans', plansDone, () => onOpenBibleTool('Reading Plans')],
     ['Streak', streak, onOpenBible],
