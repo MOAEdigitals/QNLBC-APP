@@ -12,6 +12,8 @@ export const PARENT_SCREEN: Record<string, string> = { outlines: 'settings' };
 const parentOverride: Record<string, string | undefined> = {};
 export const setParentOverride = (tab: string, parent: string | null) => { parentOverride[tab] = parent ?? undefined; };
 export const backTarget = (tab: string) => parentOverride[tab] ?? PARENT_SCREEN[tab] ?? EXIT_HOME_TAB;
+// Back leaves the screen when it has somewhere to return to. Schedules is the root, so Back there asks to exit,
+// unless it was opened from a Profile shortcut: then Back returns to Profile (Marius, Dec 15).
 function dismissOpenActions() {
   const menu = document.querySelector('details.ui-actions[open], [data-song-actions] button[aria-expanded="true"], [data-attachment-actions] button[aria-expanded="true"], [data-setlist-actions] button[aria-expanded="true"], [data-birthday-actions] button[aria-expanded="true"], [data-activity-actions] button[aria-expanded="true"], button[aria-label="Track options"][aria-expanded="true"]');
   if (!menu) return false;
@@ -53,7 +55,7 @@ export function useAppExitGuard(tab: string, onHome: (tab: string) => void) {
       arm();
       if (latest.current.open) { cancel(); return; }
       if (dismissTopBackLayer(true) || dismissOpenActions()) return;
-      if (latest.current.tab !== EXIT_HOME_TAB) { goHome(); return; }
+      if (backTarget(latest.current.tab) !== latest.current.tab) { goHome(); return; }
       ask();
     };
     window.addEventListener('popstate', onPop, true);
@@ -92,7 +94,7 @@ export function useAppExitGuard(tab: string, onHome: (tab: string) => void) {
         if (!event.canGoBack) window.history.replaceState({ tab: latest.current.tab }, '');
         return;
       }
-      if (latest.current.tab !== EXIT_HOME_TAB) { goHome(); return; }
+      if (backTarget(latest.current.tab) !== latest.current.tab) { goHome(); return; }
       ask();
     });
     return () => { disposed = true; void listener.then(handle => handle.remove()).catch(() => {}); };

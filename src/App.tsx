@@ -5,6 +5,7 @@ import { songTitleCase } from './utils/songTitleCase';
 import { showAppMessage } from './services/appDialogs';
 import { setParentOverride, useAppExitGuard } from './hooks/useAppExitGuard';
 import { ExitConfirmation } from './components/ExitConfirmation';
+import { flashWhenReady, setlistSongRows } from './utils/attentionFlash';
 import { useAssignmentNotifications } from './hooks/useAssignmentNotifications';
 import { useDirectoryAvatars } from './hooks/useDirectoryAvatars';
 import { NotificationInbox } from './components/NotificationInbox';
@@ -763,7 +764,9 @@ export default function App() {
     }
   }, []);
   const clearSongNumberRequest = useCallback(() => setSongNumberRequest(null), []);
-  const [scheduleEntryRequest, setScheduleEntryRequest] = useState<{ subtab: 'choir' | 'practice' | 'schedules'; id?: string } | null>(null);
+  const [scheduleEntryRequest, setScheduleEntryRequest] = useState<{ subtab: 'choir' | 'practice' | 'schedules'; id?: string; newDate?: string } | null>(null);
+  const cancelFlashRef = useRef<() => void>(() => {});
+  useEffect(() => () => cancelFlashRef.current(), []);
   const clearScheduleEntryRequest = useCallback(() => setScheduleEntryRequest(null), []);
   useEffect(() => { clearSongNumberRequest(); clearActivityRequest(); }, [currentUser?.id, clearSongNumberRequest, clearActivityRequest]);
   const [isNotepadOpen, setNotepadOpen] = useState(false);
@@ -1781,12 +1784,17 @@ export default function App() {
           songs={songs}
           specialNumbers={loadedSectionsRef.current.has('special-numbers') ? linkedSpecialNumbers : null}
           choirEntries={loadedSectionsRef.current.has('special-numbers') ? linkedChoirEntries : null}
-          onOpenSetlist={id => { setProfileReturnTab('home'); openAssignedSetlist(id); }}
+          onOpenSetlist={(id, songNames) => {
+            setProfileReturnTab('home'); openAssignedSetlist(id);
+            // Point out what the shortcut is about: the songs missing a Minus One, or the whole setlist (Marius, Dec 15).
+            cancelFlashRef.current();
+            cancelFlashRef.current = flashWhenReady(() => songNames?.length ? setlistSongRows(id, songNames) : document.getElementById(`setlist-card-${id}`));
+          }}
           onOpenSetlists={() => { setProfileReturnTab('home'); handleNavigateTab('home'); }}
           onOpenSongNumbers={() => { setProfileReturnTab('special-numbers'); setScheduleEntryRequest({ subtab: 'schedules' }); handleNavigateTab('special-numbers'); }}
           onOpenSongNumber={(id, edit) => { setProfileReturnTab('special-numbers'); openSongNumberNotification(id, edit); }}
           onOpenNewSongNumber={date => { setProfileReturnTab('special-numbers'); setSongNumberRequest({ id: '', newDate: date }); handleNavigateTab('special-numbers'); }}
-          onOpenChoir={id => { setProfileReturnTab('special-numbers'); setScheduleEntryRequest({ subtab: 'choir', id }); handleNavigateTab('special-numbers'); }}
+          onOpenChoir={(id, newDate) => { setProfileReturnTab('special-numbers'); setScheduleEntryRequest({ subtab: 'choir', id, newDate }); handleNavigateTab('special-numbers'); }}
           onOpenVerse={ref => { setBibleRequest({ notificationId: '', ref, language: 'both' }); handleNavigateTab('outlines'); }}
           onOpenBibleTool={mode => { handleNavigateTab('outlines'); setBibleModeRequest({ mode }); }}
           onOpenMinistryHelps={() => setProfileView('helps')}
@@ -1855,6 +1863,7 @@ export default function App() {
             onActivityRequestHandled={clearActivityRequest}
             songNumberRequest={songNumberRequest}
             entryRequest={scheduleEntryRequest}
+            returnsToProfile={profileReturnTab === 'special-numbers'}
             onEntryRequestHandled={clearScheduleEntryRequest}
             onSongNumberRequestHandled={clearSongNumberRequest}
             offlineActivities={offlineReadOnly ? offlineLibrary?.activities ?? [] : undefined}

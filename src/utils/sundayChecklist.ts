@@ -4,11 +4,11 @@ import { songResolver } from './linkedSongs.ts';
 
 export type ChecklistAction =
   | { kind: 'setlists' }
-  | { kind: 'setlist'; id: string }
+  | { kind: 'setlist'; id: string; songs?: string[] }
   | { kind: 'song-numbers' }
   | { kind: 'song-number'; id: string; edit?: boolean }
   | { kind: 'song-number-new'; date: string }
-  | { kind: 'choir' }
+  | { kind: 'choir'; date?: string }
   | { kind: 'choir-entry'; id: string }
   | { kind: 'outlines' }
   | { kind: 'bible' };
@@ -35,7 +35,7 @@ export function sundayChecklist(input: {
   if (!setlist) items.push({ id: 'setlist', label: 'Make the setlist', detail: 'No setlist for this Sunday yet', action: { kind: 'setlists' } });
   else {
     const missing = [...new Set(setlistReadiness(setlist, songs).filter(issue => issue.detail === 'Minus One missing').map(issue => issue.label))];
-    if (missing.length) items.push({ id: 'minus-one', label: `Add a Minus One for ${missing.length} song${missing.length === 1 ? '' : 's'}`, detail: listNames(missing), action: { kind: 'setlist', id: setlist.id } });
+    if (missing.length) items.push({ id: 'minus-one', label: `Add a Minus One for ${missing.length} song${missing.length === 1 ? '' : 's'}`, detail: listNames(missing), action: { kind: 'setlist', id: setlist.id, songs: missing } });
   }
   if (input.specialNumbers) {
     const resolve = songResolver(songs);
@@ -55,7 +55,7 @@ export function sundayChecklist(input: {
   if (input.choir) {
     const resolve = songResolver(songs);
     const entries = input.choir.filter(entry => (entry.date || entry.service_date) === sunday);
-    if (!entries.length) items.push({ id: 'choir', label: 'Add the choir song', detail: 'No choir song for this Sunday yet', action: { kind: 'choir' } });
+    if (!entries.length) items.push({ id: 'choir', label: 'Add the choir song', detail: 'No choir song for this Sunday yet', action: { kind: 'choir', date: sunday } });
     for (const entry of entries) {
       const mode = entry.lyricsMode || entry.lyrics_mode;
       const song = resolve(entry.songId || entry.song_id, entry.songTitle || entry.song_title);

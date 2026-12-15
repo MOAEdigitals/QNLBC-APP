@@ -577,6 +577,13 @@ body:has(.ui-form-screen, .ui-viewport-screen, .ui-picker-viewport, .ui-bottom-s
 .bible-verse-row[data-flash] { animation: bible-verse-flash 1.8s ease-out; }
 @keyframes bible-verse-flash { 0%, 35% { background-color: rgb(59 130 246 / .22); } 100% { background-color: transparent; } }
 @media (prefers-reduced-motion: reduce) { .bible-verse-row[data-flash] { animation: none; outline: 2px solid rgb(59 130 246 / .5); } }
+/* Shortcut target (Profile to-do, notification): the item pulses twice after it scrolls into view (Marius, Dec 15). */
+[data-attention] { animation: attention-pulse .8s ease-in-out 2; border-radius: .75rem; }
+@keyframes attention-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(59 130 246 / 0); }
+  45% { box-shadow: 0 0 0 3px rgb(59 130 246 / .65); background-color: rgb(59 130 246 / .18); }
+}
+@media (prefers-reduced-motion: reduce) { [data-attention] { animation: none; box-shadow: 0 0 0 3px rgb(59 130 246 / .6); } }
 /* Settings home groups (Dec 12): card, grouped rows, and real switches for access. */
 .settings-me-card { width: 100%; display: flex; align-items: center; gap: .875rem; padding: .875rem 1rem; border-radius: 1rem; border: 1px solid var(--ui-border); background: var(--ui-surface); }
 .settings-me-avatar { width: 3rem; height: 3rem; border-radius: 9999px; flex: none; display: grid; place-items: center; overflow: hidden; font-weight: 700; font-size: 1.125rem; color: #fff; background: var(--ui-primary); }

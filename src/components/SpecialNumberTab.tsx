@@ -8,6 +8,7 @@ import { useSwipeSubtabs } from './SwipeNavigation';
 import { CardDate } from './CardDate';
 import { CardActions } from './CardActions';
 import { UpcomingBadge } from './UpcomingBadge';
+import { flashWhenReady } from '../utils/attentionFlash';
 import { upcomingCardStatuses } from '../utils/upcomingCards';
 import { useBackLayer } from '../hooks/useBackLayer';
 import { completedMonthList } from './MonthSeparators';
@@ -15,7 +16,7 @@ import { ChoirMedia } from './ChoirMedia';
 import { LyricsScreenAwake } from './LyricsScreenAwake';
 import { useHeaderSearch } from './HeaderSearch';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
-import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import {
   BirthdayCelebrant,
   ChurchActivity,
@@ -111,9 +112,11 @@ interface SpecialNumberTabProps {
   onActivityRequestHandled?: () => void;
   songNumberRequest?: { id: string; edit?: boolean; newDate?: string } | null;
   onSongNumberRequestHandled?: () => void;
-  /** Opens a sub-tab, or one Choir or Practice entry (from Profile's Sunday checklist). */
-  entryRequest?: { subtab: 'choir' | 'practice' | 'schedules'; id?: string } | null;
+  /** Opens a sub-tab, or one Choir or Practice entry (from Profile's Sunday checklist); a choir newDate opens the add form for that Sunday. */
+  entryRequest?: { subtab: 'choir' | 'practice' | 'schedules'; id?: string; newDate?: string } | null;
   onEntryRequestHandled?: () => void;
+  /** Opened from a Profile shortcut: Back goes straight back to Profile, not via the entry it opened (Marius, Dec 15). */
+  returnsToProfile?: boolean;
   readOnly?: boolean;
   /** Account may add new items (Marius, Dec 14: no add buttons without Add access). */
   canAdd?: boolean;
@@ -225,6 +228,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
   onSongNumberRequestHandled,
   entryRequest,
   onEntryRequestHandled,
+  returnsToProfile = false,
 }) => {
   // Schedules subtabs: Song Numbers (default), Practice, Choir, Outlines, Activities.
   // Keep the existing schedules key so saved selections and song data stay compatible.
@@ -249,6 +253,20 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
   const [editingSchedule, setEditingSchedule] = useState<Partial<SpecialNumberEntry> | null>(null);
   const [scheduleSearchQuery, setScheduleSearchQuery] = useState('');
   const [notificationTargetId, setNotificationTargetId] = useState<string | null>(null);
+  // The entry a shortcut (Profile to-do, notification) opened: its Done month stays open, and it is pointed out.
+  const [requestedEntryId, setRequestedEntryId] = useState<string | null>(null);
+  const [requestedChoirId, setRequestedChoirId] = useState<string | null>(null);
+  const activeSubTabRef = useRef(activeSubTab);
+  activeSubTabRef.current = activeSubTab;
+  const isEditingScheduleRef = useRef(false);
+  const isEditingChoirRef = useRef(false);
+  const cancelFlash = useRef<() => void>(() => {});
+  useEffect(() => () => cancelFlash.current(), []);
+  /** Scroll to the card and pulse it twice once it is on screen (after any form opened over it closes). */
+  const flashCard = useCallback((elementId: string, ready: () => boolean) => {
+    cancelFlash.current();
+    cancelFlash.current = flashWhenReady(() => document.getElementById(elementId), { ready, timeout: 120_000 });
+  }, []);
   useEffect(() => {
     if (!songNumberRequest) return;
     setScheduleSearchQuery('');
@@ -262,6 +280,8 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
     } else if (songNumberRequest.id) {
       setSelectedEntryId(songNumberRequest.id);
       setNotificationTargetId(songNumberRequest.id);
+      setRequestedEntryId(songNumberRequest.id);
+      flashCard(`schedule-card-${songNumberRequest.id}`, () => activeSubTabRef.current === 'schedules' && !isEditingScheduleRef.current);
       const entry = songNumberRequest.edit && !readOnly ? specialNumbers.find(item => item.id === songNumberRequest.id) : undefined;
       if (entry) { resetScheduledSong(entry); setEditingSchedule(entry); setIsEditingSchedule(true); }
     }
@@ -283,11 +303,19 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
     if (!entryRequest) return;
     setActiveSubTab(entryRequest.subtab);
     const id = entryRequest.id;
-    if (!id) { /* just the sub-tab (Profile's Sunday checklist) */ }
+    if (!id) {
+      // Profile's "Add the choir song" opens the add form for that Sunday (the dashed add row is gone, Marius Dec 15).
+      if (entryRequest.subtab === 'choir' && entryRequest.newDate && !readOnly) {
+        resetScheduledSong();
+        setEditingChoir({ id: generateUUID(), choirGroup: 'Church Choir', songTitle: '', date: entryRequest.newDate, lyrics: '', notes: '', isDone: false, createdAt: new Date().toISOString() });
+        setIsEditingChoir(true);
+      }
+    }
     else if (entryRequest.subtab === 'practice') setSelectedPracticeId(id);
     else if (entryRequest.subtab === 'choir') {
       setSelectedChoirId(id);
-      window.setTimeout(() => document.getElementById(`choir-card-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120);
+      setRequestedChoirId(id);
+      flashCard(`choir-card-${id}`, () => activeSubTabRef.current === 'choir' && !isEditingChoirRef.current);
     }
     onEntryRequestHandled?.();
   }, [entryRequest, setActiveSubTab, onEntryRequestHandled]);
@@ -998,7 +1026,11 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
     isAddingVocalPartModal,
   ]);
 
-  useBackLayer(isEditingSchedule || isEditingPractice || isEditingChoir || isAddingTrackModal || isAddingVocalPartModal || !!selectedEntryId || !!selectedPracticeId || !!selectedChoirId, () => {
+  isEditingScheduleRef.current = isEditingSchedule;
+  isEditingChoirRef.current = isEditingChoir;
+  // An entry opened from a Profile shortcut is part of that trip: Back returns to Profile in one step.
+  const shortcutEntry = (id: string | null, requested: string | null) => !!id && !(returnsToProfile && id === requested);
+  useBackLayer(isEditingSchedule || isEditingPractice || isEditingChoir || isAddingTrackModal || isAddingVocalPartModal || shortcutEntry(selectedEntryId, requestedEntryId) || !!selectedPracticeId || shortcutEntry(selectedChoirId, requestedChoirId), () => {
     if (isAddingVocalPartModal) { if (!savingVocalPartRef.current) handleCloseVocalPartModal(); }
     else if (isAddingTrackModal) { if (!savingTrackRef.current && !isUploadingCloudMedia) setIsAddingTrackModal(false); }
     else if (isEditingChoir) { if (choirSavingRef.current) return; setIsEditingChoir(false); setEditingChoir(null); }
@@ -1048,7 +1080,6 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
   });
 
   const soonestEntry = sortedEntries.find((e) => e.status !== 'completed' && !isPastDate(e.scheduledDate) && !isToday(e.scheduledDate));
-  const followingEntry = sortedEntries.find(e => e.status !== 'completed' && !isPastDate(e.scheduledDate) && !isToday(e.scheduledDate) && e.id !== soonestEntry?.id);
   const practiceUpcoming = upcomingCardStatuses(practiceEntries, entry => entry.practiceDate || entry.targetDate, getTodayStr(), entry => !entry.isDone);
   const choirUpcoming = upcomingCardStatuses(choirEntries, entry => entry.date, getTodayStr(), entry => !entry.isDone);
 
@@ -1802,7 +1833,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                       id={`schedule-card-${item.id}`}
                       tabIndex={-1}
                       data-past={isPast || undefined}
-                      data-upcoming-card={today ? 'today' : isSoonest ? 'next-up' : !isPast && !today && item.id === followingEntry?.id ? 'upcoming' : undefined}
+                      data-upcoming-card={today ? 'today' : isSoonest ? 'next-up' : undefined}
                       onClick={(e) => {
                         if (!canExpand) return;
                         if (isSelected) {
@@ -1961,14 +1992,6 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                   </div>
                 );
   };
-  const nextChoirSunday = getNextSundayStr();
-  const addChoirPrompt = !readOnly && !choirSearchQuery.trim() && !choirEntries.some(entry => entry.date === nextChoirSunday)
-    ? <button type="button" className="sched-add" onClick={() => {
-        resetScheduledSong();
-        setEditingChoir({ id: generateUUID(), choirGroup: 'Church Choir', songTitle: '', date: nextChoirSunday, lyrics: '', notes: '', isDone: false, createdAt: new Date().toISOString() });
-        setIsEditingChoir(true);
-      }}><span className="sched-add-plus" aria-hidden="true">+</span><span>Add choir song for {parseDate(nextChoirSunday).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span></button>
-    : null;
 
   return (
     <div data-practice-open={activeSubTab === 'practice' && selectedPracticeId ? 'true' : undefined} className={`ui-revamp ui-screen special-screen space-y-5 ${activeSubTab === 'practice' ? 'practice-screen' : ''}`}>
@@ -2051,7 +2074,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                   const done = filteredScheduleEntries.filter(item => item.status === 'completed' || isPastDate(item.scheduledDate));
                   return <>
                     {monthSections(upcoming, item => item.scheduledDate, items => renderScheduleGroup(items, true))}
-                    {done.length > 0 && <section aria-label="Done"><h3 className="sched-section">Done</h3><div className="sched-done">{completedMonthList(done, item => item.scheduledDate, items => renderScheduleGroup(items, true), { kind: 'song-numbers', count: ['song', 'songs'], reveal: !!scheduleSearchQuery.trim(), revealDate: filteredScheduleEntries.find(item => item.id === selectedEntryId)?.scheduledDate })}</div></section>}
+                    {done.length > 0 && <section aria-label="Done"><h3 className="sched-section">Done</h3><div className="sched-done">{completedMonthList(done, item => item.scheduledDate, items => renderScheduleGroup(items, true), { kind: 'song-numbers', count: ['song', 'songs'], reveal: !!scheduleSearchQuery.trim(), revealDate: filteredScheduleEntries.find(item => item.id === requestedEntryId)?.scheduledDate })}</div></section>}
                   </>;
                 })()}
               </div>
@@ -2532,7 +2555,7 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
       {activeSubTab === 'choir' && (
         <div className="app-subtab-content space-y-4">
           {/* Choir Songs Lineup List */}
-          {filteredChoirEntries.length === 0 && !addChoirPrompt ? (
+          {filteredChoirEntries.length === 0 ? (
             choirSearchQuery ? (
               <div className="text-center py-6 text-xs text-slate-400 dark:text-slate-500">
                 No choir songs found matching &ldquo;{choirSearchQuery}&rdquo;.
@@ -2544,8 +2567,8 @@ export const SpecialNumberTab: React.FC<SpecialNumberTabProps> = ({
                 const upcoming = filteredChoirEntries.filter(entry => !(entry.isDone || (isPastDate(entry.date) && !isToday(entry.date)))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
                 const done = filteredChoirEntries.filter(entry => entry.isDone || (isPastDate(entry.date) && !isToday(entry.date)));
                 return <>
-                  {monthSections(upcoming, entry => entry.date, items => renderChoirGroup(items, true), addChoirPrompt ? { date: nextChoirSunday, node: addChoirPrompt } : undefined)}
-                  {done.length > 0 && <section aria-label="Done"><h3 className="sched-section">Done</h3><div className="sched-done">{completedMonthList(done, entry => entry.date, items => renderChoirGroup(items, true), { kind: 'choir', count: ['song', 'songs'], reveal: !!choirSearchQuery.trim(), revealDate: filteredChoirEntries.find(item => item.id === selectedChoirId)?.date })}</div></section>}
+                  {monthSections(upcoming, entry => entry.date, items => renderChoirGroup(items, true))}
+                  {done.length > 0 && <section aria-label="Done"><h3 className="sched-section">Done</h3><div className="sched-done">{completedMonthList(done, entry => entry.date, items => renderChoirGroup(items, true), { kind: 'choir', count: ['song', 'songs'], reveal: !!choirSearchQuery.trim(), revealDate: filteredChoirEntries.find(item => item.id === requestedChoirId)?.date })}</div></section>}
                 </>;
               })()}
             </div>
