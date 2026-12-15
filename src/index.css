@@ -578,7 +578,7 @@ body:has(.ui-form-screen, .ui-viewport-screen, .ui-picker-viewport, .ui-bottom-s
 @keyframes bible-verse-flash { 0%, 35% { background-color: rgb(59 130 246 / .22); } 100% { background-color: transparent; } }
 @media (prefers-reduced-motion: reduce) { .bible-verse-row[data-flash] { animation: none; outline: 2px solid rgb(59 130 246 / .5); } }
 /* Shortcut target (Profile to-do, notification): the item pulses twice after it scrolls into view (Marius, Dec 15). */
-[data-attention] { animation: attention-pulse .8s ease-in-out 2; border-radius: .75rem; }
+[data-attention] { animation: attention-pulse .8s ease-in-out 2; }
 @keyframes attention-pulse {
   0%, 100% { box-shadow: 0 0 0 0 rgb(59 130 246 / 0); }
   45% { box-shadow: 0 0 0 3px rgb(59 130 246 / .65); background-color: rgb(59 130 246 / .18); }
