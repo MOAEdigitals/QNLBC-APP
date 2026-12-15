@@ -579,8 +579,8 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
         const direction = swipeDirection(start.x, start.y, touch.clientX, touch.clientY, window.innerWidth, performance.now() - start.time);
         const target = direction === 1 ? next : direction === -1 ? previous : null;
         if (target) { event.preventDefault(); showVerse(target); }
-      }} className={`mx-auto max-w-3xl scroll-mt-16 rounded-xl px-0 pb-3 sm:px-6 ${theme}`}>
-        {/* Narrow side margins on phones so the text gets the room (Marius, Dec 15); wide screens keep their padding. */}
+      }} className={`-mx-2 max-w-3xl scroll-mt-16 rounded-xl px-0 pb-3 sm:mx-auto sm:px-6 ${theme}`}>
+        {/* Phones: the reader reaches past the page padding so the text gets nearly the full width (Marius, Dec 15). Wide screens keep their padding. */}
         <div className="flex items-center justify-between gap-2 px-1 pt-1 pb-2 sm:px-2">
           <h2 className="min-w-0 font-serif text-2xl font-semibold">{passageTitle || chapterLabel}</h2>
           {readerControls}
