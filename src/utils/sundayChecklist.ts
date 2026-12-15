@@ -88,6 +88,15 @@ export function bibleStreak(days: string[], today: string): number {
 export const bibleVersesReadKey = (userId: string) => `qnlbc-bible-verses-read:${userId}`;
 
 /**
+ * How long a verse must be read before it counts (Marius, Dec 15): about 4 words a second, so a 20-word verse takes
+ * about 5 seconds and a 50-word verse about 12. Never less than 2 seconds.
+ */
+export function verseReadingMs(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(2000, Math.round(words / 4 * 1000));
+}
+
+/**
  * Profile's Verses number (Marius, Dec 14): every verse read (on screen a few seconds in the reader), together with
  * every highlighted or bookmarked verse, each verse counted once.
  */

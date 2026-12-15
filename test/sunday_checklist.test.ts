@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sundayChecklist } from '../src/utils/sundayChecklist.ts';
-import { bibleStreak, markedVerseCount, versesReadCount } from '../src/utils/sundayChecklist.ts';
+import { bibleStreak, markedVerseCount, versesReadCount, verseReadingMs } from '../src/utils/sundayChecklist.ts';
 import { finishedPlans, readingPlans } from '../src/features/bible/readingPlanCatalog.ts';
 
 const withTrack = (id: string, title: string, lyrics = 'la la') => ({ id, title, lyrics, attachments: [{ id: `${id}-t`, type: 'audio', category: 'minus_one', url: 'https://x/a.mp3' }] }) as any;
@@ -67,4 +67,17 @@ test('Profile counts marked verses and finished reading plans', () => {
 test('Profile Verses counts read and marked verses once each', () => {
   assert.equal(versesReadCount(['JHN.3.16', 'JHN.3.17'], { marks: { 'JHN.3.16': { color: 'yellow' }, 'PSA.23.1': { bookmark: true }, 'GEN.1.1': { note: 'old' } } }), 3);
   assert.equal(versesReadCount([], null), 0);
+});
+
+test('a verse needs reading time from its length, about 4 words a second (Dec 15)', () => {
+  assert.equal(verseReadingMs(Array(20).fill('word').join(' ')), 5000);
+  assert.equal(verseReadingMs(Array(50).fill('word').join(' ')), 12500);
+  assert.equal(verseReadingMs('Jesus wept.'), 2000);
+});
+
+test('reader counts verses one at a time, top to bottom', () => {
+  const reader = readFileSync('src/features/bible/BibleReader.tsx', 'utf8');
+  assert.match(reader, /rows\.find\(element => visible\.has\(element\) && !read\.has\(verseId\(element\)\)\)/);
+  assert.match(reader, /progress >= verseReadingMs\(text\)/);
+  assert.doesNotMatch(reader, /save\(id\); \}, 3000\)/);
 });

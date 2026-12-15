@@ -12,7 +12,7 @@ import BibleBookPicker from './BibleBookPicker';
 import CommentarySettings from './CommentarySettings';
 import { BibleTopics, VerseStudy, type StudyView } from './VerseStudy';
 import { bilingualVerse, loadBibleMarks, syncBibleMark, syncSavedBibleVerse, type BibleOpenRequest } from './notifications';
-import { bibleVersesReadKey } from '../../utils/sundayChecklist';
+import { bibleVersesReadKey, verseReadingMs } from '../../utils/sundayChecklist';
 import { isEmptyMark, mergeRemoteMarks, type DirtyMarks, type LocalMark } from './markSync';
 import {
   adjacentChapter, bibleVersions, chapterVerses, firstVerse, parseReference, referenceKey,
@@ -146,32 +146,54 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     }, 60_000);
     return () => clearTimeout(timer);
   }, [mode, bible, userId]);
-  // Profile's Verses number counts verses read (Marius, Dec 14), not only highlighted ones: a verse counts once it has
-  // stayed on screen for 3 seconds in the reader, so scrolling quickly past does not. Kept per account on this device.
+  // Profile's Verses number counts verses read (Marius, Dec 14), not only highlighted ones. Verses are read one at a
+  // time (Marius, Dec 15): going down the verses on screen, each needs its own reading time from its length (about 4
+  // words a second), and the next one only starts counting once the one before it is done. A verse that leaves the
+  // screen before its time is up does not count, so scrolling quickly past counts nothing. Kept per account on this device.
+  const verseWordsRef = useRef<Map<number, string>>(new Map());
   useEffect(() => {
     if (mode !== 'Reader' || !bible || typeof IntersectionObserver === 'undefined') return;
-    const timers = new Map<Element, number>();
+    const key = bibleVersesReadKey(userId);
+    let read: Set<string>;
+    try { read = new Set(JSON.parse(localStorage.getItem(key) || '[]')); } catch { read = new Set(); }
     const save = (id: string) => {
+      read.add(id);
       try {
-        const key = bibleVersesReadKey(userId);
-        const read: string[] = JSON.parse(localStorage.getItem(key) || '[]');
-        if (!read.includes(id)) localStorage.setItem(key, JSON.stringify([...read, id]));
+        const stored: string[] = JSON.parse(localStorage.getItem(key) || '[]');
+        if (!stored.includes(id)) localStorage.setItem(key, JSON.stringify([...stored, id]));
       } catch { /* storage unavailable */ }
     };
+    const verseId = (element: Element) => element.id.slice('bible-verse-'.length);
+    let rows: Element[] = [];
+    const visible = new Set<Element>();
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         const seen = entry.isIntersecting && (entry.intersectionRatio >= 0.5 || entry.intersectionRect.height >= (entry.rootBounds?.height ?? window.innerHeight) * 0.4);
-        if (seen && !timers.has(entry.target)) {
-          const id = entry.target.id.slice('bible-verse-'.length);
-          timers.set(entry.target, window.setTimeout(() => { timers.delete(entry.target); save(id); }, 3000));
-        } else if (!seen && timers.has(entry.target)) {
-          window.clearTimeout(timers.get(entry.target));
-          timers.delete(entry.target);
-        }
+        if (seen) visible.add(entry.target); else visible.delete(entry.target);
       }
     }, { rootMargin: `-${Math.round(headerBottom())}px 0px -10% 0px`, threshold: [0, 0.25, 0.5, 0.75, 1] });
-    const frame = requestAnimationFrame(() => document.querySelectorAll('#bible-chapter [id^="bible-verse-"]').forEach(element => observer.observe(element)));
-    return () => { cancelAnimationFrame(frame); observer.disconnect(); timers.forEach(timer => window.clearTimeout(timer)); };
+    let current: Element | null = null;
+    let progress = 0;
+    let last = performance.now();
+    const timer = window.setInterval(() => {
+      const now = performance.now();
+      const elapsed = Math.min(now - last, 1000);
+      last = now;
+      if (document.hidden) return;
+      // The first verse on screen, top to bottom, that has not been read yet.
+      const next = rows.find(element => visible.has(element) && !read.has(verseId(element))) ?? null;
+      if (next !== current) { current = next; progress = 0; }
+      if (!current) return;
+      progress += elapsed;
+      const id = verseId(current);
+      const text = verseWordsRef.current.get(Number(id.split('.').pop())) ?? current.textContent ?? '';
+      if (progress >= verseReadingMs(text)) { save(id); current = null; progress = 0; }
+    }, 250);
+    const frame = requestAnimationFrame(() => {
+      rows = Array.from(document.querySelectorAll('#bible-chapter [id^="bible-verse-"]'));
+      rows.forEach(element => observer.observe(element));
+    });
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); window.clearInterval(timer); };
   }, [mode, bible, userId, ref.book, ref.chapter, reading.parallel, reading.version]);
   const canonical = books[tagalog?.id ?? ''] ?? bible;
   const primaryVerses = chapterVerses(bible, ref);
@@ -181,6 +203,7 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
     ? [...new Set([...primaryVerses, ...secondaryVerses].map(([number]) => number))].sort((a, b) => a - b)
     : primaryVerses.map(([number]) => number);
   const primaryText = new Map(primaryVerses);
+  verseWordsRef.current = primaryText;
   const secondaryText = new Map(secondaryVerses);
   // Section headings ("Melchizedek and Abraham") over the verses they introduce, like the reference app (Marius, Dec 13).
   const [headings, setHeadings] = useState<BibleHeadings>({});
