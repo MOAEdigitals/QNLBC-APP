@@ -16,7 +16,8 @@ for (const kind of ['SpecialNumber', 'PracticeEntry', 'ChoirEntry']) {
     const calls: string[] = []; let savedEntry: any; let failSong = false; let failEntry = false;
     const context: any = {
       songs: existing, specialNumbers: practices, practiceEntries: practices, choirEntries: practices, songTitleCase,
-      requirePermission: () => true,
+      requirePermission: () => true, hasPermission: () => true, generateUUID: () => 'minus-one-id',
+      directMediaKind: (url: string) => /\.mp3$/i.test(url) ? 'audio' : undefined, isManagedMediaUrl: () => false,
       upsertSongFromSpecialNumber: (title: string, lyrics: string, minusOneLink: string) => ({ id: 'draft', title, lyrics, minusOneLink }),
       supabaseSaveSong: async (song: any) => { calls.push('song'); if (failSong) throw Error('Song failed'); return { ...song, id: 'persisted-song' }; },
       setSongs: (update: any) => { context.songs = update(context.songs); },
@@ -53,6 +54,23 @@ for (const kind of ['SpecialNumber', 'PracticeEntry', 'ChoirEntry']) {
     assert.deepEqual(state.calls, ['entry']); assert.equal(state.entry.songId, 'existing');
     assert.equal(state.entry.lyrics, 'Arrangement'); assert.equal(state.songs[0].lyrics, 'Library original');
   });
+  if (kind === 'SpecialNumber') {
+    test('SpecialNumber: minus-one link is added to the existing song as another Minus One track (Dec 15)', async () => {
+      const song = { id: 'existing', title: 'New Song', lyrics: 'Library', attachments: [{ id: 'old', category: 'minus_one', urlOrData: 'https://youtu.be/aaaaaaaaaaa' }] };
+      const state = setup([song]);
+      await state.save({ ...draft, songTitle: 'New Song', minusOneLink: ' https://youtu.be/bbbbbbbbbbb ' });
+      assert.deepEqual(state.calls, ['shared song', 'entry']);
+      const saved = state.songs.find((item: any) => item.id === 'existing');
+      assert.equal(saved.attachments.length, 2);
+      assert.equal(saved.attachments[1].urlOrData, 'https://youtu.be/bbbbbbbbbbb');
+      assert.equal(saved.attachments[1].category, 'minus_one');
+      assert.equal(saved.attachments[1].type, 'link');
+      assert.equal(saved.attachments[1].name, 'Minus One 2');
+      const again = setup([saved]);
+      await again.save({ ...draft, songTitle: 'New Song', minusOneLink: 'https://youtu.be/bbbbbbbbbbb' });
+      assert.deepEqual(again.calls, ['entry']);
+    });
+  }
   test(`${kind}: failed song prevents entry save; entry retry reuses library song`, async () => {
     const state = setup(); state.failSong();
     await Promise.resolve(state.save(draft)).catch(() => {});

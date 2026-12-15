@@ -1039,6 +1039,21 @@ if (isEditing && !savingSongRef.current) {
         URL.revokeObjectURL(file.href);
         return;
       }
+      if (Capacitor.isNativePlatform()) {
+        // Android WebViews do not save blob links; hand the file to the native Save/Share sheet.
+        const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
+        const blob = await (await fetch(file.href)).blob();
+        URL.revokeObjectURL(file.href);
+        const data = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(',', 2)[1]);
+          reader.onerror = reader.onabort = () => reject(new Error('Could not read the track.'));
+          reader.readAsDataURL(blob);
+        });
+        const saved = await Filesystem.writeFile({ directory: Directory.Cache, path: `shared/${generateUUID()}/${file.filename}`, data, recursive: true });
+        await Share.share({ title: file.filename, files: [saved.uri], dialogTitle: 'Save Minus One' });
+        return;
+      }
       setReadyDownload({ id: attachment.id, ...file });
       const link = document.createElement('a');
       link.href = file.href;
@@ -1057,9 +1072,32 @@ if (isEditing && !savingSongRef.current) {
     }
   }
 
+  /** Minus One rows: uploaded tracks get a download button; YouTube and other web links keep the copy-link button. */
+  const renderMinusOneLead = (attachment: SongAttachment, songTitle: string) => {
+    if (!isDownloadableAudio(attachment)) {
+      return <MinusOneCopyLink url={attachment.urlOrData || attachment.url || ''} name={attachment.name} />;
+    }
+    const busy = convertingTrack === attachment.id;
+    return (
+      <button
+        type="button"
+        aria-label={`Download ${attachment.name}`}
+        title={busy ? 'Preparing download…' : 'Download Minus One'}
+        disabled={!!convertingTrack}
+        onClick={(event) => {
+          event.stopPropagation();
+          void convertTrack(attachment, undefined, songTitle);
+        }}
+        className="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-lg text-blue-600 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-default dark:text-blue-400 dark:hover:bg-slate-700"
+      >
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download aria-hidden="true" className="h-4 w-4" />}
+      </button>
+    );
+  };
+
   const renderAttachmentActions = (attachment: SongAttachment, songTitle = '') => {
     const videoId = !Capacitor.isNativePlatform() && youtubeMp3VideoId(attachment.urlOrData || attachment.url || '');
-    const audioFile = !videoId && !Capacitor.isNativePlatform() && isDownloadableAudio(attachment);
+    const audioFile = !videoId && isDownloadableAudio(attachment);
     const file = readyDownload?.id === attachment.id ? readyDownload : null;
     return (
     <div data-attachment-actions={attachment.id} className="relative shrink-0" onClick={(event) => event.stopPropagation()}>
@@ -1669,7 +1707,7 @@ if (isEditing && !savingSongRef.current) {
                                   }
                                   className="flex min-h-11 cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 transition-all hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800/60"
                                 >
-                                  <MinusOneCopyLink url={song.minusOneLink} name="Minus One Track" />
+                                  {renderMinusOneLead({ id: `legacy-${song.id}`, name: 'Minus One Track', type: 'link', urlOrData: song.minusOneLink } as SongAttachment, song.title)}
                                   <span className="min-w-0 truncate text-xs font-bold text-slate-900 dark:text-white">
                                     Minus One Track
                                   </span>
@@ -1697,7 +1735,7 @@ if (isEditing && !savingSongRef.current) {
                                     }`}
                                   >
                                     <div className="flex min-w-0 items-center gap-1">
-                                      <MinusOneCopyLink url={url} name={att.name} />
+                                      {renderMinusOneLead(att, song.title)}
                                       <span className="min-w-0 truncate text-xs font-bold text-slate-900 dark:text-white">
                                         {att.name}
                                       </span>

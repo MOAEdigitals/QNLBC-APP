@@ -7,12 +7,19 @@ import ts from 'typescript';
 
 const source = readFileSync('src/components/SongsTab.tsx', 'utf8').replace(/\r\n/g, '\n');
 
-test('only Minus One tracks have a leading copy button, including older link attachments', () => {
+test('only Minus One tracks have a leading button, including older link attachments', () => {
   const plusOne = source.slice(source.indexOf('{/* Plus One (+1) Section */}'), source.indexOf('{/* Minus One (-1) Section */}'));
   const minusOne = source.slice(source.indexOf('{/* Minus One (-1) Section */}'), source.indexOf('{/* Song Card Footer'));
-  assert.doesNotMatch(plusOne, /MinusOneCopyLink|<Link2|<FileAudio|<FileVideo|<FileImage/);
-  assert.match(minusOne, /<MinusOneCopyLink url=\{song\.minusOneLink\}/);
-  assert.match(minusOne, /<MinusOneCopyLink url=\{url\} name=\{att\.name\}/);
+  assert.doesNotMatch(plusOne, /MinusOneCopyLink|renderMinusOneLead|<Link2|<FileAudio|<FileVideo|<FileImage/);
+  assert.match(minusOne, /renderMinusOneLead\(\{ id: `legacy-\$\{song\.id\}`[^)]*urlOrData: song\.minusOneLink/);
+  assert.match(minusOne, /renderMinusOneLead\(att, song\.title\)/);
+});
+
+test('uploaded Minus One tracks get a download button; YouTube and web links keep the link button (Dec 15)', () => {
+  const lead = source.slice(source.indexOf('const renderMinusOneLead'), source.indexOf('const renderAttachmentActions'));
+  assert.match(lead, /if \(!isDownloadableAudio\(attachment\)\) \{\s*return <MinusOneCopyLink/);
+  assert.match(lead, /convertTrack\(attachment, undefined, songTitle\)/);
+  assert.match(lead, /<Download /);
 });
 
 test('Minus One copy uses the original web link without starting playback', () => {

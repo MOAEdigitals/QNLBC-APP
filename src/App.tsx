@@ -104,6 +104,8 @@ import { recordDiagnostic } from './services/diagnostics';
 import { FirestoreStatusModal } from './components/FirestoreStatusModal';
 import { ChurchLogo } from './components/ChurchLogo';
 import { X, CloudOff, Users } from 'lucide-react';
+import { directMediaKind } from './utils/mediaUtils';
+import { isManagedMediaUrl } from './services/r2Media';
 
 // Execute legacy storage purge immediately before any component lifecycle
 cleanupLegacyStorage();
@@ -1166,12 +1168,37 @@ export default function App() {
         });
         if (lyricsChanged) songOptions.onSongSaved(song);
       }
+      if (category === 'Special' && 'minusOneLink' in entry) song = await attachSpecialMinusOne(song, String(entry.minusOneLink || ''));
     }
     const useSharedLyrics = isNew || songOptions.mode === 'create' || songOptions.lyricsChanged
       || (entry.lyricsMode ?? entry.lyrics_mode ?? 'live') === 'live';
     return { ...entry, songId: song.id, songTitle: song.title, ...(useSharedLyrics && {
       lyrics: song.lyrics, lyricsSnapshot: song.lyrics, lyricsMode: 'live' as const,
     }) };
+  };
+
+  // A minus-one link entered on a special number also shows on that song in Songs (Marius, Dec 15 2026).
+  // Songs can hold several minus-one tracks, so a new link is added next to the existing ones.
+  const attachSpecialMinusOne = async (song: Song, rawLink?: string): Promise<Song> => {
+    const link = rawLink?.trim();
+    if (!link || !hasPermission('edit')) return song;
+    const existing = [song.minusOneLink, song.minus_one_link, ...(song.attachments || []).map(att => att.urlOrData || att.url)];
+    if (existing.some(value => value?.trim() === link)) return song;
+    const minusOnes = (song.attachments || []).filter(att => att.category === 'minus_one' || !att.category).length;
+    const attachment: import('./types').SongAttachment = {
+      id: generateUUID(),
+      name: minusOnes ? `Minus One ${minusOnes + 1}` : 'Minus One',
+      category: 'minus_one',
+      type: directMediaKind(link) === 'audio' || isManagedMediaUrl(link) ? 'audio' : 'link',
+      urlOrData: link,
+      createdAt: new Date().toISOString().split('T')[0],
+    };
+    try {
+      return await handleSaveSong({ ...song, attachments: [...(song.attachments || []), attachment], updatedAt: new Date().toISOString() });
+    } catch (error) {
+      console.error('Could not add the minus-one link to the song:', error);
+      return song;
+    }
   };
 
   // Special Number Operations
@@ -1187,6 +1214,7 @@ export default function App() {
         const existingSong = songs.find(song => song.id === entry.songId)
           || songs.find(song => song.title.trim().toLowerCase() === entry.songTitle!.trim().toLowerCase());
         if (existingSong) {
+          await attachSpecialMinusOne(existingSong, entry.minusOneLink);
           entryToSave = { ...entryToSave, songId: existingSong.id, songTitle: existingSong.title };
         } else {
           const songDraft = { ...upsertSongFromSpecialNumber(songTitleCase(entry.songTitle), entry.lyrics, entry.minusOneLink), category: 'Special', categories: ['Special'] };

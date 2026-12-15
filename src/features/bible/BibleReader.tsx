@@ -579,15 +579,16 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
         const direction = swipeDirection(start.x, start.y, touch.clientX, touch.clientY, window.innerWidth, performance.now() - start.time);
         const target = direction === 1 ? next : direction === -1 ? previous : null;
         if (target) { event.preventDefault(); showVerse(target); }
-      }} className={`mx-auto max-w-3xl scroll-mt-16 rounded-xl px-2 pb-3 sm:px-6 ${theme}`}>
-        <div className="flex items-center justify-between gap-2 px-2 pt-1 pb-2">
+      }} className={`mx-auto max-w-3xl scroll-mt-16 rounded-xl px-0 pb-3 sm:px-6 ${theme}`}>
+        {/* Narrow side margins on phones so the text gets the room (Marius, Dec 15); wide screens keep their padding. */}
+        <div className="flex items-center justify-between gap-2 px-1 pt-1 pb-2 sm:px-2">
           <h2 className="min-w-0 font-serif text-2xl font-semibold">{passageTitle || chapterLabel}</h2>
           {readerControls}
         </div>
         {!primaryText.has(ref.verse) && <p className="py-2 text-sm" role="status">{referenceLabel(ref, version.language)} is not in the main text of {version.shortLabel}.</p>}
         {reading.parallel && otherVersion && !books[otherVersion.id] && <p role="status">Parallel text is unavailable until {otherVersion.shortLabel} has loaded.</p>}
         {/* One small line: "ADB + KJV▾" (Marius, Dec 11). On wide screens each label sits over its column. */}
-        {reading.parallel && otherVersion && <div aria-label="Parallel translations" className="flex items-center gap-2 px-2 pb-1 text-xs font-semibold opacity-80 sm:grid sm:grid-cols-2">
+        {reading.parallel && otherVersion && <div aria-label="Parallel translations" className="flex items-center gap-2 px-1 pb-1 sm:px-2 text-xs font-semibold opacity-80 sm:grid sm:grid-cols-2">
           <span>{version.shortLabel} <span aria-hidden="true" className="sm:hidden">+</span></span>
           <select aria-label="Compare with" value={otherVersion.id} className="min-h-9 w-fit rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900" onChange={event => setReading(current => ({ ...current, parallelVersion: event.target.value }))}>
             {bibleVersions.filter(item => item.id !== version.id).map(item => <option key={item.id} value={item.id} aria-label={item.label}>{item.shortLabel}</option>)}
@@ -599,16 +600,16 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
           const item = reading.marks[id];
           const underline = lineFor(picked.includes(number));
           return <React.Fragment key={id}>{headingRow(number) && <div className="bible-heading-group ps-1 pt-3 pb-1">{headingRow(number)}</div>}<article id={`bible-verse-${id}`} data-current-verse={activeRef === id || undefined} data-flash={flashId === id || undefined} className={`bible-verse-row scroll-mt-20 rounded-lg transition-colors duration-300 ${shownColor(item) ? colors[shownColor(item)!] : ''}`}>
-            <button type="button" className="flex w-full select-none gap-2 rounded-lg px-1 py-1 text-left" aria-pressed={picked.includes(number)} onClick={() => toggleVerse(number)}>
-              <span className="w-6 shrink-0 pt-[0.35em] text-right font-sans text-xs tabular-nums opacity-60">{number}</span>
+            <button type="button" className="flex w-full select-none gap-1.5 rounded-lg px-0.5 py-1 text-left sm:gap-2 sm:px-1" aria-pressed={picked.includes(number)} onClick={() => toggleVerse(number)}>
+              <span className="w-5 shrink-0 sm:w-6 pt-[0.35em] text-right font-sans text-xs tabular-nums opacity-60">{number}</span>
               <span className="grid min-w-0 flex-1 gap-2 font-serif sm:grid-cols-2" style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
                 <span><span className={underline}>{primaryText.get(number) ?? '—'}</span></span>
                 {/* The second translation is in italics so the two verses read apart at a glance (Marius, Dec 14). */}
-                {otherVersion && <span className="border-s border-slate-400/35 ps-3 italic"><span className={underline}>{secondaryText.get(number) ?? '—'}</span></span>}
+                {otherVersion && <span className="border-s border-slate-400/35 ps-2.5 italic sm:ps-3"><span className={underline}>{secondaryText.get(number) ?? '—'}</span></span>}
               </span>
             </button>
           </article></React.Fragment>;
-        }) : <div className="select-none px-1 pb-2 font-serif" style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
+        }) : <div className="select-none px-0.5 pb-2 font-serif sm:px-1" style={{ fontSize: reading.size, lineHeight: reading.spacing }}>
           {verses.map(number => {
             const id = referenceKey({ ...ref, verse: number });
             const item = reading.marks[id];
@@ -621,8 +622,8 @@ export default function BibleReader({ userId, readOnly = false, openRequest, onR
               className={`bible-verse-row flex scroll-mt-20 cursor-pointer gap-2 rounded-md py-0.5 pe-1 outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${color ? colors[color].split(' ')[0] : ''}`}
               onClick={() => toggleVerse(number)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleVerse(number); } }}>
               {first
-                ? <span className="min-w-0 flex-1 ps-8"><span aria-hidden="true" className="bible-drop-cap float-left -ms-8 me-2 font-serif leading-none opacity-60" style={{ fontSize: `${2 * reading.spacing * 0.98}em` }}>{ref.chapter}</span><span className="sr-only">{number} </span>{text}</span>
-                : <><span className="flex w-6 shrink-0 justify-end pt-[0.3em]"><span className={`h-fit rounded px-1 font-sans text-[0.6em] leading-[1.6] tabular-nums transition-colors duration-300 ${color ? chipFill[color] : 'opacity-60'}`}>{number}</span></span>
+                ? <span className="min-w-0 flex-1 ps-7 sm:ps-8"><span aria-hidden="true" className="bible-drop-cap float-left -ms-7 me-2 sm:-ms-8 font-serif leading-none opacity-60" style={{ fontSize: `${2 * reading.spacing * 0.98}em` }}>{ref.chapter}</span><span className="sr-only">{number} </span>{text}</span>
+                : <><span className="flex w-5 shrink-0 justify-end pt-[0.3em] sm:w-6"><span className={`h-fit rounded px-1 font-sans text-[0.6em] leading-[1.6] tabular-nums transition-colors duration-300 ${color ? chipFill[color] : 'opacity-60'}`}>{number}</span></span>
                   <span className="min-w-0 flex-1">{text}</span></>}
             </div></React.Fragment>;
           })}
