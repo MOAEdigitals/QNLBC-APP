@@ -102,7 +102,7 @@ test('the daily calendar contains 365 distinct verses in both required translati
 
 test('every reading plan has titles and valid passage boundaries in the bundled translations', () => {
   assert.equal(new Set(readingPlans.map(plan => plan.id)).size, readingPlans.length);
-  assert.equal(readingPlans.length, 45);
+  assert.equal(readingPlans.length, 37);
   const texts = bibleVersions.map(version => readBible(version.id));
   for (const plan of readingPlans) {
     for (const { title, passages } of plan.days) {
@@ -393,15 +393,29 @@ test('the Bible screens keep members inside the app: no links to outside sites',
 
 test('the same reading in two plans is checked in both (Marius, Dec 10)', () => {
   const day = (planId: string, title: string) => readingPlans.find(plan => plan.id === planId)!.days.findIndex(item => item.title === title);
-  const ruth = day('characters-major', 'Ruth');
-  assert.deepEqual(linkedPlanDays('characters-major', ruth), [['characters-major', ruth], ['women-of-the-bible', day('women-of-the-bible', 'Ruth and Naomi')]]);
-  const checked = setPlanDay({}, 'characters-major', ruth, true);
-  assert.ok(checked['women-of-the-bible'].includes(day('women-of-the-bible', 'Ruth and Naomi')));
-  assert.deepEqual(setPlanDay(checked, 'women-of-the-bible', day('women-of-the-bible', 'Ruth and Naomi'), false), { 'characters-major': [], 'women-of-the-bible': [] });
-  // Matched by passages, not names: the two Josephs stay apart.
-  assert.equal(linkedPlanDays('characters-major', day('characters-major', 'Joseph')).length, 1);
+  const light = day('psalms', 'The Lord Is My Light');
+  const worship = day('psalms-worship-leaders', 'Psalm 27: The Lord Is My Light');
+  assert.deepEqual(linkedPlanDays('psalms', light), [['psalms', light], ['psalms-worship-leaders', worship]]);
+  const checked = setPlanDay({}, 'psalms', light, true);
+  assert.ok(checked['psalms-worship-leaders'].includes(worship));
+  assert.deepEqual(setPlanDay(checked, 'psalms-worship-leaders', worship, false), { psalms: [], 'psalms-worship-leaders': [] });
   // Progress saved before linking is shared when loaded.
-  assert.ok(upgradePlanProgress({ 'characters-minor': [day('characters-minor', 'Hagar')] })['women-of-the-bible'].includes(day('women-of-the-bible', 'Hagar')));
+  assert.ok(upgradePlanProgress({ psalms: [light] })['psalms-worship-leaders'].includes(worship));
+});
+
+test('Bible People reads every verse once, in story order, and names who is met each day (Marius, Dec 16)', () => {
+  const plan = readingPlans.find(item => item.id === 'bible-people')!;
+  const seen = new Set<string>();
+  for (const { passages } of plan.days) for (const { book, startChapter, endChapter, startVerse, endVerse } of passages) {
+    const key = `${book}.${startChapter}.${startVerse ?? ''}-${endChapter}.${endVerse ?? ''}`;
+    assert.ok(!seen.has(key), `${key} read twice`);
+    seen.add(key);
+  }
+  const titles = plan.days.map(item => item.title);
+  for (const person of ['Adam and Eve', 'Hagar', 'Ruth', 'Daniel', 'Shadrach, Meshach and Abednego', 'Mary Magdalene', 'Paul'])
+    assert.ok(titles.some(title => title.includes(person)), person);
+  assert.ok(titles.findIndex(title => title.includes('Abraham')) < titles.findIndex(title => title.includes('Joseph')));
+  assert.ok(titles.findIndex(title => title.includes('Daniel')) < titles.findIndex(title => title.includes('Jesus Christ')));
 });
 
 test('a topic opens as a short contents page with plain headings and every reference kept', () => {

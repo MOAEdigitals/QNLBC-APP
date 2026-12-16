@@ -12,9 +12,9 @@ type Topic = 'Basics' | 'Jesus' | 'Worship' | 'Growing' | 'People' | 'Prophets' 
 const topics: Topic[] = ['Basics', 'Jesus', 'Worship', 'Growing', 'People', 'Prophets', 'Prayer', 'Church', 'Seasons'];
 const planTopic: Record<string, Topic> = {
   john: 'Jesus', parables: 'Jesus', 'seven-words': 'Jesus', 'miracles-of-jesus': 'Jesus', gospels: 'Jesus',
-  // One person over several days; grouped with the one-person-a-day Characters plans (Marius, Dec 12).
-  joseph: 'People', moses: 'People', ruth: 'People', daniel: 'People', jonah: 'People', david: 'People',
-  'characters-major': 'People', 'characters-minor': 'People', 'women-of-the-bible': 'People',
+  // One plan for everyone, in story order with no repeats; it replaced the Major, Minor, Women and Full Story plans
+  // (Marius, Dec 16: he did not want to read the same chapters twice and wanted it sunod-sunod).
+  'bible-people': 'People',
   prophets: 'Prophets', 'prophets-historical': 'Prophets', 'messianic-prophecies': 'Prophets',
   psalms: 'Prayer', prayer: 'Prayer', acts: 'Church', 'pauls-letters': 'Church', 'holy-week': 'Seasons', advent: 'Seasons',
   // Added Dec 12 (Marius): worship-team plans plus foundations every Christian should know.
@@ -26,9 +26,8 @@ const planTopic: Record<string, Topic> = {
   'spiritual-gifts': 'Church', 'the-church': 'Church',
 };
 const topicOf = (plan: Plan): Topic => planTopic[plan.id] ?? 'People';
-// Lists keep plans of one topic together, so the Full Story plans sit beside the Characters plans.
-// Overview plans lead their group (the Characters plans before the one-person Full Story plans).
-const leadPlans = ['characters-major', 'characters-minor', 'women-of-the-bible'];
+// Lists keep plans of one topic together; overview plans lead their group.
+const leadPlans = ['bible-people'];
 const lead = (plan: Plan) => { const index = leadPlans.indexOf(plan.id); return index < 0 ? leadPlans.length : index; };
 const orderedPlans = [...readingPlans].sort((a, b) => topics.indexOf(topicOf(a)) - topics.indexOf(topicOf(b)) || lead(a) - lead(b));
 // Section headings shown when the filter is All (Marius wants the plans list organized, Dec 12).
