@@ -47,50 +47,6 @@ const originalPlans: { id: string; name: string; readings: Reading[] }[] = [
     ],
   },
   {
-    id: 'joseph', name: 'Joseph: The Full Story', readings: [
-      ['Joseph’s Dreams and His Brothers', 'GEN', 37], ['Joseph in Potiphar’s House', 'GEN', 39],
-      ['Dreams in Prison', 'GEN', 40], ['Joseph Interprets Pharaoh’s Dreams', 'GEN', 41],
-      ['Joseph’s Brothers Go to Egypt', 'GEN', 42], ['Benjamin Goes to Egypt', 'GEN', 43],
-      ['Judah Pleads for Benjamin', 'GEN', 44], ['Joseph Reveals His Identity', 'GEN', 45],
-      ['Jacob Goes to Egypt', 'GEN', 46], ['God Meant It for Good', 'GEN', 50, 15, 26],
-    ],
-  },
-  {
-    id: 'moses', name: 'Moses: The Full Story', readings: [
-      ['Moses Is Rescued From the Nile', 'EXO', 2, 1, 10], ['God Speaks From the Burning Bush', 'EXO', 3],
-      ['Moses and Aaron Before Pharaoh', 'EXO', 5], ['The First Passover', 'EXO', 12, 1, 30],
-      ['Israel Crosses the Red Sea', 'EXO', 14], ['Bread From Heaven', 'EXO', 16],
-      ['The Ten Commandments', 'EXO', 20, 1, 21],
-    ],
-  },
-  {
-    id: 'ruth', name: 'Ruth: The Full Story', readings: [
-      ['Ruth Stays With Naomi', 'RUT', 1], ['Ruth Meets Boaz', 'RUT', 2],
-      ['Ruth Asks Boaz to Redeem', 'RUT', 3], ['Boaz Marries Ruth', 'RUT', 4],
-    ],
-  },
-  {
-    id: 'daniel', name: 'Daniel: The Full Story', readings: [
-      ['Daniel Chooses Faithfulness', 'DAN', 1], ['Daniel Explains the King’s Dream', 'DAN', 2],
-      ['Three Friends in the Fiery Furnace', 'DAN', 3], ['The King Is Humbled', 'DAN', 4],
-      ['The Writing on the Wall', 'DAN', 5], ['Daniel in the Lions’ Den', 'DAN', 6],
-    ],
-  },
-  {
-    id: 'jonah', name: 'Jonah: The Full Story', readings: [
-      ['Jonah Runs From God', 'JON', 1], ['Jonah Prays Inside the Fish', 'JON', 2],
-      ['Nineveh Repents', 'JON', 3], ['God Shows Compassion', 'JON', 4],
-    ],
-  },
-  {
-    id: 'david', name: 'David: The Full Story', readings: [
-      ['Samuel Anoints David', '1SA', 16], ['David and Goliath', '1SA', 17],
-      ['David and Jonathan’s Friendship', '1SA', 20], ['David Spares Saul', '1SA', 24],
-      ['David Becomes King Over Israel', '2SA', 5, 1, 12], ['God’s Promise to David', '2SA', 7, 1, 17],
-      ['Nathan Confronts David', '2SA', 12, 1, 15],
-    ],
-  },
-  {
     id: 'acts', name: 'The Early Church in Acts', readings: [
       ['Jesus Ascends and Sends His Witnesses', 'ACT', 1, 1, 11], ['The Day of Pentecost', 'ACT', 2],
       ['The Church Prays for Boldness', 'ACT', 4, 23, 37], ['Philip and the Ethiopian', 'ACT', 8, 26, 40],
@@ -115,9 +71,9 @@ export const readingPlans: Plan[] = [
   ...extraReadingPlans,
 ];
 
-// The same reading can sit in more than one plan (Ruth in Major Figures and Women of the Bible, Isaiah in both prophet
-// plans...). Plans stay separate, but a day checked in one is checked in every plan with exactly the same passages
-// (Marius, Dec 10). Matching on passages, not names, keeps different people with one name (the two Josephs) apart.
+// The same reading can sit in more than one plan (Psalm 27 in 7 Psalms for Prayer and Psalms for Worship Leaders,
+// Isaiah in both prophet plans...). Plans stay separate, but a day checked in one is checked in every plan with exactly the same passages
+// (Marius, Dec 10). Matching on passages, not titles, keeps different readings with one name apart.
 const passageKey = (passages: PlanPassage[]) => passages.map(({ book, startChapter, endChapter, startVerse, endVerse }) =>
   `${book}.${startChapter}.${startVerse ?? ''}-${endChapter}.${endVerse ?? ''}`).join(';');
 const daysByPassage = new Map<string, [planId: string, day: number][]>();
