@@ -43,7 +43,7 @@ do $$ begin
   assert (select bible_reference='JHN.3.16' and body like '%Tagalog fixture%' and body not like '%English fixture%'
     from public.assignment_notifications where user_id='ab1b1e00-0000-4000-8000-000000000001' and kind='bible_verse');
   assert exists(select from public.assignment_notifications where user_id='ab1b1e00-0000-4000-8000-000000000002' and kind='bible_verse'
-    and bible_language='both' and body like '%(Tagalog)%' and body like '%(KJV)%');
+    and bible_language='both' and body like '%(ADB)%' and body like '%(KJV)%');
 end $$;
 
 select set_config('request.jwt.claim.sub','ab1b1e00-0000-4000-8000-000000000002',true);
