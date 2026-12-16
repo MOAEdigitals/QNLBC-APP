@@ -1,10 +1,12 @@
--- Verse notifications (Marius, Dec 16): the daily verse push shows the English (KJV) verse only.
--- Android drops blank lines in notification text, so Tagalog + English ran together.
--- Admin-sent verses label Tagalog as "(Tagalog)" instead of "(ADB)".
+-- Verse notifications (Marius, Dec 16): Tagalog verses say "(Tagalog)" instead of "(ADB)", and a
+-- dash line divides Tagalog and English. Android drops blank lines (even ones holding an invisible
+-- character) in notification text, so a blank line can't be used.
 create or replace function qnlbc_private.bible_verse_body(language text, en_label text, tl_label text, en text, tl text)
  returns text language sql immutable set search_path to ''
 as $function$
-  select en_label || ' (KJV)' || E'\n' || en;
+  select concat_ws(E'\n———\n',
+    case when language in ('tl','both') then tl_label || ' (Tagalog)' || E'\n' || tl end,
+    case when language in ('en','both') then en_label || ' (KJV)' || E'\n' || en end);
 $function$;
 
 create or replace function qnlbc_private.send_bible_verse(request_id uuid, reference text, language text, verse_body text, message text, recipients uuid[])
@@ -23,7 +25,8 @@ begin
   with created as (
     insert into public.assignment_notifications(user_id,kind,title,body,event_key,bible_reference,bible_language,expires_at)
     select id,'bible_verse','Bible verse',
-      replace(concat_ws(E'\n\n',nullif(btrim(message),''),btrim(verse_body)), ' (ADB)' || E'\n', ' (Tagalog)' || E'\n'),
+      concat_ws(E'\n\n',nullif(btrim(message),''),
+        replace(replace(btrim(verse_body), ' (ADB)' || E'\n', ' (Tagalog)' || E'\n'), E'\n\n', E'\n———\n')),
       'bible-send:'||request_id,reference,language,now()+interval '7 days'
     from public.profiles where active and (recipients is null or id = any(recipients))
     on conflict(user_id,event_key) do nothing returning id,user_id
