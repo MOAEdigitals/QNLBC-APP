@@ -3,7 +3,7 @@ import { BIBLE_TEXT_CACHE } from '../../utils/storage';
 import { DEFAULT_APP_URL } from '../../utils/releaseConfig';
 import commentaryList from './commentaries.json';
 import { bibleBooks } from './model';
-import type { Topic } from './topics';
+import { linkTopics, type Topic } from './topics';
 
 export type StudyWord = string | [text: string, ...numbers: string[]];
 type BookStudy = { verses: Record<string, [references: string[], words: StudyWord[]]> };
@@ -35,6 +35,7 @@ async function loadStudyAsset<T>(name: string, fileUrl?: string): Promise<T> {
 const bookRequests = new Map<string, Promise<BookStudy>>();
 const lexiconRequests = new Map<string, Promise<Lexicon>>();
 const topicRequests = new Map<string, Promise<{ topics: Topic[] }>>();
+let linkedTopics: Topic[] | undefined;
 
 function loadOnce<T>(requests: Map<string, Promise<T>>, file: string) {
   const loaded = requests.get(file);
@@ -114,7 +115,8 @@ export async function loadStrongEntries(numbers: string[]) {
 
 /** Nave's Topical Bible, bundled like the other study sources and kept for offline use after the first load. */
 export async function loadTopics() {
-  return (await loadOnce(topicRequests, 'topics')).topics;
+  const { topics } = await loadOnce(topicRequests, 'topics');
+  return linkedTopics ??= linkTopics(topics);
 }
 
 // Which commentaries each account wants in verse study (Marius, Dec 10: some want one, some several, some all).

@@ -20,6 +20,38 @@ export function searchTopics(topics: readonly Topic[], query: string, limit = 60
   return scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, limit).map(([, index]) => topics[index]);
 }
 
+/**
+ * Nave's sometimes files a topic's verses under another one: "Incarnation" only says "See Jesus", and its 65 verses
+ * sit under "Jesus, The Christ" > "Incarnation Of" (Marius, Dec 20: "why there is no verse about incarnation?").
+ * Cross-links also name a shortened title ("Jesus", "Zeal") that the index lists in full. So each link is pointed at
+ * the full title, and a topic with no verses of its own borrows the linked topic's "<topic> Of" section and its items.
+ */
+export function linkTopics(topics: Topic[]): Topic[] {
+  const byTitle = new Map(topics.map(topic => [topic[0], topic]));
+  const byName = new Map<string, string[]>();
+  for (const [title] of topics) {
+    const name = normalize(title.split(',')[0]);
+    byName.set(name, [...byName.get(name) ?? [], title]);
+  }
+  const resolve = (name: string) => byTitle.has(name) ? name : byName.get(normalize(name))?.length === 1 ? byName.get(normalize(name))![0] : name;
+  return topics.map(([title, sections]) => {
+    const linked = sections.map(([level, label, references, seeAlso]): TopicSection => [level, label, references, seeAlso.map(resolve)]);
+    if (linked.some(([, , references]) => references.length)) return [title, linked];
+    const own = normalize(title);
+    for (const name of new Set(linked.flatMap(([, , , seeAlso]) => seeAlso))) {
+      const target = byTitle.get(name)?.[1] ?? [];
+      const start = target.findIndex(([level, label, references]) => level === 0 && references.length && [own, `${own} of`].includes(normalize(label)));
+      if (start < 0) continue;
+      let end = start + 1;
+      while (end < target.length && target[end][0] > 0) end++;
+      const borrowed = target.slice(start, end).map(([level, label, references, seeAlso], index): TopicSection =>
+        [level, index ? label : '', references, seeAlso.map(resolve).filter(item => item !== title)]);
+      return [title, [...borrowed, ...linked]];
+    }
+    return [title, linked];
+  });
+}
+
 /** Reads BOOK.CHAPTER, BOOK.CHAPTER.VERSE, BOOK.CHAPTER.VERSE-VERSE or BOOK.CHAPTER.VERSE-CHAPTER.VERSE. */
 export function topicReference(value: string, language = 'en'): { ref: VerseRef; label: string } | null {
   const match = /^([1-3]?[A-Z]{2,3})\.(\d+)(?:\.(\d+)(?:-(?:(\d+)\.)?(\d+))?)?$/.exec(value);
@@ -103,7 +135,7 @@ export function topicPassageText(bible: BibleText | undefined, value: string): s
  * pamimilian"). Titles are Nave's own; any title missing from the index is skipped. Everything else is under All topics A–Z.
  */
 export const topicGroups: readonly (readonly [group: string, titles: readonly string[]])[] = [
-  ['God and Jesus', ['God', 'Jesus, The Christ', 'Holy Spirit', 'Grace Of God', 'Love', 'Mercy', 'Lord', 'Word Of God', 'Promises', 'Covenant']],
+  ['God and Jesus', ['God', 'Jesus, The Christ', 'Incarnation', 'Holy Spirit', 'Grace Of God', 'Love', 'Mercy', 'Lord', 'Word Of God', 'Promises', 'Covenant']],
   ['Salvation', ['Salvation', 'Faith', 'Repentance', 'Forgiveness', 'Redemption', 'Atonement', 'Justification', 'Sanctification', 'Resurrection', 'Heaven', 'Judgment', 'Gospel']],
   ['Worship and church', ['Worship', 'Praise', 'Music', 'Singing', 'Song', 'Thankfulness', 'Prayer', 'Fasting', "Lord's Supper", "Lord's Day", 'Baptism', 'Church', 'Unity', 'Fellowship', 'Pastor', 'Shepherd', 'Elder', 'Deacon', 'Tithes', 'Liberality']],
   ['Christian life', ['Obedience', 'Holiness', 'Righteousness', 'Wisdom', 'Knowledge', 'Humility', 'Self-Denial', 'Self-Control', 'Diligence', 'Courage', 'Zeal, Religious', 'Witness', 'Evangelism', 'Missions', 'Temptation', 'Sin']],
