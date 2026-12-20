@@ -21,21 +21,67 @@ export function searchTopics(topics: readonly Topic[], query: string, limit = 60
 }
 
 /**
+ * Category chips whose Nave entry is only a "See …" link (Marius, Dec 20: 11 chips opened empty). Nave's links there
+ * lead to poor fits (Fear -> Cowardice, Comfort -> Afflictions), so these get hand-picked key verses first.
+ */
+const keyVerses: Record<string, string[]> = {
+  Promises: ['2CO.1.20', '2PE.1.4', 'NUM.23.19', 'JOS.21.45', 'ISA.41.10', 'JER.29.11', 'ROM.8.28', 'PHP.4.19', 'MAT.11.28-30', 'JHN.14.1-3', 'HEB.13.5', '1JN.1.9', 'MAT.28.20', 'PSA.37.4', 'ISA.40.31', 'LAM.3.22-23', 'HEB.10.23'],
+  Singing: ['EXO.15.1-2', '2CH.20.21-22', 'PSA.40.3', 'PSA.95.1-2', 'PSA.96.1-2', 'PSA.100.1-2', 'PSA.104.33', 'PSA.147.1', 'ZEP.3.17', 'MAT.26.30', 'ACT.16.25', '1CO.14.15', 'EPH.5.19', 'COL.3.16', 'JAS.5.13', 'REV.5.9', 'REV.15.3'],
+  "Lord's Supper": ['MAT.26.26-30', 'MRK.14.22-25', 'LUK.22.14-20', 'ACT.2.42', 'ACT.20.7', '1CO.10.16-17', '1CO.11.23-34'],
+  "Lord's Day": ['PSA.118.24', 'MAT.28.1', 'MRK.16.2', 'MRK.16.9', 'LUK.24.1', 'JHN.20.1', 'JHN.20.19', 'JHN.20.26', 'ACT.20.7', '1CO.16.2', 'HEB.10.25', 'REV.1.10'],
+  Evangelism: ['PRO.11.30', 'ISA.52.7', 'MAT.5.14-16', 'MAT.9.37-38', 'MAT.28.18-20', 'MRK.16.15', 'LUK.19.10', 'JHN.4.35-36', 'ACT.1.8', 'ACT.8.4', 'ROM.1.16', 'ROM.10.13-15', '2CO.5.18-20', 'COL.4.5-6', '2TI.4.2', '2TI.4.5', '1PE.3.15'],
+  Trust: ['PSA.9.10', 'PSA.20.7', 'PSA.28.7', 'PSA.37.3-5', 'PSA.56.3-4', 'PSA.62.8', 'PSA.91.2', 'PSA.118.8', 'PSA.125.1', 'PRO.3.5-6', 'ISA.12.2', 'ISA.26.3-4', 'JER.17.7-8', 'NAM.1.7', 'ROM.15.13'],
+  Fear: ['DEU.31.6', 'JOS.1.9', 'PSA.23.4', 'PSA.27.1', 'PSA.34.4', 'PSA.46.1-3', 'PSA.56.3-4', 'PSA.118.6', 'PRO.29.25', 'ISA.41.10', 'ISA.43.1-2', 'MAT.10.28-31', 'LUK.12.32', 'JHN.14.27', 'ROM.8.15', '2TI.1.7', 'HEB.13.6', '1JN.4.18'],
+  Anxiety: ['PSA.55.22', 'PSA.94.19', 'PSA.139.23-24', 'PRO.12.25', 'ISA.26.3', 'MAT.6.25-34', 'MAT.11.28-30', 'LUK.10.41-42', 'LUK.12.22-26', 'JHN.14.27', 'PHP.4.6-7', '1PE.5.7'],
+  Comfort: ['PSA.23.4', 'PSA.34.18', 'PSA.119.50', 'PSA.119.76', 'PSA.147.3', 'ISA.40.1', 'ISA.51.12', 'ISA.66.13', 'MAT.5.4', 'JHN.14.1-3', 'JHN.14.16-18', 'ROM.15.4', '2CO.1.3-4', '1TH.4.18', '2TH.2.16-17', 'REV.21.4'],
+  Sickness: ['EXO.15.26', '2KI.20.1-5', 'PSA.6.2', 'PSA.41.3', 'PSA.103.2-3', 'PRO.17.22', 'JER.17.14', 'JER.30.17', 'MAT.4.23', 'MRK.5.34', '2CO.12.7-10', 'JAS.5.14-16'],
+  Work: ['GEN.2.15', 'EXO.20.9', 'PSA.90.17', 'PRO.6.6-11', 'PRO.12.11', 'PRO.13.4', 'PRO.14.23', 'PRO.16.3', 'PRO.22.29', 'ECC.2.24', 'ECC.9.10', '1CO.15.58', 'EPH.4.28', 'COL.3.23-24', '1TH.4.11-12', '2TH.3.10-12'],
+};
+
+/**
+ * We are a fundamental Baptist church (Marius, Dec 20): the Lord's Supper is not called the Eucharist. Nave's keeps
+ * its verses under "Eucharist (The Lord's Supper)", so they move into "Lord's Supper" and the Eucharist title goes.
+ */
+const topicMerges: readonly (readonly [from: string, into: string])[] = [["Eucharist (The Lord's Supper)", "Lord's Supper"]];
+function mergeTopics(topics: Topic[]): Topic[] {
+  const moved = new Map(topicMerges.map(([from, into]) => [into, topics.find(([title]) => title === from)?.[1] ?? []]));
+  return topics.filter(([title]) => !topicMerges.some(([from]) => from === title))
+    .map(([title, sections]) => moved.has(title) ? [title, [...moved.get(title)!, ...sections]] : [title, sections]);
+}
+
+/**
  * Nave's sometimes files a topic's verses under another one: "Incarnation" only says "See Jesus", and its 65 verses
  * sit under "Jesus, The Christ" > "Incarnation Of" (Marius, Dec 20: "why there is no verse about incarnation?").
  * Cross-links also name a shortened title ("Jesus", "Zeal") that the index lists in full. So each link is pointed at
  * the full title, and a topic with no verses of its own borrows the linked topic's "<topic> Of" section and its items.
  */
-export function linkTopics(topics: Topic[]): Topic[] {
+export function linkTopics(source: Topic[]): Topic[] {
+  const topics = mergeTopics(source);
   const byTitle = new Map(topics.map(topic => [topic[0], topic]));
-  const byName = new Map<string, string[]>();
+  // A title is also found by its first part ("Zeal" for "Zeal, Religious"), without a note in brackets ("Eucharist"
+  // for "Eucharist (The Lord's Supper)") and by its first word in singular or plural ("Affliction" for "Afflictions
+  // And Adversities", "Ministers" for "Minister, A Sacred Teacher"), as long as only one title fits.
+  const byName = new Map<string, Set<string>>();
+  const add = (key: string, title: string) => { if (key) byName.set(key, (byName.get(key) ?? new Set()).add(title)); };
   for (const [title] of topics) {
-    const name = normalize(title.split(',')[0]);
-    byName.set(name, [...byName.get(name) ?? [], title]);
+    const name = normalize(title.split(',')[0].replace(/\s*\(.*\)\s*$/, ''));
+    add(name, title);
+    const first = name.split(' ')[0];
+    if (first !== name) add(`~${first}`, title);
   }
-  const resolve = (name: string) => byTitle.has(name) ? name : byName.get(normalize(name))?.length === 1 ? byName.get(normalize(name))![0] : name;
+  const unique = (key: string) => { const found = byName.get(key); return found?.size === 1 ? [...found][0] : undefined; };
+  const resolve = (name: string) => {
+    if (byTitle.has(name)) return name;
+    if (topicMerges.some(([from]) => normalize(from).startsWith(normalize(name)))) return topicMerges.find(([from]) => normalize(from).startsWith(normalize(name)))![1];
+    const key = normalize(name);
+    const singular = key.replace(/s$/, '');
+    return unique(key) ?? unique(`${key}s`) ?? (singular !== key ? unique(singular) : undefined)
+      ?? (key.includes(' ') ? undefined : unique(`~${key}`) ?? unique(`~${key}s`) ?? unique(`~${singular}`)) ?? name;
+  };
   return topics.map(([title, sections]) => {
-    const linked = sections.map(([level, label, references, seeAlso]): TopicSection => [level, label, references, seeAlso.map(resolve)]);
+    const linked = sections.map(([level, label, references, seeAlso]): TopicSection => [level, label, references, seeAlso.map(resolve).filter(item => item !== title)]);
+    const key = keyVerses[title];
+    if (key) linked.unshift([0, 'Key verses', key, []]);
     if (linked.some(([, , references]) => references.length)) return [title, linked];
     const own = normalize(title);
     for (const name of new Set(linked.flatMap(([, , , seeAlso]) => seeAlso))) {
