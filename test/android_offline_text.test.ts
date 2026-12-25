@@ -16,6 +16,8 @@ test('Android text sync replaces deleted rows, retains a failed section, and iso
       Capacitor: { getPlatform: () => 'android' },
       registerPlugin: () => ({ read: async () => ({ value }), write: async (input: { value: string }) => { value = input.value; } }),
     },
+    './webOfflineLibrary': { webOfflineLibrary: {} },
+    '../features/access/access': { ACCESS_KEYS: ['tab_songs'] },
     './supabaseData': {
       fetchBirthdays: empty, fetchAnniversaries: empty, fetchVisitors: empty,
       fetchSpecialNumbers: empty, fetchPracticeEntries: empty, fetchChoirEntries: empty,
@@ -39,6 +41,7 @@ test('Android text sync replaces deleted rows, retains a failed section, and iso
   assert.ok(await exports.readOfflineLibrary());
   value = JSON.stringify({ ...snapshot, verifiedAt: Date.now() - exports.OFFLINE_LIBRARY_MAX_AGE });
   assert.equal(await exports.readOfflineLibrary(), null);
+  assert.ok(await exports.readOfflineLibrary(exports.SAVED_COPY_MAX_AGE), 'an older copy may show first while the account is checked');
   value = JSON.stringify({ ...snapshot, verifiedAt: undefined });
   assert.equal(await exports.readOfflineLibrary(), null);
 });

@@ -20,22 +20,6 @@
       }
       (function () {
         try {
-          // Clear any obsolete service workers and caches from old versions
-          if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.getRegistrations().then(function (registrations) {
-              for (var i = 0; i < registrations.length; i++) {
-                registrations[i].unregister();
-              }
-            });
-          }
-          if ('caches' in window) {
-            caches.keys().then(function (keys) {
-              keys.forEach(function (key) {
-                caches.delete(key);
-              });
-            });
-          }
-
           var ua = navigator.userAgent || navigator.vendor || (window.opera ? window.opera.toString() : '');
           var isFBorMessenger = /FBAN|FBAV|FB_IAB|Messenger|Instagram|Line/i.test(ua);
           var isAndroid = /Android/i.test(ua);

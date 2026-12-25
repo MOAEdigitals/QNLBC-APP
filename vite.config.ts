@@ -3,9 +3,17 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, rmSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import {defineConfig, loadEnv} from 'vite';
 import { DEFAULT_APP_URL, validateReleaseConfig } from './src/utils/releaseConfig';
+
+// Content hashes of the bundled Bible files, so a browser keeps a file until that file really changes.
+function bibleVersions() {
+  const root = path.resolve(__dirname, 'public/bible');
+  return Object.fromEntries(readdirSync(root, { recursive: true, encoding: 'utf8' }).map(file => file.replaceAll('\\', '/'))
+    .filter(file => file.endsWith('.json') && !file.startsWith('commentary/')).sort()
+    .map(file => [file, createHash('sha256').update(readFileSync(path.join(root, file))).digest('hex').slice(0, 8)]));
+}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -27,6 +35,18 @@ export default defineConfig(({ mode }) => {
         for (const { id, online } of list) if (online) rmSync(path.resolve(__dirname, 'dist/bible/commentary', id), { recursive: true, force: true });
       },
     }, {
+      // The web app opens without internet from the files listed here. Android already ships with its files.
+      name: 'qnlbc-offline-worker',
+      apply: 'build',
+      generateBundle(_, bundle) {
+        if (mode === 'android') return;
+        // Attachment viewers stay out: attachments themselves need internet.
+        const files = Object.keys(bundle).filter(file => /\.(js|css)$/.test(file) && !/\/(pdf|docx-preview|jszip|AttachmentViewer)[.-]/.test(file));
+        const source = readFileSync(path.resolve(__dirname, 'scripts/offline-sw.js'), 'utf8')
+          .replace('__BUILD__', build).replace('__FILES__', JSON.stringify([...files, 'church-logo.png', 'favicon.svg']));
+        this.emitFile({ type: 'asset', fileName: 'offline-sw.js', source });
+      },
+    }, {
       name: 'qnlbc-production-security',
       apply: 'build',
       buildStart() { if (env.QNLBC_RELEASE === 'true') validateReleaseConfig(env); },
@@ -40,6 +60,7 @@ export default defineConfig(({ mode }) => {
       } },
     }],
     define: {
+      'import.meta.env.VITE_BIBLE_VERSIONS': JSON.stringify(JSON.stringify(bibleVersions())),
       'import.meta.env.VITE_APP_BUILD': JSON.stringify(build),
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(
         process.env.VITE_SUPABASE_URL || env.VITE_SUPABASE_URL || ''

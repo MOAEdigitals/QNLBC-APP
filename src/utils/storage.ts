@@ -12,6 +12,8 @@ import {
 } from '../types';
 
 export const BIBLE_TEXT_CACHE = 'qnlbc-bible-text-v1';
+/** Built from scripts/offline-sw.js; lets the web app open without internet. */
+export const OFFLINE_WORKER = 'offline-sw.js';
 
 export const LEGACY_SHARED_DATA_KEYS = [
   'nlbc_users_v1',
@@ -55,7 +57,8 @@ export function cleanupLegacyStorage(): void {
         .getRegistrations()
         .then((registrations) => {
           for (const registration of registrations) {
-            registration.unregister();
+            const worker = registration.active ?? registration.waiting ?? registration.installing;
+            if (!worker?.scriptURL.endsWith(`/${OFFLINE_WORKER}`)) registration.unregister();
           }
         })
         .catch(() => {});
@@ -65,7 +68,8 @@ export function cleanupLegacyStorage(): void {
         .keys()
         .then((keys) => {
           for (const key of keys) {
-            if (key !== BIBLE_TEXT_CACHE) caches.delete(key);
+            // qnlbc- caches hold the saved Bible files and the offline copy of the app.
+            if (!key.startsWith('qnlbc-')) caches.delete(key);
           }
         })
         .catch(() => {});

@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { BIBLE_TEXT_CACHE } from '../../utils/storage';
+import { bibleFileUrl, readBibleFile } from './fileCache';
 import { DEFAULT_APP_URL } from '../../utils/releaseConfig';
 import commentaryList from './commentaries.json';
 import { bibleBooks } from './model';
@@ -9,28 +9,7 @@ export type StudyWord = string | [text: string, ...numbers: string[]];
 type BookStudy = { verses: Record<string, [references: string[], words: StudyWord[]]> };
 type Lexicon = Record<string, [headword: string, definition: string]>;
 
-// Bump when the per-book study files change, so devices that cached the old files fetch the new ones
-// (Dec 10, 2026: commentary notes moved out of the book files into public/bible/commentary/).
-const BOOK_STUDY_VERSION = 'refs-words-1';
-const isBookFile = (name: string) => bibleBooks.some(book => book.id === name);
-
-async function loadStudyAsset<T>(name: string, fileUrl?: string): Promise<T> {
-  const plainUrl = fileUrl ?? new URL(`${import.meta.env.BASE_URL}bible/study/${name}.json`, location.href).href;
-  const url = fileUrl ?? (isBookFile(name) ? `${plainUrl}?v=${BOOK_STUDY_VERSION}` : plainUrl);
-  const cache = typeof caches === 'undefined' ? undefined : await caches.open(BIBLE_TEXT_CACHE).catch(() => undefined);
-  if (url !== plainUrl) void cache?.delete(plainUrl).catch(() => undefined);
-  const stored = await cache?.match(url).catch(() => undefined);
-  if (stored) {
-    try { return await stored.json(); }
-    catch { await cache?.delete(url).catch(() => undefined); }
-  }
-  const response = await fetch(url);
-  if (!response.ok) throw new Error('Study source unavailable');
-  const mirror = response.clone();
-  const data = await response.json();
-  if (cache) await cache.put(url, mirror).catch(() => undefined);
-  return data;
-}
+const loadStudyAsset = <T,>(url: string) => readBibleFile<T>(url, 'Study source unavailable');
 
 const bookRequests = new Map<string, Promise<BookStudy>>();
 const lexiconRequests = new Map<string, Promise<Lexicon>>();
@@ -40,7 +19,7 @@ let linkedTopics: Topic[] | undefined;
 function loadOnce<T>(requests: Map<string, Promise<T>>, file: string) {
   const loaded = requests.get(file);
   if (loaded) return loaded;
-  const pending = loadStudyAsset<T>(file).catch(error => { requests.delete(file); throw error; });
+  const pending = loadStudyAsset<T>(bibleFileUrl(`study/${file}.json`)).catch(error => { requests.delete(file); throw error; });
   requests.set(file, pending);
   return pending;
 }
@@ -72,7 +51,7 @@ function loadCommentaryChapter(id: CommentaryId, book: string, chapter: number) 
   const loaded = commentaryRequests.get(key);
   if (loaded) return loaded;
   const url = commentaryUrl(id, book, chapter);
-  const pending = (commentaries.find(item => item.id === id)?.online ? fetchOnline(url) : loadStudyAsset<Record<string, string>>(key, url)).catch(error => { commentaryRequests.delete(key); throw error; });
+  const pending = (commentaries.find(item => item.id === id)?.online ? fetchOnline(url) : loadStudyAsset<Record<string, string>>(url)).catch(error => { commentaryRequests.delete(key); throw error; });
   commentaryRequests.set(key, pending);
   return pending;
 }
