@@ -45,7 +45,7 @@ import {
 } from './types';
 import { clearDeviceAuthSession, getDeviceAuthToken, getDeviceAuthUserId, isDeviceAuthStorageChange, isDeviceSessionBlocked, revokeDeviceAuthSession, supabase } from './supabase';
 import { fetchActivities } from './features/activities/data';
-import { androidSignedOut, clearOfflineLibrary, hasOfflineLibraryLease, isAndroidOfflineLibrary, readOfflineLibrary, setAndroidSignedOut, writeOfflineLibrary, type OfflineLibrary } from './services/androidOfflineLibrary';
+import { androidSignedOut, clearOfflineLibrary, hasOfflineLibraryLease, isAndroidOfflineLibrary, readOfflineLibrary, SAVED_COPY_MAX_AGE, setAndroidSignedOut, writeOfflineLibrary, type OfflineLibrary } from './services/androidOfflineLibrary';
 import {
   fetchSetlists,
   saveSetlist as supabaseSaveSetlist,
@@ -160,6 +160,10 @@ export default function App() {
     offlineReadOnlyRef.current = value;
     setOfflineReadOnly(value);
   }, []);
+  // The screen shows the saved copy (it opens first, before the internet answers). It stays view-only until fresh
+  // records replace it, because the copy leaves out audio and attachments that an edit would otherwise erase.
+  const savedCopyShownRef = useRef(false);
+  const savedCopyRefreshRef = useRef<(() => boolean) | null>(null);
   const signingOutRef = useRef(androidSignedOut() || isDeviceSessionBlocked());
   const captureAccountScope = useCallback(() => {
     const id = signedInUserIdRef.current;
@@ -311,7 +315,7 @@ export default function App() {
   const snapshotTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(snapshotTimer.current), []);
   const scheduleOfflineSync = () => {
-    if (!isAndroidOfflineLibrary() || offlineReadOnlyRef.current || signingOutRef.current) return;
+    if (offlineReadOnlyRef.current || signingOutRef.current) return;
     const account = currentAccountRef.current;
     if (!account) return;
     window.clearTimeout(snapshotTimer.current);
@@ -325,13 +329,14 @@ export default function App() {
       } catch (error) {
         console.warn('Offline library sync failed', error);
       }
-    }, 1000);
+    }, isAndroidOfflineLibrary() ? 1000 : 15_000);
   };
 
   const resetAccountData = useCallback(() => {
     coreLoadEpoch.current++;
     accountEpoch.current++;
     verifiedAtRef.current = 0;
+    savedCopyShownRef.current = false;
     window.clearTimeout(snapshotTimer.current);
     loadedSectionsRef.current.clear();
     setFailedSections(new Set());
@@ -409,7 +414,7 @@ export default function App() {
     const complete = setlistResult.status === 'fulfilled' && songResult.status === 'fulfilled' && nameResult.status === 'fulfilled';
     updateSectionResult([['home', complete], ['songs', songResult.status === 'fulfilled']]);
     setIsLoadingCoreData(false);
-    if (profile && complete && isAndroidOfflineLibrary()) {
+    if (profile && complete) {
       void fetchActivities().then(async activities => {
         if (own !== coreLoadEpoch.current || signingOutRef.current || offlineReadOnlyRef.current) return;
         await writeOfflineLibrary(profile, songResult.value, setlistResult.value, activities, () => own === coreLoadEpoch.current && current(), verifiedAtRef.current);
@@ -485,19 +490,53 @@ export default function App() {
     const android = isAndroidOfflineLibrary();
     const isCurrent = (attempt: number) => isMounted && attempt === authCheckRef.current &&
       !signingOutRef.current && !isDeviceSessionBlocked();
+    const showSavedCopy = (snapshot: OfflineLibrary) => {
+      savedCopyShownRef.current = true;
+      if (!signedInUserIdRef.current) {
+        setCurrentUser({ ...snapshot.user, role: 'user', active: true });
+        setSetlists(snapshot.setlists);
+        setSongs(snapshot.songs);
+      }
+      verifiedAtRef.current = Math.max(verifiedAtRef.current, snapshot.verifiedAt);
+      setSessionNotice('');
+      setOfflineLibrary(snapshot);
+    };
+    // On the web, a connection drop leaves a fully loaded screen (and any draft on it) alone, as before.
+    const usesSavedCopy = () => android || !signedInUserIdRef.current || savedCopyShownRef.current;
+    const refreshSavedCopy = async (profile: UserAccount) => {
+      // A refresh cut off by a connection drop no longer counts as running.
+      if (savedCopyRefreshRef.current?.()) return;
+      const current = captureAccountScope();
+      savedCopyRefreshRef.current = current;
+      try {
+        for (const tab of ['home', 'songs', 'recognitions', 'special-numbers'] as const) loadedSectionsRef.current.delete(tab);
+        await Promise.all([
+          loadCoreData(profile, true), loadTabData('recognitions', true), loadTabData('special-numbers', true),
+          loadSermons().then(rows => { if (current()) outlineCache.current = { userId: profile.id, rows }; }).catch(() => {}),
+        ]);
+        if (!isMounted || !current()) return;
+        if (!loadedSectionsRef.current.has('home') || !loadedSectionsRef.current.has('songs')) {
+          // Still no usable connection: keep the saved copy and let the next check try again.
+          setReadOnly(true);
+          return;
+        }
+        savedCopyShownRef.current = false;
+        setReadOnly(false);
+        setOfflineLibrary(null);
+      } finally { if (savedCopyRefreshRef.current === current) savedCopyRefreshRef.current = null; }
+    };
+    // With something already on screen, a stalled connection must not hold the account check open.
+    const checked = <T,>(request: Promise<T>): Promise<T> => !signedInUserIdRef.current ? request : new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error('The account check timed out.')), 15_000);
+      request.then(resolve, reject).finally(() => window.clearTimeout(timer));
+    });
     const restoreOffline = async (attempt: number, expectedId = signedInUserIdRef.current ?? getDeviceAuthUserId()) => {
       setReadOnly(true);
+      savedCopyShownRef.current = true;
       const snapshot = await readOfflineLibrary();
       if (!isCurrent(attempt) || !offlineReadOnlyRef.current) return;
       if (snapshot && snapshot.user.id === expectedId) {
-        if (!signedInUserIdRef.current) {
-          setCurrentUser({ ...snapshot.user, role: 'user', active: true });
-          setSetlists(snapshot.setlists);
-          setSongs(snapshot.songs);
-        }
-        verifiedAtRef.current = Math.max(verifiedAtRef.current, snapshot.verifiedAt);
-        setSessionNotice('');
-        setOfflineLibrary(snapshot);
+        showSavedCopy(snapshot);
       } else if (!signedInUserIdRef.current || !hasOfflineLibraryLease(verifiedAtRef.current)) {
         resetAccountData();
         void clearOfflineLibrary().catch(console.warn);
@@ -513,25 +552,37 @@ export default function App() {
     async function initSessionAndData(load = false) {
       const attempt = ++authCheckRef.current;
       if (!isCurrent(attempt)) { setIsLoadingInitialData(false); return; }
-      if (android && !navigator.onLine) {
+      if (!navigator.onLine && usesSavedCopy()) {
         await restoreOffline(attempt, signedInUserIdRef.current ?? undefined);
         return;
       }
+      const deviceUserId = getDeviceAuthUserId();
+      if (load && !signedInUserIdRef.current && deviceUserId) {
+        // Open with the saved copy right away; the account check and fresh records follow.
+        const snapshot = await readOfflineLibrary(SAVED_COPY_MAX_AGE);
+        if (!isCurrent(attempt)) return;
+        if (snapshot?.user.id === deviceUserId && !signedInUserIdRef.current) {
+          setReadOnly(true);
+          showSavedCopy(snapshot);
+          setIsLoadingCoreData(false);
+          setIsLoadingInitialData(false);
+        }
+      }
       let userId: string | undefined;
       try {
-        const { data, error } = await supabase.auth.getSession();
+        const { data, error } = await checked(supabase.auth.getSession());
         if (!isCurrent(attempt)) return;
         if (error) throw error;
         if (!data.session?.user) {
           if (signedInUserIdRef.current) closeAccountSession('Your session ended. Sign in again.');
           else {
-            if (android) void clearOfflineLibrary().catch(console.warn);
+            void clearOfflineLibrary().catch(console.warn);
             setIsLoadingInitialData(false);
           }
           return;
         }
         userId = data.session.user.id;
-        const { data: verified, error: verificationError } = await supabase.auth.getUser(data.session.access_token);
+        const { data: verified, error: verificationError } = await checked(supabase.auth.getUser(data.session.access_token));
         if (!isCurrent(attempt)) return;
         if (verificationError) throw verificationError;
         if (verified.user?.id !== userId) {
@@ -546,25 +597,29 @@ export default function App() {
         }
 
         const previousId = signedInUserIdRef.current;
-        const wasOffline = offlineReadOnlyRef.current;
         if (previousId && previousId !== profile.id) {
           resetAccountData();
           void clearOfflineLibrary().catch(console.warn);
-        } else if (wasOffline) {
-          loadedSectionsRef.current.delete('recognitions');
-          loadedSectionsRef.current.delete('special-numbers');
         }
         verifiedAtRef.current = Date.now();
         setCurrentUser(profile);
-        setReadOnly(false);
-        setOfflineLibrary(null);
         setSessionNotice('');
         setIsLoadingInitialData(false);
-        if (load || wasOffline || previousId !== profile.id) {
+        if (savedCopyShownRef.current) {
+          setRefreshError('');
+          snapshotRefreshAt = Date.now();
+          // Reads may run again, while the screen stays view-only until they finish.
+          offlineReadOnlyRef.current = false;
+          void refreshSavedCopy(profile);
+          return;
+        }
+        setReadOnly(false);
+        setOfflineLibrary(null);
+        if (load || previousId !== profile.id) {
           setRefreshError('');
           snapshotRefreshAt = Date.now();
           void loadCoreData(profile, previousId === profile.id);
-        } else if (android && Date.now() - snapshotRefreshAt >= 6 * 60 * 60 * 1000) {
+        } else if (Date.now() - snapshotRefreshAt >= 6 * 60 * 60 * 1000) {
           snapshotRefreshAt = Date.now();
           scheduleOfflineSync();
         }
@@ -576,17 +631,16 @@ export default function App() {
           'refresh_token_not_found', 'refresh_token_already_used', 'session_not_found', 'user_not_found', 'invalid_jwt',
         ].includes(code))) {
           closeAccountSession('Your session ended. Sign in again.');
-        } else if (android) {
+        } else if (usesSavedCopy()) {
           await restoreOffline(attempt, userId || signedInUserIdRef.current || undefined);
         } else {
-          if (!signedInUserIdRef.current) setSessionNotice('Could not verify the session. Check your connection and sign in again.');
           setIsLoadingInitialData(false);
         }
       }
     }
 
     const goOffline = () => {
-      if (!android || signingOutRef.current) return;
+      if (!usesSavedCopy() || signingOutRef.current) return;
       accountEpoch.current++;
       coreLoadEpoch.current++;
       sectionLoadPromisesRef.current = {};
@@ -998,6 +1052,7 @@ export default function App() {
   };
 
   const hasPermission = (permission: 'add' | 'edit' | 'delete' | 'upload') => {
+    if (savedCopyShownRef.current) return false;
     if (isAndroidOfflineLibrary() && (offlineReadOnlyRef.current || !window.navigator.onLine || signingOutRef.current)) return false;
     if (currentUser?.role === 'admin') return true;
     const key = {
