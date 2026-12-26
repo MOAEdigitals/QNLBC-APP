@@ -7,20 +7,20 @@ import ts from 'typescript';
 import { cleanLeadingSongTitle, cleanEmptySectionLabels, cleanDuplicateChorusSections, uppercaseSectionLabels } from '../src/utils/songLyrics.ts';
 import { songTitleCase } from '../src/utils/songTitleCase.ts';
 
-function fixture(updateResult: any, reload?: (payload: any) => any) {
+function fixture(updateResult: any, reload?: (payload: any) => any, storedMetadata: any = {}) {
   const source = fs.readFileSync('src/services/supabaseData.ts', 'utf8');
   const fn = source.slice(source.indexOf('export async function saveSong('), source.indexOf('export async function deleteSong('));
   let queries = 0, payload: any;
   const filters: any[] = [], exports: any = {};
   const supabase = { from: () => {
     const index = queries++;
-    const query: any = { select: () => query, update: (value: any) => { payload = value; return query; }, eq: (...args: any[]) => { filters.push(args); return query; }, single: async () => ({ data: { title: 'Mananatili', metadata: {} }, error: null }), maybeSingle: async () => index === 1 ? updateResult : reload!(payload) };
+    const query: any = { select: () => query, update: (value: any) => { payload = value; return query; }, eq: (...args: any[]) => { filters.push(args); return query; }, single: async () => ({ data: { title: 'Mananatili', metadata: storedMetadata }, error: null }), maybeSingle: async () => index === 1 ? updateResult : reload!(payload) };
     query.insert = (value: any) => ({ select: () => ({ single: async () => ({ data: value, error: null }) }) });
     return query;
   } };
   const identity = (value: any) => value;
   runInNewContext(ts.transpileModule(fn, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, dataReadContext({ exports, supabase, isSupabaseConfigured: () => true, isUUID: () => true, mapSongFromDB: identity, cleanLeadingSongTitle, cleanEmptySectionLabels, cleanDuplicateChorusSections, uppercaseSectionLabels, songTitleCase, ConcurrencyConflictError: class extends Error {} }));
-  return { save: () => exports.saveSong({ id: 'song-id', title: 'Mananatili', lyrics: 'Existing lyrics', categories: ['Tagalog', 'Contemporary'], category: 'Tagalog, Contemporary', revision: 2 }), create: (title: string, lyrics: string) => exports.saveSong({ title, lyrics }, true), filters };
+  return { payload: () => payload, save: (extra: any = {}) => exports.saveSong({ ...extra, id: 'song-id', title: 'Mananatili', lyrics: 'Existing lyrics', categories: ['Tagalog', 'Contemporary'], category: 'Tagalog, Contemporary', revision: 2 }), create: (title: string, lyrics: string) => exports.saveSong({ title, lyrics }, true), filters };
 }
 
 test('song creation saves a title in Title Case and uppercases labels only', async () => {
@@ -48,4 +48,17 @@ test('song update rejects stale, missing or differently edited rows instead of r
 test('song update preserves database errors instead of retrying or bypassing permissions', async () => {
   const error = new Error('Permission denied');
   await assert.rejects(fixture({ data: null, error }).save(), /Permission denied/);
+});
+
+test('About this song is saved, cleared, and kept when the caller does not know it', async () => {
+  const save = async (extra: any) => {
+    const f = fixture({ data: { id: 'song-id' }, error: null }, undefined, { about: 'Stored', other: 1 });
+    await f.save(extra);
+    return f.payload().metadata;
+  };
+  assert.equal((await save({ about: ' New meaning ' })).about, 'New meaning');
+  assert.equal((await save({ about: '' })).about, '');
+  const untouched = await save({});
+  assert.equal(untouched.about, 'Stored');
+  assert.equal(untouched.other, 1);
 });

@@ -1,3 +1,4 @@
+import { AboutSong } from './AboutSong';
 import { useBackLayer } from '../hooks/useBackLayer';
 import { useLyricsScreenAwake } from './LyricsScreenAwake';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
@@ -579,6 +580,7 @@ export const StagePrompterModal: React.FC<StagePrompterModalProps> = ({
           </div>
         ) : (
           <div data-lyrics-alignment={lyricsAlignment} className={`max-w-4xl mx-auto space-y-8 ${lyricsAlignment === 'center' ? 'text-center' : 'text-left'}`}>
+            <AboutSong key={song.id} variant="row" title={song.title} about={song.about} />
             {parsedSections.map((section, index) => {
               const { text, surface } = SECTION_COLORS[section.kind ?? 'verse'];
               const focused = activeSectionId === section.id;

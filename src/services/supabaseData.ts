@@ -439,6 +439,7 @@ export function mapSongFromDB(row: any): Song {
     previousTitles: Array.isArray(metadata.previousTitles) ? metadata.previousTitles.filter((title: unknown) => typeof title === 'string') : [],
     artist: row.artist || undefined,
     lyrics: cleanDuplicateChorusSections(cleanEmptySectionLabels(cleanLeadingSongTitle(row.title || '', row.lyrics || ''))),
+    about: typeof metadata.about === 'string' ? metadata.about : '',
     attachments: Array.isArray(metadata.attachments) ? metadata.attachments : [],
     category: row.category || undefined,
     categories: Array.isArray(row.categories) ? row.categories : [],
@@ -542,6 +543,8 @@ export async function saveSong(song: Partial<Song>, isNew = false): Promise<Song
         ...existingMetadata,
         previousTitles,
         attachments: Array.isArray(song.attachments) ? song.attachments : [],
+        // Unset means the caller doesn't know it, so the stored text stays.
+        ...(song.about !== undefined && { about: song.about.trim() }),
       },
     };
 
