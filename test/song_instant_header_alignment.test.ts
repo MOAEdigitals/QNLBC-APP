@@ -25,6 +25,8 @@ test('saving a new song opens the persisted card even when a search and category
     songs: [{ id: selected }],
     savingSongRef: { current: false },
     pendingInstantSongIdRef: { current: null },
+    expandedItemRef: { current: null },
+    alignSongCardBelowHeader: () => {},
     setIsSavingSong: () => {},
     setEditingSong: () => {},
     setActiveMedia: () => {},
