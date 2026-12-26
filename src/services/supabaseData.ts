@@ -440,6 +440,8 @@ export function mapSongFromDB(row: any): Song {
     artist: row.artist || undefined,
     lyrics: cleanDuplicateChorusSections(cleanEmptySectionLabels(cleanLeadingSongTitle(row.title || '', row.lyrics || ''))),
     about: typeof metadata.about === 'string' ? metadata.about : '',
+    ...(typeof metadata.aboutVerseEnglish?.reference === 'string' && typeof metadata.aboutVerseEnglish.text === 'string'
+      && { aboutVerseEnglish: { reference: metadata.aboutVerseEnglish.reference, text: metadata.aboutVerseEnglish.text } }),
     attachments: Array.isArray(metadata.attachments) ? metadata.attachments : [],
     category: row.category || undefined,
     categories: Array.isArray(row.categories) ? row.categories : [],

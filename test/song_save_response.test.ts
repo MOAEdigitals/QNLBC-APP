@@ -52,7 +52,7 @@ test('song update preserves database errors instead of retrying or bypassing per
 
 test('About this song is saved, cleared, and kept when the caller does not know it', async () => {
   const save = async (extra: any) => {
-    const f = fixture({ data: { id: 'song-id' }, error: null }, undefined, { about: 'Stored', other: 1 });
+    const f = fixture({ data: { id: 'song-id' }, error: null }, undefined, { about: 'Stored', aboutVerseEnglish: { reference: 'John 1:16', text: 'x' }, other: 1 });
     await f.save(extra);
     return f.payload().metadata;
   };
@@ -61,4 +61,5 @@ test('About this song is saved, cleared, and kept when the caller does not know 
   const untouched = await save({});
   assert.equal(untouched.about, 'Stored');
   assert.equal(untouched.other, 1);
+  assert.equal((await save({ about: 'Edited' })).aboutVerseEnglish.reference, 'John 1:16');
 });

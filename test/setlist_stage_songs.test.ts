@@ -17,7 +17,8 @@ test('fullscreen lyrics follow the service order and retain repeated and missing
 test('fullscreen songs carry the library "About this song" text, even with setlist-only lyrics', () => {
   const list: Setlist = { id: 's', date: '', updatedAt: '', worshipService: { songLeader: '', songs: [
     { id: 'slot', title: 'Hymn', lyricsMode: 'custom', lyricsSnapshot: 'Sunday verse' }] } };
-  const [row] = setlistStageSongs(list, () => ({ id: 'song', title: 'Hymn', lyrics: 'Library', about: 'Grace', updatedAt: '' }));
+  const [row] = setlistStageSongs(list, () => ({ id: 'song', title: 'Hymn', lyrics: 'Library', about: 'Grace', aboutVerseEnglish: { reference: 'John 1:16', text: 'grace for grace' }, updatedAt: '' }));
   assert.equal(row.about, 'Grace');
+  assert.equal(row.aboutVerseEnglish?.reference, 'John 1:16');
   assert.equal(row.lyrics, 'Sunday verse');
 });

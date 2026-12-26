@@ -2,22 +2,22 @@ import React, { useMemo, useState } from 'react';
 import { ChevronRight, MessageSquareText } from 'lucide-react';
 import { loadBible } from '../features/bible/data';
 import { bibleVersions } from '../features/bible/model';
-import { englishSongVerse, splitSongAbout, type SongVerse } from '../utils/songAbout';
+import { englishSongVerse, preparedEnglishVerse, splitSongAbout, type SongVerse } from '../utils/songAbout';
 import { BottomSheet } from './BottomSheet';
 
 const kjv = bibleVersions.find(version => version.id === 'kjv')!;
 
 /** The verse, Tagalog first, with a switch to the KJV (Marius, Dec 26 2026: only the verse has English). */
-function AboutVerse({ verse }: { verse: SongVerse }) {
+function AboutVerse({ verse, prepared }: { verse: SongVerse; prepared: ReturnType<typeof preparedEnglishVerse> }) {
   const [language, setLanguage] = useState<'tl' | 'en'>('tl');
   const [english, setEnglish] = useState<ReturnType<typeof englishSongVerse> | 'loading' | 'failed'>(null);
   const choose = (next: 'tl' | 'en') => {
     setLanguage(next);
-    if (next === 'tl' || english === 'loading' || (english && english !== 'failed')) return;
+    if (next === 'tl' || prepared || english === 'loading' || (english && english !== 'failed')) return;
     setEnglish('loading');
     loadBible(kjv).then(bible => setEnglish(englishSongVerse(bible, verse) ?? 'failed'), () => setEnglish('failed'));
   };
-  const shown = language === 'tl' ? verse : typeof english === 'object' ? english : null;
+  const shown = language === 'tl' ? verse : prepared ?? (typeof english === 'object' ? english : null);
   return (
     <div className="my-4 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
       <div className="flex items-center justify-between gap-2">
@@ -40,9 +40,10 @@ function AboutVerse({ verse }: { verse: SongVerse }) {
  * What a song means, told to the congregation before singing it (Marius, Dec 26 2026).
  * `icon` sits in an open song's icon row; `row` is a labelled line above the fullscreen lyrics.
  */
-export function AboutSong({ title, about, variant, onEdit }: {
+export function AboutSong({ title, about, verseEnglish, variant, onEdit }: {
   title: string;
   about?: string;
+  verseEnglish?: { reference: string; text: string };
   variant: 'icon' | 'row';
   /** Given only when this account may edit songs. */
   onEdit?: () => void;
@@ -83,7 +84,7 @@ export function AboutSong({ title, about, variant, onEdit }: {
         {text
           ? <div data-selectable-text className={`mt-2 whitespace-pre-wrap break-words font-medium select-text ${variant === 'row' ? 'text-[22px] leading-[1.5]' : 'text-[18px] leading-relaxed'}`}>
               {before}
-              {verse && <AboutVerse key={`${verse.reference} ${verse.text}`} verse={verse} />}
+              {verse && <AboutVerse key={`${verse.reference} ${verse.text}`} verse={verse} prepared={preparedEnglishVerse(verse, verseEnglish)} />}
               {after}
             </div>
           : <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Nothing written yet. Add what this song means, to share before singing it.</p>}
