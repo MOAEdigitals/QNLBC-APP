@@ -75,6 +75,7 @@ import {
 import { directMediaKind, getYouTubeEmbedUrl, localRecordingId } from '../utils/mediaUtils';
 import { isManagedMediaUrl } from '../services/r2Media';
 import { ManagedMediaPlayer } from './ManagedMediaPlayer';
+import { KeepReadingPlace } from './KeepReadingPlace';
 
 export const VALID_SONG_CATEGORIES = ['Hymn', 'Special', 'Contemporary', 'Choir', 'Tagalog'] as const;
 export type SongCategory = string;
@@ -584,17 +585,24 @@ if (isEditing && !savingSongRef.current) {
     setSelectedSongId(songId);
   }, []);
 
-  useEffect(() => {
-    if (initialSelectedSongId) {
-      revealSong(initialSelectedSongId);
-      alignSongCardBelowHeader(initialSelectedSongId);
-    }
-  }, [initialSelectedSongId, revealSong, alignSongCardBelowHeader]);
+  const openRequestedSong = useCallback((songId: string) => {
+    revealSong(songId);
+    alignSongCardBelowHeader(songId);
+    // Already open, so nothing is left to position. A leftover request would pull the reader
+    // back to the top of the song when the library next refreshes.
+    if (expandedItemRef.current?.id === `song-card-${songId}`) pendingInstantSongIdRef.current = null;
+  }, [revealSong, alignSongCardBelowHeader]);
 
   useEffect(() => {
-    if (songNavigationTrigger?.songId) {
-      revealSong(songNavigationTrigger.songId);
-      alignSongCardBelowHeader(songNavigationTrigger.songId);
+    if (initialSelectedSongId) openRequestedSong(initialSelectedSongId);
+  }, [initialSelectedSongId, openRequestedSong]);
+
+  const handledNavigationRef = useRef<number | null>(null);
+  useEffect(() => {
+    // The same request comes back without its media link once playback starts; position the song only once.
+    if (songNavigationTrigger?.songId && handledNavigationRef.current !== songNavigationTrigger.timestamp) {
+      handledNavigationRef.current = songNavigationTrigger.timestamp;
+      openRequestedSong(songNavigationTrigger.songId);
       if (songNavigationTrigger.mediaUrl) {
         const song = songs.find(item => item.id === songNavigationTrigger.songId);
         if (song) {
@@ -604,7 +612,7 @@ if (isEditing && !savingSongRef.current) {
         }
       }
     }
-  }, [songNavigationTrigger, revealSong, alignSongCardBelowHeader]);
+  }, [songNavigationTrigger, openRequestedSong]);
 
   const handleCopySongRequest=useRef(0);
   const copyIndicatorTimer=useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1251,7 +1259,7 @@ if (isEditing && !savingSongRef.current) {
           No songs found matching "{searchQuery}".
         </div>
       ) : (
-        <div className="space-y-3" style={{ overflowAnchor: 'none' }}>
+        <KeepReadingPlace songId={selectedSongId}><div className="space-y-3" style={{ overflowAnchor: 'none' }}>
           {visibleSongSearchResults.map((result) => {
             const { song, history, matchedField, lyricSnippet } = result;
             const isSelected = selectedSongId === song.id;
@@ -1292,6 +1300,7 @@ if (isEditing && !savingSongRef.current) {
                       };
 
                       // Collapse previously open container and expand tapped container
+                      pendingInstantSongIdRef.current = null;
                       setSelectedSongId(song.id);
                       setActiveMedia(null);
                       setOpenMenuSongId(null);
@@ -1531,6 +1540,7 @@ if (isEditing && !savingSongRef.current) {
 
                     {/* Lyrics Block */}
                     <div
+                      data-open-lyrics={isSelected || undefined}
                       className={`border-t border-slate-200 dark:border-slate-700 pt-4 text-slate-900 dark:text-slate-100 whitespace-pre-wrap transition-all select-text font-sans font-medium ${
                         ['text-[15px] leading-relaxed', 'text-[18px] leading-relaxed', 'text-[22px] leading-relaxed', 'text-[28px] leading-relaxed'][inCardFontSize]
                       }`}
@@ -1792,7 +1802,7 @@ if (isEditing && !savingSongRef.current) {
               Show more songs ({songSearchResults.length - visibleResultCount} remaining)
             </button>
           )}
-        </div>
+        </div></KeepReadingPlace>
       )}
 
       {/* MODAL 1: ADD TO SETLIST */}
