@@ -1,6 +1,6 @@
 import type { Setlist, SetlistSongItem, Song } from '../types';
 
-export type StageSong = Pick<Song, 'id' | 'title' | 'lyrics'>;
+export type StageSong = Pick<Song, 'id' | 'title' | 'lyrics' | 'about'>;
 
 export function setlistStageSongs(setlist: Setlist, resolve: (id?: string, title?: string) => Song | undefined): StageSong[] {
   const result: StageSong[] = [];
@@ -11,7 +11,7 @@ export function setlistStageSongs(setlist: Setlist, resolve: (id?: string, title
     const lyrics = mode === 'snapshot' || mode === 'custom'
       ? slot?.lyricsSnapshot ?? slot?.lyrics_snapshot
       : song?.lyrics;
-    result.push({ id: song?.id ?? slot?.id ?? title, title: song?.title ?? title.trim(), lyrics: lyrics ?? '' });
+    result.push({ id: song?.id ?? slot?.id ?? title, title: song?.title ?? title.trim(), lyrics: lyrics ?? '', ...(song?.about && { about: song.about }) });
   }
   const sunday = !setlist.type || setlist.type === 'sunday';
   if (sunday) {

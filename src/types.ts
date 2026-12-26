@@ -58,6 +58,8 @@ export interface Song {
   category?: string;
   categories?: string[];
   lyrics: string;
+  /** What the song means, told to the congregation before singing. Kept in songs.metadata. */
+  about?: string;
   minusOneLink?: string;
   minus_one_link?: string;
   attachments?: SongAttachment[];

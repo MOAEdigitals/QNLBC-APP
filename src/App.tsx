@@ -1961,6 +1961,7 @@ export default function App() {
           <SongsTab
             readOnly={offlineReadOnly}
             canAdd={hasPermission('add')}
+            canEdit={hasPermission('edit')}
             userId={currentUser.id}
               canManageCategories={currentUser?.role === 'admin'}
             songs={songs}

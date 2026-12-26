@@ -13,3 +13,11 @@ test('fullscreen lyrics follow the service order and retain repeated and missing
   assert.deepEqual(rows.map(row => row.lyrics), ['Sunday verse', 'Sunday verse', '', '', '']);
   assert.deepEqual(setlistStageSongs({...list, type:'prayer_meeting'}, () => undefined).map(row => row.title), ['Welcome','Midweek','Theme','Closing']);
 });
+
+test('fullscreen songs carry the library "About this song" text, even with setlist-only lyrics', () => {
+  const list: Setlist = { id: 's', date: '', updatedAt: '', worshipService: { songLeader: '', songs: [
+    { id: 'slot', title: 'Hymn', lyricsMode: 'custom', lyricsSnapshot: 'Sunday verse' }] } };
+  const [row] = setlistStageSongs(list, () => ({ id: 'song', title: 'Hymn', lyrics: 'Library', about: 'Grace', updatedAt: '' }));
+  assert.equal(row.about, 'Grace');
+  assert.equal(row.lyrics, 'Sunday verse');
+});

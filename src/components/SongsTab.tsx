@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { downloadYoutubeMp3, youtubeMp3VideoId } from '../services/youtubeMp3';
 import { downloadAttachmentAudio, isDownloadableAudio } from '../services/attachmentAudio';
 import { trackDownloadName } from '../utils/trackName';
+import { AboutSong } from './AboutSong';
 import { SuccessIcon, CopyIcon as Copy, LoadingIcon as Loader2 } from './AnimatedIcons';
 import { copyWithFeedback } from '../services/clipboard';
 import { formatFreeShowLyrics } from '../utils/freeShowLyrics';
@@ -144,6 +145,8 @@ interface SongsTabProps {
   readOnly?: boolean;
   /** Account may add new items (Marius, Dec 14: no add buttons without Add access). */
   canAdd?: boolean;
+  /** Account may edit songs: shows Add/Edit in About this song. */
+  canEdit?: boolean;
   songs: Song[];
   canManageCategories?: boolean;
   setlists: Setlist[];
@@ -166,6 +169,7 @@ export const SongsTab: React.FC<SongsTabProps> = ({
   userId,
   readOnly = false,
   canAdd = true,
+  canEdit = true,
   songs: persistedSongs,
   canManageCategories = false,
   setlists,
@@ -229,6 +233,7 @@ export const SongsTab: React.FC<SongsTabProps> = ({
     finally { categoryLock.current = false; setSavingCategory(false); }
   };
   const [isEditing, setIsEditing] = useState(false);
+  const [focusAbout, setFocusAbout] = useState(false);
   const [editingSong, setEditingSong] = useState<Partial<Song> | null>(null);
   const [isSavingSong, setIsSavingSong] = useState(false);
   const savingSongRef = useRef(false);
@@ -794,6 +799,7 @@ if (isEditing && !savingSongRef.current) {
   const newestUpcomingSetlist = upcomingSetlists.length > 0 ? upcomingSetlists[0] : null;
 
   const handleStartCreateSong = () => {
+    setFocusAbout(false);
     setEditingSong({
       id: generateUUID(),
       title: '',
@@ -805,8 +811,9 @@ if (isEditing && !savingSongRef.current) {
     setIsEditing(true);
   };
 
-  const handleStartEditSong = (song: Song, e?: React.MouseEvent) => {
+  const handleStartEditSong = (song: Song, e?: React.MouseEvent, focusAbout = false) => {
     if (e) e.stopPropagation();
+    setFocusAbout(focusAbout);
     setOpenMenuSongId(null);
     setEditingSong(JSON.parse(JSON.stringify(song)));
     setIsEditing(true);
@@ -851,6 +858,7 @@ if (isEditing && !savingSongRef.current) {
       title: formattedTitle,
       artist: editingSong.artist,
       lyrics: editingSong.lyrics || '',
+      about: editingSong.about,
       category: editingSong.category,
       categories: editingSong.categories,
       minusOneLink: editingSong.minusOneLink,
@@ -1365,8 +1373,9 @@ if (isEditing && !savingSongRef.current) {
                 {/* IN-LINE EXPANDED VIEW (When clicked directly in place!) */}
                 {<SongExpansion open={isSelected}><div className="px-4 sm:px-6 pb-6 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-5">
                     {/* Action Bar (With Add to Setlist, Category Icon, Font Stepper, Stage View, and 3-dot menu) */}
-                    <div className="flex items-center gap-1.5 sm:gap-2 pt-2">
-                      <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+                    {/* Tighter gaps on narrow phones keep every icon on one line. */}
+                    <div className="-mx-1 sm:mx-0 flex items-center gap-1.5 sm:gap-2 pt-2">
+                      <div className={`flex min-w-0 flex-wrap items-center gap-[3px] sm:gap-2 ${onBackToSetlist && returnSetlistId ? 'min-[410px]:gap-1.5' : 'min-[380px]:gap-1.5'}`}>
                         {onBackToSetlist && returnSetlistId && (
                           <button
                             type="button"
@@ -1447,6 +1456,8 @@ if (isEditing && !savingSongRef.current) {
                             <Copy className="w-4 h-4" />
                           )}
                         </button>
+
+                        <AboutSong variant="icon" title={song.title} about={song.about} onEdit={canEdit && !readOnly ? () => handleStartEditSong(song, undefined, true) : undefined} />
 
                         {/* Stage Prompter / Fullscreen Stage View - One Icon Only */}
                         <button
@@ -2102,6 +2113,26 @@ if (isEditing && !savingSongRef.current) {
                   onChange={(e) => setEditingSong({ ...editingSong, title: e.target.value })}
                   placeholder="Enter song title"
                   className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white font-medium"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="song-about-input" className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+                  About this song
+                </label>
+                <AutoGrowTextarea
+                  id="song-about-input"
+                  autoFocus={focusAbout}
+                  name="library_song_about"
+                  autoComplete="off"
+                  autoCapitalize="sentences"
+                  data-form-type="other"
+                  data-lpignore="true"
+                  rows={3}
+                  value={editingSong.about || ''}
+                  onChange={(e) => setEditingSong({ ...editingSong, about: e.target.value })}
+                  placeholder="What it means, to share before singing"
+                  className="min-h-20 w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-sm leading-relaxed text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 />
               </div>
 
