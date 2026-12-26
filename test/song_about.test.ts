@@ -34,3 +34,11 @@ test('a prepared English quote is used only while the text still quotes that pas
   assert.equal(preparedEnglishVerse(verse!, { reference: '2 Corinthians 5:17', text: ' ' }), null);
   assert.equal(preparedEnglishVerse(verse!), null);
 });
+
+test("a verse keeps the publisher's credit after its quote, and still switches to English", () => {
+  const { verse, after } = splitSongAbout('Biyaya.\n\nRomans 5:20: "...ay lalong dumarami ang biyaya..." (AB)\n\nSapat ang biyaya.');
+  assert.equal(verse?.text, '"...ay lalong dumarami ang biyaya..." (AB)');
+  assert.equal(after, 'Sapat ang biyaya.');
+  const text = '"...grace did much more abound."';
+  assert.deepEqual(preparedEnglishVerse(verse!, { reference: 'Romans 5:20', text }), { reference: 'Romans 5:20', text });
+});
