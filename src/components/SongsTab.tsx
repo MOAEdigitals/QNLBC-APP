@@ -1466,7 +1466,7 @@ if (isEditing && !savingSongRef.current) {
                           )}
                         </button>
 
-                        <AboutSong variant="icon" title={song.title} about={song.about} onEdit={canEdit && !readOnly ? () => handleStartEditSong(song, undefined, true) : undefined} />
+                        <AboutSong variant="icon" title={song.title} about={song.about} verseEnglish={song.aboutVerseEnglish} onEdit={canEdit && !readOnly ? () => handleStartEditSong(song, undefined, true) : undefined} />
 
                         {/* Stage Prompter / Fullscreen Stage View - One Icon Only */}
                         <button

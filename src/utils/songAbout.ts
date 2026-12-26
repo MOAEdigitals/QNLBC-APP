@@ -24,6 +24,11 @@ export function splitSongAbout(about: string): { before: string; verse: SongVers
   return { before: about.trim(), verse: null, after: '' };
 }
 
+/** The prepared English quote, cut like the Tagalog one; null when `about` now quotes another passage. */
+export function preparedEnglishVerse(verse: SongVerse, prepared?: { reference: string; text: string }) {
+  return prepared?.text.trim() && prepared.reference.trim() === verse.reference ? { reference: verse.reference, text: prepared.text.trim() } : null;
+}
+
 /** The same passage in an English Bible, or null when that Bible lacks any part of it. */
 export function englishSongVerse(bible: BibleText, { ref, lastVerse }: SongVerse): { reference: string; text: string } | null {
   const verses = chapterVerses(bible, ref).filter(([number]) => number >= ref.verse && number <= lastVerse);

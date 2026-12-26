@@ -60,6 +60,8 @@ export interface Song {
   lyrics: string;
   /** What the song means, told to the congregation before singing. Kept in songs.metadata. */
   about?: string;
+  /** The part of the KJV verse matching the Tagalog quote in `about`; ignored when the references differ. */
+  aboutVerseEnglish?: { reference: string; text: string };
   minusOneLink?: string;
   minus_one_link?: string;
   attachments?: SongAttachment[];
