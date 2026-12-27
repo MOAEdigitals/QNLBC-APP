@@ -156,3 +156,11 @@ test('copying an outline includes the sermon title once, in both plain and rich 
   // An empty outline still reports that there is nothing to copy.
   assert.equal(outlineCopy('Grace', '', '').text, '');
 });
+test('references typed with spaces around the colon turn blue', async () => {
+  const { colorOutlineVerses } = await import('../src/features/sermons/formatting.ts');
+  for (const reference of ['Psalms 126: 1-6', 'Psalm 126: 1-6', 'Psalm 126 : 1 - 6', 'Awit 126: 1-6', 'John 3: 16 - 4: 2']) {
+    assert.deepEqual(bibleReferences(`Read ${reference} today`).map(r => `Read ${reference} today`.slice(r.from, r.to)), [reference]);
+    const block = new JSDOM(colorOutlineVerses(null, reference)).window.document.querySelector('p') as HTMLElement;
+    assert.equal(block.style.color, 'rgb(25, 122, 163)');
+  }
+});
