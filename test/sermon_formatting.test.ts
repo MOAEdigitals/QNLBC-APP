@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 const dom = new JSDOM('<!doctype html><html><body></body></html>');
 Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, DOMParser: dom.window.DOMParser });
-const { sanitizeOutline, plainTextHtml } = await import('../src/features/sermons/formatting.ts');
+const { sanitizeOutline, plainTextHtml, outlineCopy } = await import('../src/features/sermons/formatting.ts');
 const { listSermons, sermonPayload } = await import('../src/features/sermons/model.ts');
 
 test('formatted outline keeps bold, bullet nesting, numbered-list start, spaces and tabs', () => {
@@ -145,4 +145,22 @@ test('yellow highlights keep dark contrast ink, including nested imported white 
   assert.equal(highlight.style.backgroundColor, 'rgb(255, 255, 0)');
   assert.equal(root.textContent, 'Baptism by immersion');
   assert.equal(sanitizeOutline(html), html);
+});
+test('copying an outline includes the sermon title once, in both plain and rich text', () => {
+  const copied = outlineCopy(' Grace & Truth ', '<p>Point one</p>', 'Point one');
+  assert.equal(copied.text, 'Grace & Truth\n\nPoint one');
+  assert.equal(copied.html, '<p><strong>Grace &amp; Truth</strong></p><p><br></p><p>Point one</p>');
+  assert.deepEqual(outlineCopy('Grace', null, 'Point one'), { text: 'Grace\n\nPoint one', html: undefined });
+  // An outline that already opens with its title is copied as is.
+  assert.equal(outlineCopy('Grace', '<p>GRACE</p><p>Point one</p>', '\nGRACE\nPoint one').text, '\nGRACE\nPoint one');
+  // An empty outline still reports that there is nothing to copy.
+  assert.equal(outlineCopy('Grace', '', '').text, '');
+});
+test('references typed with spaces around the colon turn blue', async () => {
+  const { colorOutlineVerses } = await import('../src/features/sermons/formatting.ts');
+  for (const reference of ['Psalms 126: 1-6', 'Psalm 126: 1-6', 'Psalm 126 : 1 - 6', 'Awit 126: 1-6', 'John 3: 16 - 4: 2']) {
+    assert.deepEqual(bibleReferences(`Read ${reference} today`).map(r => `Read ${reference} today`.slice(r.from, r.to)), [reference]);
+    const block = new JSDOM(colorOutlineVerses(null, reference)).window.document.querySelector('p') as HTMLElement;
+    assert.equal(block.style.color, 'rgb(25, 122, 163)');
+  }
 });

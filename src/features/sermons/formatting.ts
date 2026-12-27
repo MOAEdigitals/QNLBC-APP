@@ -35,6 +35,19 @@ export function sanitizeOutline(html: string): string {
   return root.innerHTML;
 }
 
+/** What the Copy button puts on the clipboard: the sermon title, a blank line, then the outline. */
+export function outlineCopy(title: string, html: string | null | undefined, text: string): { text: string; html?: string } {
+  const heading = title.trim();
+  const body = html ? sanitizeOutline(html) : undefined;
+  const firstLine = text.split('\n').find(line => line.trim())?.trim() || '';
+  // Many outlines already open with their title, so do not repeat it.
+  if (!heading || !text.trim() || firstLine.toLowerCase() === heading.toLowerCase()) return { text, html: body };
+  return {
+    text: `${heading}\n\n${text}`,
+    html: body && `<p><strong>${escapeText(heading)}</strong></p><p><br></p>${body}`,
+  };
+}
+
 /** Display notation without changing the editable source or interpreting HTML. */
 export function renderOutline(html: string | null | undefined, text: string): string {
   const root = document.createElement('div');
