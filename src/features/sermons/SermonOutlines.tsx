@@ -19,7 +19,7 @@ import { groupSermonArchive, listSermons, sermonPayload, sermonSearchSnippet } f
 import type { SermonOutline, SermonInput, SermonAttachment } from './model';
 import { loadSermons, saveSermon, deleteSermon } from './data';
 import { uploadSermonFile, validateSermonFile, removeUnusedSermonFiles } from './attachments';
-import { colorOutlineVerses, renderOutline, sanitizeOutline } from './formatting';
+import { colorOutlineVerses, outlineCopy, renderOutline } from './formatting';
 import RichOutlineEditor from './RichOutlineEditor';
 import { useHeaderSearch } from '../../components/HeaderSearch';
 const AttachmentViewer = lazy(() => import('./AttachmentViewer'));
@@ -195,7 +195,8 @@ export default function SermonOutlines({ currentUser, collapseSignal, initialRow
   }
   async function copy() {
     if (!selected) return;
-    const copied=await copyWithFeedback(selected.outline, 'Outline copied.', selected.outline_html ? sanitizeOutline(selected.outline_html) : undefined);
+    const content = outlineCopy(selected.title, selected.outline_html, selected.outline);
+    const copied = await copyWithFeedback(content.text, 'Outline copied.', content.html);
     setCopyMessage(copied ? 'Copied.' : 'Copy unavailable. Select the outline text and copy it.');
   }
   useBackLayer(!!editor, closeEditor);
