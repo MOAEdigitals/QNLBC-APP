@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { downloadYoutubeMp3, youtubeMp3VideoId } from '../services/youtubeMp3';
 import { downloadAttachmentAudio, isDownloadableAudio } from '../services/attachmentAudio';
-import { trackDownloadName } from '../utils/trackName';
+import { trackDownloadName, trackLabels, trackSource } from '../utils/trackName';
 import { AboutSong } from './AboutSong';
 import { SuccessIcon, CopyIcon as Copy, LoadingIcon as Loader2 } from './AnimatedIcons';
 import { copyWithFeedback } from '../services/clipboard';
@@ -72,7 +72,7 @@ import {
   buildSongUsageMap,
   SongUsageHistory,
 } from '../utils/songSearch';
-import { directMediaKind, getYouTubeEmbedUrl, localRecordingId } from '../utils/mediaUtils';
+import { directMediaKind, getYouTubeEmbedUrl, isSameTrackLink, localRecordingId } from '../utils/mediaUtils';
 import { isManagedMediaUrl } from '../services/r2Media';
 import { ManagedMediaPlayer } from './ManagedMediaPlayer';
 import { KeepReadingPlace } from './KeepReadingPlace';
@@ -938,7 +938,7 @@ if (isEditing && !savingSongRef.current) {
     setEditingAttachmentId(attachment.id);
     setOpenAttachmentMenuId(null);
     setAttachmentCategory(attachment.category);
-    setAttachmentName(attachment.name);
+    setAttachmentName(trackSource(selectedSong?.title || '', attachment.name));
     setAttachmentLinkOrData(attachment.urlOrData || attachment.url || '');
     setAttachmentType(attachment.type);
     setAttachmentFileName('');
@@ -966,7 +966,7 @@ if (isEditing && !savingSongRef.current) {
       setAttachmentType(detectedType);
       setAttachmentFileName(file.name);
       if (!attachmentName.trim()) {
-        setAttachmentName(file.name.replace(/\.[^/.]+$/, ''));
+        setAttachmentName(trackSource(selectedSong?.title || '', file.name.replace(/\.[^/.]+$/, '')));
       }
     } catch (err) {
       setAttachmentError(err instanceof Error ? err.message : 'Could not upload this track. Please try again.');
@@ -981,9 +981,9 @@ if (isEditing && !savingSongRef.current) {
     setAttachmentError('');
 
     try {
-      const finalName =
-        attachmentName.trim() ||
-        (attachmentType === 'link' ? 'Web Track Link' : attachmentFileName || 'Audio/Video Track');
+      // The name holds only the artist. Without one it is the song title, which older app versions can still show;
+      // lists show "Minus One" or "Plus One" instead and downloads leave that part out.
+      const finalName = trackSource(selectedSong.title, attachmentName) || selectedSong.title;
 
       const existingAttachment = editingAttachmentId
         ? (selectedSong.attachments || []).find(attachment => attachment.id === editingAttachmentId)
@@ -1015,7 +1015,7 @@ if (isEditing && !savingSongRef.current) {
       await onSaveSong(updatedSong);
       setIsAddingAttachment(false);
       setEditingAttachmentId(null);
-      if (!songNavigationTrigger?.repair) setActiveMedia({ id: newAtt.id, name: newAtt.name, url: newAtt.urlOrData, type: newAtt.type });
+      if (!songNavigationTrigger?.repair) setActiveMedia({ id: newAtt.id, name: trackLabels(selectedSong.title, [newAtt])[0], url: newAtt.urlOrData, type: newAtt.type });
     } catch (err) {
       setAttachmentError(err instanceof Error ? err.message : 'Could not save this attachment. Please try again.');
     } finally {
@@ -1089,15 +1089,15 @@ if (isEditing && !savingSongRef.current) {
   }
 
   /** Minus One rows: uploaded tracks get a download button; YouTube and other web links keep the copy-link button. */
-  const renderMinusOneLead = (attachment: SongAttachment, songTitle: string) => {
+  const renderMinusOneLead = (attachment: SongAttachment, songTitle: string, label = attachment.name) => {
     if (!isDownloadableAudio(attachment)) {
-      return <MinusOneCopyLink url={attachment.urlOrData || attachment.url || ''} name={attachment.name} />;
+      return <MinusOneCopyLink url={attachment.urlOrData || attachment.url || ''} name={label} />;
     }
     const busy = convertingTrack === attachment.id;
     return (
       <button
         type="button"
-        aria-label={`Download ${attachment.name}`}
+        aria-label={`Download ${label}`}
         title={busy ? 'Preparing download…' : 'Download Minus One'}
         disabled={!!convertingTrack}
         onClick={(event) => {
@@ -1111,13 +1111,13 @@ if (isEditing && !savingSongRef.current) {
     );
   };
 
-  const renderAttachmentActions = (attachment: SongAttachment, songTitle = '') => {
+  const renderAttachmentActions = (attachment: SongAttachment, songTitle = '', label = attachment.name) => {
     const videoId = !Capacitor.isNativePlatform() && youtubeMp3VideoId(attachment.urlOrData || attachment.url || '');
     const audioFile = !videoId && isDownloadableAudio(attachment);
     const file = readyDownload?.id === attachment.id ? readyDownload : null;
     return (
     <div data-attachment-actions={attachment.id} className="relative shrink-0" onClick={(event) => event.stopPropagation()}>
-      <button type="button" aria-expanded={openAttachmentMenuId === attachment.id} aria-label={`Actions for ${attachment.name}`} title={convertingTrack === attachment.id ? "Preparing MP3…" : "Track actions"} onClick={(event) => {
+      <button type="button" aria-expanded={openAttachmentMenuId === attachment.id} aria-label={`Actions for ${label}`} title={convertingTrack === attachment.id ? "Preparing MP3…" : "Track actions"} onClick={(event) => {
         event.stopPropagation();
         const anchor = event.currentTarget.getBoundingClientRect();
         const width = Math.min(176, window.innerWidth - 24);
@@ -1266,7 +1266,7 @@ if (isEditing && !savingSongRef.current) {
             const attachments = song.attachments || [];
             const plusOneList = attachments.filter((a) => a.category === 'plus_one');
             const minusOneList = attachments.filter((a) => a.category === 'minus_one' || !a.category);
-            const hasLegacyMinusOne = Boolean(song.minusOneLink && !attachments.some((a) => (a.urlOrData || a.url) === song.minusOneLink));
+            const hasLegacyMinusOne = Boolean(song.minusOneLink && !attachments.some((a) => isSameTrackLink(a.urlOrData || a.url, song.minusOneLink)));
             const totalTrackCount = attachments.length + (hasLegacyMinusOne ? 1 : 0);
             const hasAttachments = totalTrackCount > 0;
             const isMenuOpen = openMenuSongId === song.id;
@@ -1678,7 +1678,8 @@ if (isEditing && !savingSongRef.current) {
                               Plus One (+1)
                             </span>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              {plusOneList.map((att) => {
+                              {plusOneList.map((att, index) => {
+                                const label = trackLabels(song.title, plusOneList)[index];
                                 const isPlaying = activeMedia?.id === att.id;
                                 return (
                                   <div
@@ -1686,7 +1687,7 @@ if (isEditing && !savingSongRef.current) {
                                     onClick={() =>
                                       setActiveMedia({
                                         id: att.id,
-                                        name: att.name,
+                                        name: label,
                                         url: att.urlOrData || att.url || '',
                                         type: att.type,
                                       })
@@ -1698,10 +1699,10 @@ if (isEditing && !savingSongRef.current) {
                                     }`}
                                   >
                                     <span className="min-w-0 truncate pl-2 text-xs font-bold text-slate-900 dark:text-white">
-                                      {att.name}
+                                      {label}
                                     </span>
 
-                                    {renderAttachmentActions(att, song.title)}
+                                    {renderAttachmentActions(att, song.title, label)}
                                   </div>
                                 );
                               })}
@@ -1710,13 +1711,13 @@ if (isEditing && !savingSongRef.current) {
                         )}
 
                         {/* Minus One (-1) Section */}
-                        {(minusOneList.length > 0 || song.minusOneLink) && (
+                        {(minusOneList.length > 0 || hasLegacyMinusOne) && (
                           <div className="space-y-2">
                             <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 block">
                               Minus One (-1)
                             </span>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              {song.minusOneLink && (
+                              {hasLegacyMinusOne && (
                                 <div
                                   onClick={() =>
                                     setActiveMedia({
@@ -1735,7 +1736,8 @@ if (isEditing && !savingSongRef.current) {
                                 </div>
                               )}
 
-                              {minusOneList.map((att) => {
+                              {minusOneList.map((att, index) => {
+                                const label = trackLabels(song.title, minusOneList)[index];
                                 const isPlaying = activeMedia?.id === att.id;
                                 const url = att.urlOrData || att.url || '';
                                 return (
@@ -1744,7 +1746,7 @@ if (isEditing && !savingSongRef.current) {
                                     onClick={() =>
                                       setActiveMedia({
                                         id: att.id,
-                                        name: att.name,
+                                        name: label,
                                         url,
                                         type: att.type,
                                       })
@@ -1756,13 +1758,13 @@ if (isEditing && !savingSongRef.current) {
                                     }`}
                                   >
                                     <div className="flex min-w-0 items-center gap-1">
-                                      {renderMinusOneLead(att, song.title)}
+                                      {renderMinusOneLead(att, song.title, label)}
                                       <span className="min-w-0 truncate text-xs font-bold text-slate-900 dark:text-white">
-                                        {att.name}
+                                        {label}
                                       </span>
                                     </div>
 
-                                    {renderAttachmentActions(att, song.title)}
+                                    {renderAttachmentActions(att, song.title, label)}
                                   </div>
                                 );
                               })}
@@ -1958,7 +1960,7 @@ if (isEditing && !savingSongRef.current) {
               {/* Attachment Title */}
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-                  Attachment Title
+                  Artist or source
                 </label>
                 <input
                   id="attachment-title-input"
@@ -1972,11 +1974,7 @@ if (isEditing && !savingSongRef.current) {
                   data-lpignore="true"
                   value={attachmentName}
                   onChange={(e) => setAttachmentName(e.target.value)}
-                  placeholder={
-                    attachmentCategory === 'plus_one'
-                      ? 'Vocal Track Name'
-                      : 'Track Name'
-                  }
+                  placeholder="Ministers Hub (blank if unknown)"
                   className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
                 />
               </div>

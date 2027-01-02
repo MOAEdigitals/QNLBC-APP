@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { trackDownloadName } from '../src/utils/trackName.ts';
+import { trackDownloadName, trackLabels, trackSource } from '../src/utils/trackName.ts';
 
 test('downloaded tracks are named Title - Minus One/Plus One - Source', () => {
   assert.equal(trackDownloadName('Way Maker', { name: 'Ministers Hub', category: 'minus_one' }), 'Way Maker - Minus One - Ministers Hub');
@@ -52,4 +52,24 @@ test('Topics has Categories and List views, remembered per account', () => {
   const { topicGroups } = { topicGroups: [] as unknown[] };
   void topicGroups;
   for (const name of ['God and Jesus', 'Salvation', 'Worship and church', 'Christian life', 'Fruit and character', 'Family and friends', 'Hard times', 'Bible people']) assert.match(source, new RegExp(`'?${name}'?: \\{ icon:`));
+});
+
+test('a track name keeps only its artist or source', () => {
+  const source = (title: string, name: string) => trackSource(title, name);
+  assert.equal(source('Goodness Of God', 'Web Track Link'), '');
+  assert.equal(source('Habag', 'HABAG-MINUS ONE'), '');
+  assert.equal(source("Hangga't Mayrong Himig", 'HANGGAT MAYRONG HIMIG, PLUS ONE'), '');
+  assert.equal(source('Dakilang Katapatan', 'DAKILANG KATAPATAN, LOWER'), 'LOWER');
+  assert.equal(source('Way Maker', 'Way Maker - Minus One - Ministers Hub.mp3'), 'Ministers Hub');
+  assert.equal(source('The Banner Of The Cross', 'Ministers Hub -1.5 pitch'), 'Ministers Hub -1.5 pitch');
+  assert.equal(source('Joy', 'Joyful Choir'), 'Joyful Choir');
+  assert.equal(source('Hark! The Herald Angels Sing', 'Kaleb Brasee - Slow'), 'Kaleb Brasee - Slow');
+  assert.equal(trackDownloadName('Habag', { name: 'Habag', category: 'minus_one' }), 'Habag - Minus One');
+});
+
+test('a track without an artist still has something to tap', () => {
+  const list = (...names: string[]) => names.map(name => ({ name, category: 'minus_one' as const }));
+  assert.deepEqual(trackLabels('Habag', list('Habag')), ['Minus One']);
+  assert.deepEqual(trackLabels('Habag', list('', 'Ministers Hub', 'Web Track Link')), ['Minus One 1', 'Ministers Hub', 'Minus One 2']);
+  assert.deepEqual(trackLabels('Habag', [{ name: 'Habag', category: 'plus_one' }]), ['Plus One']);
 });

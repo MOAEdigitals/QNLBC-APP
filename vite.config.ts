@@ -76,6 +76,8 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       rollupOptions: {
+        // The admin page for importing tracks is web only.
+        input: mode === 'android' ? ['index.html'] : ['index.html', 'import-tracks.html'],
         output: {
           // Stable SDK/framework bundles stay cached across ordinary app updates.
           manualChunks(id) {

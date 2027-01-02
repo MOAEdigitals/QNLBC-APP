@@ -67,3 +67,8 @@ export function isVideoUrl(url?: string): boolean {
   );
 }
 
+/** The same track link, even when YouTube added a different "?si=" share code to each copy. */
+export const isSameTrackLink = (first?: string, second?: string): boolean => {
+  const key = (link?: string) => link ? getYouTubeEmbedUrl(link.trim()) || link.trim() : '';
+  return Boolean(key(first)) && key(first) === key(second);
+};

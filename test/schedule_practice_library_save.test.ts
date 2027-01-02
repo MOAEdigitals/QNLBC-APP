@@ -1,3 +1,4 @@
+import { isSameTrackLink } from '../src/utils/mediaUtils.ts';
 import { dataReadContext } from './dataReadContext.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ for (const kind of ['SpecialNumber', 'PracticeEntry', 'ChoirEntry']) {
     const context: any = {
       songs: existing, specialNumbers: practices, practiceEntries: practices, choirEntries: practices, songTitleCase,
       requirePermission: () => true, hasPermission: () => true, generateUUID: () => 'minus-one-id',
-      directMediaKind: (url: string) => /\.mp3$/i.test(url) ? 'audio' : undefined, isManagedMediaUrl: () => false,
+      directMediaKind: (url: string) => /\.mp3$/i.test(url) ? 'audio' : undefined, isManagedMediaUrl: () => false, isSameTrackLink,
       upsertSongFromSpecialNumber: (title: string, lyrics: string, minusOneLink: string) => ({ id: 'draft', title, lyrics, minusOneLink }),
       supabaseSaveSong: async (song: any) => { calls.push('song'); if (failSong) throw Error('Song failed'); return { ...song, id: 'persisted-song' }; },
       setSongs: (update: any) => { context.songs = update(context.songs); },
