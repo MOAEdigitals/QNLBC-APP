@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/png" href="%BASE_URL%church-logo.png" />
+    <title>Import tracks</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 0 auto; padding: 2rem 1rem; }
+      h1 { font-size: 1.5rem; margin: 0 0 .5rem; }
+      input, button { font: inherit; display: block; width: 100%; box-sizing: border-box; margin-top: 1rem; min-height: 2.75rem; }
+      button { border: 0; border-radius: .75rem; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
+      button:disabled { opacity: .45; cursor: default; }
+      progress { width: 100%; margin-top: 1rem; }
+      ul { padding-left: 1.25rem; }
+      .problem { color: #dc2626; }
+    </style>
+  </head>
+  <body>
+    <h1>Import tracks</h1>
+    <p>Choose the track pack ZIP files, then press the button. Each song gets its missing minus one and plus one. Tracks already in the app stay as they are. Keep this page open until it says Done.</p>
+    <label for="packs">Track packs</label>
+    <input id="packs" type="file" accept=".zip,application/zip" multiple />
+    <button id="start" type="button" disabled>Add tracks to songs</button>
+    <progress id="bar" value="0" max="1" aria-label="Upload progress"></progress>
+    <p id="status" role="status">Choose the files to begin.</p>
+    <ul id="log"></ul>
+    <script type="module" src="/src/tools/importTracks.ts"></script>
+  </body>
+</html>
