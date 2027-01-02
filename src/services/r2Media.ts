@@ -99,22 +99,22 @@ export async function uploadVerifiedR2(blob: Blob, fileName: string, options: Re
 
   try {
     options.onPhase?.('authorizing');
-    const [response, hash] = await Promise.all([
-      mediaWorkerRequest(R2_UPLOAD_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(fileName) },
-        body: blob, signal: request.signal,
-      }, () => {
-        requestStarted = performance.now();
-        options.onPhase?.('uploading');
-      }).then(response => {
-        requestFinished = performance.now();
-        const timing = response.headers.get('Server-Timing') ?? '';
-        if (/^auth;dur=\d+, receive;dur=\d+, hash;dur=\d+, storage;dur=\d+$/.test(timing)) serverTiming = timing;
-        return response;
-      }),
-      mediaHash(blob),
-    ]);
+    const hash = await mediaHash(blob);
+    request.signal.throwIfAborted();
+    // The hash lets the Worker stream the recording into storage, which verifies it.
+    const response = await mediaWorkerRequest(R2_UPLOAD_ENDPOINT + '?sha256=' + hash, {
+      method: 'POST',
+      headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(fileName) },
+      body: blob, signal: request.signal,
+    }, () => {
+      requestStarted = performance.now();
+      options.onPhase?.('uploading');
+    }).then(response => {
+      requestFinished = performance.now();
+      const timing = response.headers.get('Server-Timing') ?? '';
+      if (/^auth;dur=\d+, receive;dur=\d+, hash;dur=\d+, storage;dur=\d+$/.test(timing)) serverTiming = timing;
+      return response;
+    });
     request.signal.throwIfAborted();
     options.onPhase?.('verifying');
     const result = await response.json();

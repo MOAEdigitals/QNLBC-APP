@@ -10,7 +10,7 @@ const appOrigin = 'https://moaedigitals.github.io';
 function fixture({ active = true, canUpload = true, authenticated = true } = {}) {
   const objects = new Map<string, any>();
   const legacy = new Map<string, any>();
-  let writes = 0, privateReads = 0, now = Date.now();
+  let writes = 0, streams = 0, privateReads = 0, now = Date.now();
   const worker = runInNewContext(readFileSync('cloudflare/media-worker.mjs', 'utf8').replace('export default', 'worker ='), {
     Response, Headers, URL, Uint8Array, TextEncoder, Date: { now: () => now }, AbortSignal, crypto: webcrypto,
     fetch: async (url: string) => url.includes('/auth/')
@@ -33,8 +33,13 @@ function fixture({ active = true, canUpload = true, authenticated = true } = {})
     PRIVATE_MEDIA_BUCKET: {
       ...readBucket(objects),
       async head(key: string) { privateReads++; return objects.get(key) ?? null; },
-      async put(key: string, bytes: Uint8Array, options: any) {
+      async put(key: string, value: Uint8Array | ReadableStream, options: any) {
         if (objects.has(key) && options.onlyIf) return null;
+        if (value instanceof ReadableStream) streams++;
+        const bytes = new Uint8Array(await new Response(value as BodyInit).arrayBuffer());
+        // R2 rejects a body that does not match the given checksum.
+        const actual = Buffer.from(await webcrypto.subtle.digest('SHA-256', bytes)).toString('hex');
+        if (options.sha256 !== undefined && options.sha256 !== actual) throw new Error('BadDigest');
         writes++;
         const object = { size: bytes.length, body: bytes, customMetadata: options.customMetadata, httpMetadata: options.httpMetadata };
         objects.set(key, object);
@@ -48,7 +53,7 @@ function fixture({ active = true, canUpload = true, authenticated = true } = {})
   });
   const sign = (key: string, authorization = 'Bearer test') =>
     send('/api/media-access?key=' + encodeURIComponent(key), { method: 'POST', headers: { Origin: appOrigin, Authorization: authorization } });
-  return { objects, legacy, writes: () => writes, privateReads: () => privateReads, advance: (ms: number) => { now += ms; }, send, upload, sign };
+  return { objects, legacy, writes: () => writes, streams: () => streams, privateReads: () => privateReads, advance: (ms: number) => { now += ms; }, send, upload, sign };
 }
 
 test('private uploads issue stable references, enforce upload permissions and do not write into the legacy bucket', async () => {
@@ -77,6 +82,23 @@ test('private uploads issue stable references, enforce upload permissions and do
   assert.equal((await f.upload({}, '')).status, 400);
   assert.equal((await f.upload({ 'Content-Type': 'text/html' })).status, 415);
   assert.equal((await f.upload({ 'Content-Length': String(51 * 1024 * 1024) })).status, 413);
+});
+
+test('uploads with a client hash stream into storage, which checks the hash', async () => {
+  const f = fixture();
+  const sha256 = Buffer.from(await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode('audio'))).toString('hex');
+  const post = (hash: string, length = '5') => f.send('/api/upload-private-media?sha256=' + hash, {
+    method: 'POST', body: 'audio', headers: { Origin: appOrigin, Authorization: 'Bearer test', 'Content-Type': 'audio/mpeg', 'Content-Length': length },
+  });
+  const saved = await (await post(sha256)).json();
+  assert.equal(saved.sha256, sha256);
+  assert.equal(saved.size, 5);
+  assert.equal(f.streams(), 1);
+  assert.equal((await post(sha256)).status, 200, 'an identical upload reuses the stored recording');
+  assert.equal(f.writes(), 1);
+  assert.equal((await post('a'.repeat(64))).status, 503);
+  assert.equal((await post(sha256, String(51 * 1024 * 1024))).status, 413);
+  assert.equal(f.objects.size, 1);
 });
 
 test('only active members obtain expiring playback grants and private downloads, including legacy recordings and ranges', async () => {

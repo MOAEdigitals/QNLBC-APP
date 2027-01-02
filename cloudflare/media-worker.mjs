@@ -111,9 +111,16 @@ async function uploadMedia(request, env, member, workerOrigin, headers, authMs) 
     throw new RequestError(415, 'Choose an audio or video file.');
   }
   const receiving = Date.now();
-  const bytes = await readBytes(request, MAX_BYTES, 'Recording');
+  // With a hash from the client, the body streams straight into R2, which checks it there. Reading
+  // and hashing it here uses more CPU than the free plan allows for many recordings in a row.
+  const length = Number(request.headers.get('Content-Length'));
+  const claimed = new URL(request.url).searchParams.get('sha256') || '';
+  const streamed = length > 0 && /^[a-f0-9]{64}$/.test(claimed);
+  if (length > MAX_BYTES) throw new RequestError(413, 'Recording is too large.');
+  const bytes = streamed ? request.body : await readBytes(request, MAX_BYTES, 'Recording');
+  const size = streamed ? length : bytes.byteLength;
   const hashing = Date.now();
-  const sha256 = await digest(bytes);
+  const sha256 = streamed ? claimed : await digest(bytes);
   const key = 'worship_media/verified/' + sha256;
   let fileName;
   try { fileName = decodeURIComponent(request.headers.get('X-File-Name') || 'recording').slice(0, 255); }
@@ -126,12 +133,12 @@ async function uploadMedia(request, env, member, workerOrigin, headers, authMs) 
     customMetadata: { sha256, uploadedBy: member.user.id, fileName },
   });
   const saved = written ?? await env.PRIVATE_MEDIA_BUCKET.head(key);
-  if (!saved || saved.size !== bytes.byteLength || saved.customMetadata?.sha256 !== sha256) {
+  if (!saved || saved.size !== size || saved.customMetadata?.sha256 !== sha256) {
     throw new RequestError(502, 'Recording verification failed. Please retry.');
   }
   headers.set('Access-Control-Expose-Headers', 'Server-Timing');
   headers.set('Server-Timing', `auth;dur=${authMs}, receive;dur=${hashing - receiving}, hash;dur=${storing - hashing}, storage;dur=${Date.now() - storing}`);
-  return { success: true, url: workerOrigin + mediaPath(key), fileName, size: bytes.byteLength,
+  return { success: true, url: workerOrigin + mediaPath(key), fileName, size,
     sha256, isCloudUrl: true, provider: 'cloudflare-r2' };
 }
 

@@ -10,6 +10,10 @@ export interface PackTrack {
   name: string;
   seconds: number;
   sha256: string;
+  /** Another version (different key or arrangement) that is added beside the one already there. */
+  extra?: boolean;
+  /** SHA-256 of a faulty recording that this one takes the place of. */
+  replaces?: string;
 }
 
 export interface PackSong { songId: string; title: string; tracks: PackTrack[] }
@@ -55,14 +59,25 @@ export async function readTrackPack(zip: Blob): Promise<{ songs: PackSong[]; fil
 export const titleKey = (title: string) => title.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /**
- * Each song keeps one plus one and one minus one. A recording is added only where that kind is still missing,
- * so the same track is never added twice and nothing already attached is replaced.
+ * Each song keeps one plus one and one minus one, unless the pack marks a recording as another version.
+ * The same recording is never added twice. `hashOf` gives the SHA-256 of an attached recording.
  */
-export function missingTracks(attachments: SongAttachment[], tracks: PackTrack[]): PackTrack[] {
-  const filled = new Set(attachments.filter(item => item.type === 'audio').map(item => item.category));
+export function missingTracks(attachments: SongAttachment[], tracks: PackTrack[], hashOf: (url?: string) => string | undefined): PackTrack[] {
+  const audio = attachments.filter(item => item.type === 'audio');
+  const filled = new Set(audio.map(item => item.category));
+  const present = new Set(audio.map(item => hashOf(item.urlOrData)));
   return tracks.filter(track => {
-    if (filled.has(track.category)) return false;
+    if (present.has(track.sha256)) return false;
+    const replacing = !!track.replaces && present.has(track.replaces);
+    if (filled.has(track.category) && !track.extra && !replacing) return false;
     filled.add(track.category);
+    present.add(track.sha256);
     return true;
   });
+}
+
+/** The attachments to keep: all of them except a faulty recording that an added track takes the place of. */
+export function withoutReplaced(attachments: SongAttachment[], adding: PackTrack[], hashOf: (url?: string) => string | undefined): SongAttachment[] {
+  const faulty = new Set(adding.flatMap(track => track.replaces ?? []));
+  return attachments.filter(item => !faulty.has(hashOf(item.urlOrData) ?? ''));
 }
