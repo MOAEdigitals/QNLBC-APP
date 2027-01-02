@@ -16,8 +16,7 @@ import { supabase } from '../supabase';
 import { saveAppSettings } from '../services/supabaseData';
 import { compareTracksFirst } from '../utils/songTracks';
 import { isMissingLyrics } from '../utils/missingLyrics';
-import { letterTargets, loadSongSort, saveSongSort, songGroupLabel, sortSongs, SONG_SORT_OPTIONS, type SongSortMode } from '../utils/songSort';
-import { LetterStrip } from './LetterStrip';
+import { loadSongSort, saveSongSort, sortSongs, SONG_SORT_OPTIONS, type SongSortMode } from '../utils/songSort';
 import { useBackLayer } from '../hooks/useBackLayer';
 import { LyricsScreenAwake } from './LyricsScreenAwake';
 import { useHeaderSearch } from './HeaderSearch';
@@ -84,9 +83,6 @@ export const VALID_SONG_CATEGORIES = ['Hymn', 'Special', 'Contemporary', 'Choir'
 export type SongCategory = string;
 const SONG_PAGE_SIZE = 80;
 const NO_LYRICS_FILTER = 'no-lyrics';
-// Songs kept above the letter jumped to, so scrolling up a little still shows what comes before it.
-const SONGS_BEFORE_JUMP = 20;
-
 export function getSongCategories(song: Song): SongCategory[] {
   if (Array.isArray(song.categories) && song.categories.length > 0) {
     return song.categories.filter((c): c is SongCategory =>
@@ -193,7 +189,6 @@ export const SongsTab: React.FC<SongsTabProps> = ({
   const scrollToSearchResults = useSearchResultsScroll(searchQuery, deferredSearchQuery);
   useHeaderSearch({ value: searchQuery, onChange: setSearchQuery, onOpen: scrollToSearchResults, placeholder: 'Search title, artist, or lyrics', label: 'Search songs' });
   const [visibleResultCount, setVisibleResultCount] = useState(SONG_PAGE_SIZE);
-  const [firstVisibleResult, setFirstVisibleResult] = useState(0);
   const [sortMode, setSortMode] = useState<SongSortMode>(() => loadSongSort(userId));
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const sortMenuRef = useRef<HTMLDivElement>(null);
@@ -744,59 +739,16 @@ if (isEditing && !savingSongRef.current) {
 
   useEffect(() => {
     setVisibleResultCount(SONG_PAGE_SIZE);
-    setFirstVisibleResult(0);
   }, [deferredSearchQuery, categoryFilter, sortMode]);
 
   const visibleSongSearchResults = useMemo(() => {
-    const visible = songSearchResults.slice(firstVisibleResult, firstVisibleResult + visibleResultCount);
+    const visible = songSearchResults.slice(0, visibleResultCount);
     if (selectedSongId && !visible.some((result) => result.song.id === selectedSongId)) {
       const selectedResult = songSearchResults.find((result) => result.song.id === selectedSongId);
       if (selectedResult) visible.push(selectedResult);
     }
     return visible;
-  }, [songSearchResults, firstVisibleResult, visibleResultCount, selectedSongId]);
-
-  // A to Z beside the list. Jumping moves the rendered part of the list instead of adding every song before the letter.
-  const isAlphabetical = (sortMode === 'alpha-asc' || sortMode === 'alpha-desc') && !deferredSearchQuery.trim();
-  const hasLetterStrip = isAlphabetical && songSearchResults.length > 30;
-  const letters = useMemo(
-    () => hasLetterStrip ? letterTargets(songSearchResults.map(result => result.song.title), sortMode === 'alpha-desc') : [],
-    [hasLetterStrip, songSearchResults, sortMode],
-  );
-  const [letterJump, setLetterJump] = useState<{ songId: string } | null>(null);
-  const jumpToResult = (index: number) => {
-    const target = songSearchResults[index];
-    if (!target) return;
-    if (index < firstVisibleResult || index >= firstVisibleResult + visibleResultCount - SONGS_BEFORE_JUMP) {
-      setFirstVisibleResult(Math.max(0, index - SONGS_BEFORE_JUMP));
-      setVisibleResultCount(SONG_PAGE_SIZE);
-    }
-    setLetterJump({ songId: target.song.id });
-  };
-  useLayoutEffect(() => {
-    if (!letterJump) return;
-    const card = document.getElementById(`song-card-${letterJump.songId}`);
-    const target = card?.previousElementSibling?.hasAttribute('data-song-group') ? card.previousElementSibling : card;
-    if (!target) return;
-    const headerHeight = document.querySelector('[data-app-header]')?.getBoundingClientRect().height ?? 56;
-    window.scrollTo({ top: Math.max(0, window.scrollY + target.getBoundingClientRect().top - headerHeight - 8), behavior: 'instant' });
-  }, [letterJump]);
-
-  // Earlier songs are added above the ones on screen, which must not move.
-  const earlierAnchorRef = useRef<{ id: string; top: number } | null>(null);
-  const showEarlierSongs = () => {
-    const first = visibleSongSearchResults[0] && document.getElementById(`song-card-${visibleSongSearchResults[0].song.id}`);
-    if (first) earlierAnchorRef.current = { id: first.id, top: first.getBoundingClientRect().top };
-    const start = Math.max(0, firstVisibleResult - SONG_PAGE_SIZE);
-    setVisibleResultCount(count => count + firstVisibleResult - start);
-    setFirstVisibleResult(start);
-  };
-  useLayoutEffect(() => {
-    const anchor = earlierAnchorRef.current;
-    earlierAnchorRef.current = null;
-    const card = anchor && document.getElementById(anchor.id);
-    if (card) window.scrollBy({ top: card.getBoundingClientRect().top - anchor.top, behavior: 'instant' });
-  }, [firstVisibleResult]);
+  }, [songSearchResults, visibleResultCount, selectedSongId]);
 
   useLayoutEffect(() => {
     const songId = pendingInstantSongIdRef.current;
@@ -1301,15 +1253,8 @@ if (isEditing && !savingSongRef.current) {
             : <>No songs found matching "{searchQuery}".</>}
         </div>
       ) : (
-        <KeepReadingPlace songId={selectedSongId}><div className={`space-y-3 ${hasLetterStrip ? 'pr-2' : ''}`} style={{ overflowAnchor: 'none' }}>
-          {hasLetterStrip && !selectedSongId && <LetterStrip letters={letters} onPick={jumpToResult} />}
-          {firstVisibleResult > 0 && (
-            <button type="button" onClick={showEarlierSongs}
-              className="w-full py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
-              Show earlier songs ({firstVisibleResult})
-            </button>
-          )}
-          {visibleSongSearchResults.map((result, position) => {
+        <KeepReadingPlace songId={selectedSongId}><div className="space-y-3" style={{ overflowAnchor: 'none' }}>
+          {visibleSongSearchResults.map((result) => {
             const { song, history, matchedField, lyricSnippet } = result;
             const isSelected = selectedSongId === song.id;
             const attachments = song.attachments || [];
@@ -1320,14 +1265,10 @@ if (isEditing && !savingSongRef.current) {
             const hasAttachments = totalTrackCount > 0;
             const isMenuOpen = openMenuSongId === song.id;
             const upcomingSchedule = getUpcomingSongSchedule(song, setlists);
-            const groupLabel = (entry?: typeof result) => entry && !deferredSearchQuery.trim()
-              ? songGroupLabel(entry.song.title, entry.history.lastDate, sortMode) : null;
-            const group = groupLabel(result);
-            const startsGroup = group !== null && group !== groupLabel(visibleSongSearchResults[position - 1]);
 
-            return (<React.Fragment key={song.id}>
-              {startsGroup && <h3 data-song-group={group} className="px-1 pt-1 text-sm font-extrabold text-blue-700 dark:text-blue-300">{group}</h3>}
+            return (
               <div
+                key={song.id}
                 id={`song-card-${song.id}`}
                 ref={isSelected ? expandedItemRef : null}
                 className={`rounded-2xl transition-colors border overflow-hidden ${
@@ -1389,7 +1330,7 @@ if (isEditing && !savingSongRef.current) {
                         <span className="text-slate-400 dark:text-slate-500 text-[11px]">Currently scheduled · {formatDateStr(upcomingSchedule.date)}</span>
                       ) : history.relativeTimeAgo ? (
                         <span className="text-slate-400 dark:text-slate-500 flex items-center gap-1 text-[11px]">
-                          <Clock className="w-3 h-3" />Last sung: {sortMode === 'recently-sung' || sortMode === 'least-recently-sung' ? history.formattedLastDate : history.relativeTimeAgo}
+                          <Clock className="w-3 h-3" />Last sung: {history.relativeTimeAgo}
                         </span>
                       ) : (
                         <span className="text-slate-400 dark:text-slate-500 text-[11px]">Not scheduled yet</span>
@@ -1855,15 +1796,15 @@ if (isEditing && !savingSongRef.current) {
                     </div>
                   </div></SongExpansion>}
               </div>
-            </React.Fragment>);
+            );
           })}
-          {firstVisibleResult + visibleResultCount < songSearchResults.length && (
+          {visibleResultCount < songSearchResults.length && (
             <button
               type="button"
               onClick={() => setVisibleResultCount((count) => count + SONG_PAGE_SIZE)}
               className="w-full py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
             >
-              Show more songs ({songSearchResults.length - firstVisibleResult - visibleResultCount} remaining)
+              Show more songs ({songSearchResults.length - visibleResultCount} remaining)
             </button>
           )}
         </div></KeepReadingPlace>
