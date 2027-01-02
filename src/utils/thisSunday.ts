@@ -31,14 +31,22 @@ export function setlistRoles(setlist: Setlist, names: Array<string | undefined>)
 }
 
 export interface SetlistDuty { setlistId: string; date: string; roles: string[]; label: string }
-const SETLIST_LABEL: Record<string, string> = { sunday: 'Sunday service', prayer_meeting: 'Prayer meeting', fellowship: 'Fellowship', event: 'Event' };
+const SETLIST_LABEL: Record<string, string> = { prayer_meeting: 'Prayer meeting', fellowship: 'Fellowship', event: 'Event' };
+
+/** The service's name for a duty row. Empty for an ordinary Sunday service, since the row's date already says Sunday. */
+function dutyLabel(setlist: Setlist): string {
+  const type = setlist.type || 'sunday';
+  const title = setlist.title?.trim() || '';
+  if (type === 'sunday' && (!title || /^sunday service$/i.test(title))) return '';
+  return title || SETLIST_LABEL[type] || 'Setlist';
+}
 
 /** The person's own setlist assignments (presider or song leader) from today on, soonest first. */
 export function setlistDuties(setlists: Setlist[], names: Array<string | undefined>, today: string): SetlistDuty[] {
   return setlists
     .map(setlist => ({ setlist, date: setlist.date || setlist.service_date || '' }))
     .filter(({ date }) => date >= today)
-    .map(({ setlist, date }) => ({ setlistId: setlist.id, date, roles: setlistRoles(setlist, names), label: setlist.title?.trim() || SETLIST_LABEL[setlist.type || 'sunday'] || 'Setlist' }))
+    .map(({ setlist, date }) => ({ setlistId: setlist.id, date, roles: setlistRoles(setlist, names), label: dutyLabel(setlist) }))
     .filter(duty => duty.roles.length)
     .sort((a, b) => a.date.localeCompare(b.date));
 }
