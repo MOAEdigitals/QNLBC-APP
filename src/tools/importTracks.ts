@@ -2,6 +2,7 @@ import { supabase } from '../supabase';
 import { saveSong } from '../services/supabaseData';
 import { mediaHash, uploadVerifiedR2, verifiedMediaHash } from '../services/r2Media';
 import type { SongAttachment } from '../types';
+import { trackDownloadName } from '../utils/trackName';
 import { missingTracks, readTrackPack, titleKey, type PackSong, type PackTrack } from '../utils/trackPack';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -56,7 +57,7 @@ async function attach({ song, uploads }: Ready, current?: LibrarySong): Promise<
   if (!adding.length) return adding;
   const createdAt = new Date().toISOString().slice(0, 10);
   const attachments: SongAttachment[] = [...attached(current), ...adding.map(track => ({
-    id: crypto.randomUUID(), name: track.name, category: track.category, type: 'audio' as const,
+    id: crypto.randomUUID(), name: track.name || current?.title || song.title, category: track.category, type: 'audio' as const,
     urlOrData: uploads.find(item => item.track === track)!.url, createdAt,
   }))];
   if (!current) {
@@ -98,7 +99,7 @@ async function importPack(pack: File) {
       try {
         const blob = files.get(track.file)!.slice(0, undefined, 'audio/mpeg');
         if (await mediaHash(blob) !== track.sha256) throw new Error('the file is damaged. Download the pack again.');
-        const saved = await uploadVerifiedR2(blob, `${track.name}.mp3`);
+        const saved = await uploadVerifiedR2(blob, `${trackDownloadName(song.title, track)}.mp3`);
         if (verifiedMediaHash(saved.url) !== track.sha256) throw new Error('the upload could not be checked.');
         uploads.push({ track, url: saved.url });
       } catch (error) {

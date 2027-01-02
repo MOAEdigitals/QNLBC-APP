@@ -6,6 +6,7 @@ export interface PackTrack {
   songId: string;
   title: string;
   category: AttachmentCategory;
+  /** Artist or source only; empty when unknown. */
   name: string;
   seconds: number;
   sha256: string;

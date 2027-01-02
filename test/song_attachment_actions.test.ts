@@ -12,7 +12,7 @@ test('only Minus One tracks have a leading button, including older link attachme
   const minusOne = source.slice(source.indexOf('{/* Minus One (-1) Section */}'), source.indexOf('{/* Song Card Footer'));
   assert.doesNotMatch(plusOne, /MinusOneCopyLink|renderMinusOneLead|<Link2|<FileAudio|<FileVideo|<FileImage/);
   assert.match(minusOne, /renderMinusOneLead\(\{ id: `legacy-\$\{song\.id\}`[^)]*urlOrData: song\.minusOneLink/);
-  assert.match(minusOne, /renderMinusOneLead\(att, song\.title\)/);
+  assert.match(minusOne, /renderMinusOneLead\(att, song\.title, label\)/);
 });
 
 test('uploaded Minus One tracks get a download button; YouTube and web links keep the link button (Dec 15)', () => {
@@ -46,7 +46,7 @@ test('Minus One copy uses the original web link without starting playback', () =
 });
 
 test('attached song tracks use a three-dot menu with edit and delete actions', () => {
-  assert.match(source, /aria-label=\{`Actions for \$\{attachment\.name\}`\}/);
+  assert.match(source, /aria-label=\{`Actions for \$\{label\}`\}/);
   assert.match(source, /<MoreHorizontal className="h-4 w-4"/);
   assert.match(source, /handleOpenEditAttachment\(attachment, event\)/);
   assert.match(source, />Edit<\/button>/);
