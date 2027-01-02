@@ -37,7 +37,7 @@ test('uncontrolled song pickers offer categories, direct sorting and retain sele
     if (trigger.getAttribute('aria-expanded') !== 'true') await act(() => trigger.click());
     assert.equal(trigger.textContent, '', 'sort button remains icon only');
     assert.ok(document.querySelector('[role="listbox"]'), 'opening sort keeps the song list visible');
-    assert.equal(document.querySelectorAll('[role="menuitemradio"]').length, 7);
+    assert.equal(document.querySelectorAll('[role="menuitemradio"]').length, 8);
     const labels: Record<string, string> = { az: 'Title: A–Z', za: 'Title: Z–A', relevance: 'Relevance' };
     const option = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find(button => button.textContent === labels[value])!;
     await act(() => option.click());

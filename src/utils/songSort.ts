@@ -27,6 +27,16 @@ export function saveSongSort(mode: SongSortMode, userId?: string) {
 
 export interface SongUse { lastDate: string | null; sungCount: number }
 
+type SungSortMode = 'most-sung' | 'recently-sung' | 'least-recently-sung';
+/** One order for the Songs tab and the song picker in setlists. Never-sung songs come last in all three. */
+export function compareSung(a: { title: string; use?: SongUse }, b: { title: string; use?: SongUse }, mode: SungSortMode): number {
+  const byTitle = a.title.localeCompare(b.title);
+  const dateA = a.use?.lastDate || '', dateB = b.use?.lastDate || '';
+  if (!dateA || !dateB) return Number(!dateA) - Number(!dateB) || byTitle;
+  return (mode === 'most-sung' ? b.use!.sungCount - a.use!.sungCount || dateB.localeCompare(dateA)
+    : mode === 'recently-sung' ? dateB.localeCompare(dateA) : dateA.localeCompare(dateB)) || byTitle;
+}
+
 /** Songs that were never sung always come after the ones that were, in every "sung" order. */
 export function sortSongs(songs: Song[], mode: SongSortMode, useOf: (song: Song) => SongUse): Song[] {
   const byTitle = (a: Song, b: Song) => a.title.localeCompare(b.title);
@@ -34,12 +44,8 @@ export function sortSongs(songs: Song[], mode: SongSortMode, useOf: (song: Song)
   if (mode === 'alpha-asc') return [...songs].sort(byTitle);
   if (mode === 'alpha-desc') return [...songs].sort((a, b) => byTitle(b, a));
   if (mode === 'recently-added') return [...songs].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || byTitle(a, b));
-  return songs.map(song => ({ song, use: useOf(song) })).sort((a, b) => {
-    const dateA = a.use.lastDate || '', dateB = b.use.lastDate || '';
-    if (!dateA || !dateB) return Number(!dateA) - Number(!dateB) || byTitle(a.song, b.song);
-    return (mode === 'most-sung' ? b.use.sungCount - a.use.sungCount || dateB.localeCompare(dateA)
-      : mode === 'recently-sung' ? dateB.localeCompare(dateA) : dateA.localeCompare(dateB)) || byTitle(a.song, b.song);
-  }).map(entry => entry.song);
+  return songs.map(song => ({ song, title: song.title, use: useOf(song) }))
+    .sort((a, b) => compareSung(a, b, mode)).map(entry => entry.song);
 }
 
 export function songLetter(title: string): string {

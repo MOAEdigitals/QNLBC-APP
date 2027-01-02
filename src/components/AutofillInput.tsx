@@ -5,6 +5,7 @@ import { useModalFocus } from '../hooks/useModalFocus';
 import React, { useState, useRef, useEffect, useMemo, useDeferredValue, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { compareTracksFirst } from '../utils/songTracks';
+import { compareSung } from '../utils/songSort';
 import { Song, Setlist } from '../types';
 import {
   fuzzyMatchString,
@@ -22,9 +23,10 @@ const SONG_PICKER_SORTS = [
   { value: 'az', label: 'Title: A–Z' },
   { value: 'za', label: 'Title: Z–A' },
   { value: 'tracks-first', label: 'Attached tracks first' },
-  { value: 'recently-sung', label: 'Recently Sung' },
-  { value: 'least-recently-sung', label: 'Not Sung Recently' },
-  { value: 'recently-added', label: 'Recently Added' },
+  { value: 'most-sung', label: 'Most sung' },
+  { value: 'recently-sung', label: 'Recently sung' },
+  { value: 'least-recently-sung', label: 'Not sung recently' },
+  { value: 'recently-added', label: 'Recently added' },
 ] as const;
 type SongPickerSort = typeof SONG_PICKER_SORTS[number]['value'];
 
@@ -510,9 +512,8 @@ const AutofillInputComponent: React.FC<AutofillInputProps> = ({
     const ordered = !showSongCategoryFilters || songSort === 'relevance' ? matchedItems : [...matchedItems].sort((a, b) => {
       if (songSort === 'tracks-first') return compareTracksFirst(a.songObj || { id: '', title: a.title, lyrics: '', updatedAt: '' }, b.songObj || { id: '', title: b.title, lyrics: '', updatedAt: '' });
       if (songSort === 'recently-added') return (b.songObj?.createdAt || '').localeCompare(a.songObj?.createdAt || '') || a.title.localeCompare(b.title);
-      if (songSort === 'recently-sung' || songSort === 'least-recently-sung') {
-        const dateA = a.history?.lastDate || '', dateB = b.history?.lastDate || '';
-        return (songSort === 'recently-sung' ? dateB.localeCompare(dateA) : dateA.localeCompare(dateB)) || a.title.localeCompare(b.title);
+      if (songSort === 'most-sung' || songSort === 'recently-sung' || songSort === 'least-recently-sung') {
+        return compareSung({ title: a.title, use: a.history }, { title: b.title, use: b.history }, songSort);
       }
       return (songSort === 'az' ? 1 : -1) * a.title.localeCompare(b.title);
     });
