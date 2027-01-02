@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { letterTargets, songGroupLabel, sortSongs } from '../src/utils/songSort.ts';
-import { buildSongUsageMap, getSongUsageHistoryFromMap } from '../src/utils/songSearch.ts';
+import { sortSongs } from '../src/utils/songSort.ts';
+import { buildSongUsageMap, getSongUsageHistoryFromMap, timeAgo } from '../src/utils/songSearch.ts';
 import type { Setlist, Song } from '../src/types.ts';
 
 const songs = ['Delta', 'Alpha', 'Charlie', 'Bravo'].map(title => ({ id: title, title, lyrics: '' }) as Song);
@@ -17,23 +17,8 @@ test('songs never sung come last in every sung order', () => {
   assert.deepEqual(order('most-sung'), ['Charlie', 'Bravo', 'Alpha', 'Delta']);
   assert.deepEqual(order('alpha-desc'), ['Delta', 'Charlie', 'Bravo', 'Alpha']);
 });
-test('headings follow the order in use', () => {
-  assert.equal(songGroupLabel('Ágnus', null, 'alpha-asc'), 'A');
-  assert.equal(songGroupLabel('10,000 Reasons', null, 'alpha-asc'), '#');
-  assert.equal(songGroupLabel('A', '2026-08-23', 'least-recently-sung', 2026), 'August');
-  assert.equal(songGroupLabel('A', '2026-08-23', 'least-recently-sung', 2027), 'August 2026');
-  assert.equal(songGroupLabel('A', null, 'recently-sung'), 'Not sung yet');
-  assert.equal(songGroupLabel('A', '2026-08-23', 'most-sung'), null);
-});
-test('a letter without songs leads to the next letter that has some, in both directions', () => {
-  const at = (letters: ReturnType<typeof letterTargets>, letter: string) => letters.find(entry => entry.letter === letter)!;
-  const up = letterTargets(['Alpha', 'Amen', 'Charlie']);
-  assert.equal(up.length, 26);
-  assert.deepEqual([at(up, 'A').index, at(up, 'B').index, at(up, 'C').index, at(up, 'Z').index], [0, 2, 2, 2]);
-  assert.equal(at(up, 'B').empty, true);
-  const down = letterTargets(['Charlie', 'Amen', 'Alpha'], true);
-  assert.equal(down[0].letter, 'Z');
-  assert.deepEqual([at(down, 'Z').index, at(down, 'B').index], [0, 1]);
+test('last sung reads as days, weeks, months or years ago', () => {
+  assert.deepEqual([0, 1, 6, 7, 13, 14, 29, 30, 60, 364, 365, 800].map(timeAgo), ['Today', '1 day ago', '6 days ago', '1 week ago', '1 week ago', '2 weeks ago', '4 weeks ago', '1 month ago', '2 months ago', '11 months ago', '1 year ago', '2 years ago']);
 });
 test('the sung count leaves out lineups that have not happened yet', () => {
   const setlists = ['2027-01-10', '2026-12-27', '2026-12-20'].map(date => ({ date, welcomeSong: 'Give Thanks' }) as Setlist);

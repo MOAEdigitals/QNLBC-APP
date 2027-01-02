@@ -264,6 +264,14 @@ export function extractLyricSnippet(lyrics: string, query: string): string {
   return snippet;
 }
 
+/** Whole days as "3 days ago", "2 weeks ago", "4 months ago" or "1 year ago". */
+export function timeAgo(days: number): string {
+  if (days <= 0) return 'Today';
+  const [count, unit] = days < 7 ? [days, 'day'] : days < 30 ? [Math.floor(days / 7), 'week']
+    : days < 365 ? [Math.min(11, Math.floor(days / 30)), 'month'] : [Math.floor(days / 365), 'year'];
+  return `${count} ${unit}${count === 1 ? '' : 's'} ago`;
+}
+
 export interface SongUsageHistory {
   lastDate: string | null;
   formattedLastDate: string | null;
@@ -410,23 +418,7 @@ export function getSongUsageHistoryFromMap(
     const diffTime = todayDate.getTime() - pastDateObj.getTime();
     const diffDays = Math.max(0, Math.round(diffTime / (1000 * 60 * 60 * 24)));
 
-    if (diffDays === 0) {
-      relativeTimeAgo = 'Today';
-    } else if (diffDays === 7) {
-      relativeTimeAgo = '1 week ago';
-    } else if (diffDays < 7) {
-      relativeTimeAgo = `${diffDays}d ago`;
-    } else if (diffDays < 14) {
-      relativeTimeAgo = '1 week ago';
-    } else if (diffDays < 30) {
-      const weeks = Math.floor(diffDays / 7);
-      relativeTimeAgo = `${weeks} wks ago`;
-    } else if (diffDays < 60) {
-      relativeTimeAgo = '1 month ago';
-    } else {
-      const months = Math.floor(diffDays / 30);
-      relativeTimeAgo = `${months} mos ago`;
-    }
+    relativeTimeAgo = timeAgo(diffDays);
 
     formattedLastDate = formatDateStr(lastDate, { shortMonth: true });
 
