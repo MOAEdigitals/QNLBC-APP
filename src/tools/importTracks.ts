@@ -3,7 +3,7 @@ import { saveSong } from '../services/supabaseData';
 import { mediaHash, uploadVerifiedR2, verifiedMediaHash } from '../services/r2Media';
 import type { SongAttachment } from '../types';
 import { trackDownloadName } from '../utils/trackName';
-import { missingTracks, readTrackPack, titleKey, type PackSong, type PackTrack } from '../utils/trackPack';
+import { missingTracks, readTrackPack, titleKey, withoutReplaced, type PackSong, type PackTrack } from '../utils/trackPack';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = $<HTMLInputElement>('packs');
@@ -53,10 +53,10 @@ const findSong = (songs: LibrarySong[], song: PackSong) => song.songId
 
 async function attach({ song, uploads }: Ready, current?: LibrarySong): Promise<PackTrack[]> {
   if (song.songId && !current) throw new Error('is no longer in the library.');
-  const adding = missingTracks(attached(current), uploads.map(item => item.track));
+  const adding = missingTracks(attached(current), uploads.map(item => item.track), verifiedMediaHash);
   if (!adding.length) return adding;
   const createdAt = new Date().toISOString().slice(0, 10);
-  const attachments: SongAttachment[] = [...attached(current), ...adding.map(track => ({
+  const attachments: SongAttachment[] = [...withoutReplaced(attached(current), adding, verifiedMediaHash), ...adding.map(track => ({
     id: crypto.randomUUID(), name: track.name || current?.title || song.title, category: track.category, type: 'audio' as const,
     urlOrData: uploads.find(item => item.track === track)!.url, createdAt,
   }))];
@@ -89,7 +89,7 @@ async function importPack(pack: File) {
       done += song.tracks.length;
       continue;
     }
-    const wanted = missingTracks(attached(current), song.tracks);
+    const wanted = missingTracks(attached(current), song.tracks, verifiedMediaHash);
     for (const track of song.tracks) if (!wanted.includes(track)) report(song.title, `already has a ${label(track)}, nothing added.`);
     done += song.tracks.length - wanted.length;
     const uploads: Ready['uploads'] = [];

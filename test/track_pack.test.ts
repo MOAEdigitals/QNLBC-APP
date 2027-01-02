@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isSameTrackLink } from '../src/utils/mediaUtils.ts';
-import { missingTracks, readTrackPack, titleKey, type PackTrack } from '../src/utils/trackPack.ts';
+import { missingTracks, readTrackPack, titleKey, withoutReplaced, type PackTrack } from '../src/utils/trackPack.ts';
 
+const hashOf = (url?: string) => url?.split('/').pop();
 const track = (category: PackTrack['category'], file: string = category, songId = 'a'): PackTrack =>
-  ({ file: `${file}.mp3`, songId, title: 'Song A', category, name: 'Song A', seconds: 200, sha256: '0'.repeat(64) });
+  ({ file: `${file}.mp3`, songId, title: 'Song A', category, name: 'Song A', seconds: 200, sha256: Buffer.from(file).toString('hex').padEnd(64, '0') });
 
 function storedZip(files: [string, string][], method = 0) {
   return new Blob(files.flatMap(([name, body]) => {
@@ -35,10 +36,25 @@ test('a repacked, cut off or unrelated ZIP is refused', async () => {
 
 test('only the missing kind of track is added, once', () => {
   const have = [{ id: '1', name: 'x', category: 'minus_one' as const, type: 'audio' as const }];
-  assert.deepEqual(missingTracks(have, [track('minus_one'), track('plus_one'), track('plus_one', 'again')]).map(item => item.file), ['plus_one.mp3']);
-  assert.equal(missingTracks([], [track('minus_one'), track('plus_one')]).length, 2);
+  assert.deepEqual(missingTracks(have, [track('minus_one'), track('plus_one'), track('plus_one', 'again')], hashOf).map(item => item.file), ['plus_one.mp3']);
+  assert.equal(missingTracks([], [track('minus_one'), track('plus_one')], hashOf).length, 2);
   // A YouTube link is not an uploaded track.
-  assert.equal(missingTracks([{ ...have[0], type: 'link' }], [track('minus_one')]).length, 1);
+  assert.equal(missingTracks([{ ...have[0], type: 'link' }], [track('minus_one')], hashOf).length, 1);
+});
+
+test('another version is added beside the first one, but never twice', () => {
+  const have = [{ id: '1', name: 'x', category: 'minus_one' as const, type: 'audio' as const, urlOrData: 'https://cdn.test/old' }];
+  const lower = { ...track('minus_one', 'lower'), extra: true };
+  assert.deepEqual(missingTracks(have, [lower, { ...lower, file: 'copy.mp3' }], hashOf), [lower]);
+  assert.deepEqual(missingTracks([{ ...have[0], urlOrData: `https://cdn.test/${lower.sha256}` }], [lower], hashOf), []);
+});
+
+test('a faulty recording gives way to its replacement only', () => {
+  const have = ['silent', 'other'].map(name => ({ id: name, name, category: 'minus_one' as const, type: 'audio' as const, urlOrData: `https://cdn.test/${name}` }));
+  const good = { ...track('minus_one', 'good'), replaces: 'silent' };
+  assert.deepEqual(missingTracks(have, [good], hashOf), [good]);
+  assert.deepEqual(withoutReplaced(have, [good], hashOf).map(item => item.id), ['other']);
+  assert.deepEqual(missingTracks([have[1]], [good], hashOf), []);
 });
 
 test('titles match without case or punctuation', () => {
