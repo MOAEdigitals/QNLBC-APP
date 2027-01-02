@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isSameTrackLink } from '../src/utils/mediaUtils.ts';
 import { missingTracks, readTrackPack, titleKey, type PackTrack } from '../src/utils/trackPack.ts';
 
 const track = (category: PackTrack['category'], file: string = category, songId = 'a'): PackTrack =>
@@ -42,4 +43,13 @@ test('only the missing kind of track is added, once', () => {
 
 test('titles match without case or punctuation', () => {
   assert.equal(titleKey("It's Not In Vain!"), titleKey('ITS NOT IN VAIN'));
+});
+
+test('the same YouTube video counts as one track even with different share codes', () => {
+  const first = 'https://youtu.be/abcdefghijk?si=one', second = 'https://youtu.be/abcdefghijk?si=two';
+  assert.equal(isSameTrackLink(first, second), true);
+  assert.equal(isSameTrackLink(first, 'https://www.youtube.com/watch?v=abcdefghijk'), true);
+  assert.equal(isSameTrackLink(first, 'https://youtu.be/zzzzzzzzzzz'), false);
+  assert.equal(isSameTrackLink('https://cdn.test/a.mp3', 'https://cdn.test/a.mp3 '), true);
+  assert.equal(isSameTrackLink('', undefined), false);
 });

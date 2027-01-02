@@ -105,7 +105,7 @@ import { recordDiagnostic } from './services/diagnostics';
 import { FirestoreStatusModal } from './components/FirestoreStatusModal';
 import { ChurchLogo } from './components/ChurchLogo';
 import { X, CloudOff, Users } from 'lucide-react';
-import { directMediaKind } from './utils/mediaUtils';
+import { directMediaKind, isSameTrackLink } from './utils/mediaUtils';
 import { isManagedMediaUrl } from './services/r2Media';
 
 // Execute legacy storage purge immediately before any component lifecycle
@@ -1241,7 +1241,7 @@ export default function App() {
     const link = rawLink?.trim();
     if (!link || !hasPermission('edit')) return song;
     const existing = [song.minusOneLink, song.minus_one_link, ...(song.attachments || []).map(att => att.urlOrData || att.url)];
-    if (existing.some(value => value?.trim() === link)) return song;
+    if (existing.some(value => isSameTrackLink(value, link))) return song;
     const minusOnes = (song.attachments || []).filter(att => att.category === 'minus_one' || !att.category).length;
     const attachment: import('./types').SongAttachment = {
       id: generateUUID(),

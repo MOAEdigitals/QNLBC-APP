@@ -72,7 +72,7 @@ import {
   buildSongUsageMap,
   SongUsageHistory,
 } from '../utils/songSearch';
-import { directMediaKind, getYouTubeEmbedUrl, localRecordingId } from '../utils/mediaUtils';
+import { directMediaKind, getYouTubeEmbedUrl, isSameTrackLink, localRecordingId } from '../utils/mediaUtils';
 import { isManagedMediaUrl } from '../services/r2Media';
 import { ManagedMediaPlayer } from './ManagedMediaPlayer';
 import { KeepReadingPlace } from './KeepReadingPlace';
@@ -1266,7 +1266,7 @@ if (isEditing && !savingSongRef.current) {
             const attachments = song.attachments || [];
             const plusOneList = attachments.filter((a) => a.category === 'plus_one');
             const minusOneList = attachments.filter((a) => a.category === 'minus_one' || !a.category);
-            const hasLegacyMinusOne = Boolean(song.minusOneLink && !attachments.some((a) => (a.urlOrData || a.url) === song.minusOneLink));
+            const hasLegacyMinusOne = Boolean(song.minusOneLink && !attachments.some((a) => isSameTrackLink(a.urlOrData || a.url, song.minusOneLink)));
             const totalTrackCount = attachments.length + (hasLegacyMinusOne ? 1 : 0);
             const hasAttachments = totalTrackCount > 0;
             const isMenuOpen = openMenuSongId === song.id;
@@ -1711,13 +1711,13 @@ if (isEditing && !savingSongRef.current) {
                         )}
 
                         {/* Minus One (-1) Section */}
-                        {(minusOneList.length > 0 || song.minusOneLink) && (
+                        {(minusOneList.length > 0 || hasLegacyMinusOne) && (
                           <div className="space-y-2">
                             <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 block">
                               Minus One (-1)
                             </span>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              {song.minusOneLink && (
+                              {hasLegacyMinusOne && (
                                 <div
                                   onClick={() =>
                                     setActiveMedia({
