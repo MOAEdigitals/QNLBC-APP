@@ -59,12 +59,16 @@ test('setlistDuties lists every future presider and song leader assignment, soon
     { id: 'dec', date: '2026-12-13', type: 'sunday', presider: 'Marius', sundaySchool: { songLeader: 'Ana', songs: [] } },
     { id: 'pm', date: '2026-12-16', type: 'prayer_meeting', program: { songLeader: 'marius', songs: [] } },
     { id: 'other', date: '2026-12-20', presider: 'Ben' },
+    { id: 'titled', date: '2027-01-17', type: 'sunday', title: 'Sunday Service', presider: 'Marius' },
+    { id: 'special', date: '2027-01-24', type: 'sunday', title: 'Church Anniversary', presider: 'Marius' },
   ];
   const duties = setlistDuties(setlists, ['Marius'], '2026-12-10');
   assert.deepEqual(duties.map(duty => [duty.setlistId, duty.roles.join(', '), duty.label]), [
-    ['dec', 'Presider', 'Sunday service'],
+    ['dec', 'Presider', ''],
     ['pm', 'Program song leader', 'Prayer meeting'],
-    ['jan', 'Worship song leader', 'Sunday service'],
+    ['jan', 'Worship song leader', ''],
+    ['titled', 'Presider', ''],
+    ['special', 'Presider', 'Church Anniversary'],
   ]);
 });
 
