@@ -16,6 +16,8 @@ import { supabase } from '../supabase';
 import { saveAppSettings } from '../services/supabaseData';
 import { compareTracksFirst } from '../utils/songTracks';
 import { isMissingLyrics } from '../utils/missingLyrics';
+import { letterTargets, loadSongSort, saveSongSort, songGroupLabel, sortSongs, SONG_SORT_OPTIONS, type SongSortMode } from '../utils/songSort';
+import { LetterStrip } from './LetterStrip';
 import { useBackLayer } from '../hooks/useBackLayer';
 import { LyricsScreenAwake } from './LyricsScreenAwake';
 import { useHeaderSearch } from './HeaderSearch';
@@ -39,7 +41,6 @@ import {
   Paperclip,
   Trash2,
   Edit3,
-  FileText,
   X,
   CalendarPlus,
   Type,
@@ -83,17 +84,8 @@ export const VALID_SONG_CATEGORIES = ['Hymn', 'Special', 'Contemporary', 'Choir'
 export type SongCategory = string;
 const SONG_PAGE_SIZE = 80;
 const NO_LYRICS_FILTER = 'no-lyrics';
-type SongSortMode = 'tracks-first' | 'alpha-asc' | 'alpha-desc' | 'recently-sung' | 'least-recently-sung' | 'recently-added';
-
-let sessionSongSort: SongSortMode = 'alpha-asc';
-const SONG_SORT_OPTIONS: Array<{ value: SongSortMode; label: string; shortLabel: string }> = [
-  { value: 'alpha-asc', label: 'Title: A–Z', shortLabel: 'A–Z' },
-  { value: 'alpha-desc', label: 'Title: Z–A', shortLabel: 'Z–A' },
-  { value: 'tracks-first', label: 'Attached tracks first', shortLabel: 'Tracks first' },
-  { value: 'recently-sung', label: 'Recently Sung', shortLabel: 'Recently Sung' },
-  { value: 'least-recently-sung', label: 'Not Sung Recently', shortLabel: 'Not Sung Recently' },
-  { value: 'recently-added', label: 'Recently Added', shortLabel: 'Recently Added' },
-];
+// Songs kept above the letter jumped to, so scrolling up a little still shows what comes before it.
+const SONGS_BEFORE_JUMP = 20;
 
 export function getSongCategories(song: Song): SongCategory[] {
   if (Array.isArray(song.categories) && song.categories.length > 0) {
@@ -201,7 +193,8 @@ export const SongsTab: React.FC<SongsTabProps> = ({
   const scrollToSearchResults = useSearchResultsScroll(searchQuery, deferredSearchQuery);
   useHeaderSearch({ value: searchQuery, onChange: setSearchQuery, onOpen: scrollToSearchResults, placeholder: 'Search title, artist, or lyrics', label: 'Search songs' });
   const [visibleResultCount, setVisibleResultCount] = useState(SONG_PAGE_SIZE);
-  const [sortMode, setSortMode] = useState<SongSortMode>(sessionSongSort);
+  const [firstVisibleResult, setFirstVisibleResult] = useState(0);
+  const [sortMode, setSortMode] = useState<SongSortMode>(() => loadSongSort(userId));
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const sortMenuRef = useRef<HTMLDivElement>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -635,46 +628,15 @@ if (isEditing && !savingSongRef.current) {
     copyIndicatorTimer.current=setTimeout(() => setCopiedSongId(null),2500);
   };
 
-  useEffect(() => { sessionSongSort = sortMode; }, [sortMode]);
-
   // Fast O(1) cached usage map
   const usageMap = useMemo(() => buildSongUsageMap(setlists), [setlists]);
 
 
 
-  // Sort usage-based options by the last date a song was actually sung in a past setlist.
-  const sortedSongs = useMemo(() => {
-    return [...songs].sort((a, b) => {
-      if (sortMode === 'tracks-first') {
-        return compareTracksFirst(a, b);
-      }
-      if (sortMode === 'recently-sung' || sortMode === 'least-recently-sung') {
-        const historyA = getSongUsageHistoryFromMap(a.title, usageMap);
-        const historyB = getSongUsageHistoryFromMap(b.title, usageMap);
-        const dateA = historyA.lastDate || '';
-        const dateB = historyB.lastDate || '';
-
-        if (sortMode === 'recently-sung') {
-          if (dateA && !dateB) return -1;
-          if (!dateA && dateB) return 1;
-          if (dateA && dateB && dateA !== dateB) return dateB.localeCompare(dateA);
-        } else {
-          if (!dateA && dateB) return -1;
-          if (dateA && !dateB) return 1;
-          if (dateA && dateB && dateA !== dateB) return dateA.localeCompare(dateB);
-        }
-        return a.title.localeCompare(b.title);
-      }
-      if (sortMode === 'recently-added') {
-        const dateA = a.createdAt || '';
-        const dateB = b.createdAt || '';
-        return dateB.localeCompare(dateA) || a.title.localeCompare(b.title);
-      }
-      return sortMode === 'alpha-desc'
-        ? b.title.localeCompare(a.title)
-        : a.title.localeCompare(b.title);
-    });
-  }, [songs, sortMode, usageMap]);
+  const sortedSongs = useMemo(
+    () => sortSongs(songs, sortMode, song => getSongUsageHistoryFromMap(song.title, usageMap)),
+    [songs, sortMode, usageMap],
+  );
 
   // Category counts across library (multi-category compatible)
   const categoryCounts = useMemo(() => {
@@ -782,16 +744,59 @@ if (isEditing && !savingSongRef.current) {
 
   useEffect(() => {
     setVisibleResultCount(SONG_PAGE_SIZE);
+    setFirstVisibleResult(0);
   }, [deferredSearchQuery, categoryFilter, sortMode]);
 
   const visibleSongSearchResults = useMemo(() => {
-    const visible = songSearchResults.slice(0, visibleResultCount);
+    const visible = songSearchResults.slice(firstVisibleResult, firstVisibleResult + visibleResultCount);
     if (selectedSongId && !visible.some((result) => result.song.id === selectedSongId)) {
       const selectedResult = songSearchResults.find((result) => result.song.id === selectedSongId);
       if (selectedResult) visible.push(selectedResult);
     }
     return visible;
-  }, [songSearchResults, visibleResultCount, selectedSongId]);
+  }, [songSearchResults, firstVisibleResult, visibleResultCount, selectedSongId]);
+
+  // A to Z beside the list. Jumping moves the rendered part of the list instead of adding every song before the letter.
+  const isAlphabetical = (sortMode === 'alpha-asc' || sortMode === 'alpha-desc') && !deferredSearchQuery.trim();
+  const hasLetterStrip = isAlphabetical && songSearchResults.length > 30;
+  const letters = useMemo(
+    () => hasLetterStrip ? letterTargets(songSearchResults.map(result => result.song.title), sortMode === 'alpha-desc') : [],
+    [hasLetterStrip, songSearchResults, sortMode],
+  );
+  const [letterJump, setLetterJump] = useState<{ songId: string } | null>(null);
+  const jumpToResult = (index: number) => {
+    const target = songSearchResults[index];
+    if (!target) return;
+    if (index < firstVisibleResult || index >= firstVisibleResult + visibleResultCount - SONGS_BEFORE_JUMP) {
+      setFirstVisibleResult(Math.max(0, index - SONGS_BEFORE_JUMP));
+      setVisibleResultCount(SONG_PAGE_SIZE);
+    }
+    setLetterJump({ songId: target.song.id });
+  };
+  useLayoutEffect(() => {
+    if (!letterJump) return;
+    const card = document.getElementById(`song-card-${letterJump.songId}`);
+    const target = card?.previousElementSibling?.hasAttribute('data-song-group') ? card.previousElementSibling : card;
+    if (!target) return;
+    const headerHeight = document.querySelector('[data-app-header]')?.getBoundingClientRect().height ?? 56;
+    window.scrollTo({ top: Math.max(0, window.scrollY + target.getBoundingClientRect().top - headerHeight - 8), behavior: 'instant' });
+  }, [letterJump]);
+
+  // Earlier songs are added above the ones on screen, which must not move.
+  const earlierAnchorRef = useRef<{ id: string; top: number } | null>(null);
+  const showEarlierSongs = () => {
+    const first = visibleSongSearchResults[0] && document.getElementById(`song-card-${visibleSongSearchResults[0].song.id}`);
+    if (first) earlierAnchorRef.current = { id: first.id, top: first.getBoundingClientRect().top };
+    const start = Math.max(0, firstVisibleResult - SONG_PAGE_SIZE);
+    setVisibleResultCount(count => count + firstVisibleResult - start);
+    setFirstVisibleResult(start);
+  };
+  useLayoutEffect(() => {
+    const anchor = earlierAnchorRef.current;
+    earlierAnchorRef.current = null;
+    const card = anchor && document.getElementById(anchor.id);
+    if (card) window.scrollBy({ top: card.getBoundingClientRect().top - anchor.top, behavior: 'instant' });
+  }, [firstVisibleResult]);
 
   useLayoutEffect(() => {
     const songId = pendingInstantSongIdRef.current;
@@ -1204,19 +1209,6 @@ if (isEditing && !savingSongRef.current) {
       </form>}
       {categoryError && <p role="alert" className="text-red-600">{categoryError}</p>}
 
-      {/* Its own row: one more category pill would squeeze the labels on phones. */}
-      {showMissingLyrics && (
-        <button type="button" aria-pressed={categoryFilter === NO_LYRICS_FILTER}
-          onClick={() => setCategoryFilter(categoryFilter === NO_LYRICS_FILTER ? 'all' : NO_LYRICS_FILTER)}
-          className="ui-category-pill flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold transition-colors cursor-pointer select-none">
-          <FileText aria-hidden="true" className="size-4 shrink-0" />
-          <span className="min-w-0 flex-1">
-            {categoryCounts.missingLyrics === 0 ? 'No songs left without lyrics' : categoryCounts.missingLyrics === 1 ? '1 song has no lyrics yet' : `${categoryCounts.missingLyrics} songs have no lyrics yet`}
-          </span>
-          <span className="shrink-0 text-xs">{categoryFilter === NO_LYRICS_FILTER ? 'Show all' : 'Show'}</span>
-        </button>
-      )}
-
       {/* Song list header with one compact sort menu */}
       <div className="flex items-center justify-between gap-2 px-1">
         <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
@@ -1252,15 +1244,18 @@ if (isEditing && !savingSongRef.current) {
               role="menu"
               className="ui-sheet-options"
             >
-              {SONG_SORT_OPTIONS.map((option) => (
+              {SONG_SORT_OPTIONS.map((option, index) => (<React.Fragment key={option.value}>
+                {option.group !== SONG_SORT_OPTIONS[index - 1]?.group && (
+                  <p className="px-1 pb-1 pt-3 text-xs font-bold text-slate-500 first:pt-0 dark:text-slate-400">{option.group}</p>
+                )}
                 <button
-                  key={option.value}
                   type="button"
                   role="menuitemradio"
                   aria-checked={sortMode === option.value}
                   data-sheet-focus={sortMode === option.value || undefined}
                   onClick={() => {
                     setSortMode(option.value);
+                    saveSongSort(option.value, userId);
                     setIsSortMenuOpen(false);
                   }}
                   className={`w-full px-3 py-2 rounded-lg flex items-center justify-between gap-3 text-left text-sm transition-colors ${
@@ -1269,10 +1264,30 @@ if (isEditing && !savingSongRef.current) {
                       : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
-                  <span>{option.label}</span>
+                  <span>{option.shortLabel}</span>
                   {sortMode === option.value && <Check className="w-4 h-4 shrink-0" />}
                 </button>
-              ))}
+              </React.Fragment>))}
+              {showMissingLyrics && <>
+                <p className="px-1 pb-1 pt-3 text-xs font-bold text-slate-500 dark:text-slate-400">Show only</p>
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={categoryFilter === NO_LYRICS_FILTER}
+                  onClick={() => {
+                    setCategoryFilter(categoryFilter === NO_LYRICS_FILTER ? 'all' : NO_LYRICS_FILTER);
+                    setIsSortMenuOpen(false);
+                  }}
+                  className={`w-full px-3 py-2 rounded-lg flex items-center justify-between gap-3 text-left text-sm transition-colors ${
+                    categoryFilter === NO_LYRICS_FILTER
+                      ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-semibold'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span>No lyrics ({categoryCounts.missingLyrics})</span>
+                  {categoryFilter === NO_LYRICS_FILTER && <Check className="w-4 h-4 shrink-0" />}
+                </button>
+              </>}
             </div>
           </BottomSheet>
         </div>
@@ -1286,8 +1301,15 @@ if (isEditing && !savingSongRef.current) {
             : <>No songs found matching "{searchQuery}".</>}
         </div>
       ) : (
-        <KeepReadingPlace songId={selectedSongId}><div className="space-y-3" style={{ overflowAnchor: 'none' }}>
-          {visibleSongSearchResults.map((result) => {
+        <KeepReadingPlace songId={selectedSongId}><div className={`space-y-3 ${hasLetterStrip ? 'pr-2' : ''}`} style={{ overflowAnchor: 'none' }}>
+          {hasLetterStrip && !selectedSongId && <LetterStrip letters={letters} onPick={jumpToResult} />}
+          {firstVisibleResult > 0 && (
+            <button type="button" onClick={showEarlierSongs}
+              className="w-full py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+              Show earlier songs ({firstVisibleResult})
+            </button>
+          )}
+          {visibleSongSearchResults.map((result, position) => {
             const { song, history, matchedField, lyricSnippet } = result;
             const isSelected = selectedSongId === song.id;
             const attachments = song.attachments || [];
@@ -1298,10 +1320,14 @@ if (isEditing && !savingSongRef.current) {
             const hasAttachments = totalTrackCount > 0;
             const isMenuOpen = openMenuSongId === song.id;
             const upcomingSchedule = getUpcomingSongSchedule(song, setlists);
+            const groupLabel = (entry?: typeof result) => entry && !deferredSearchQuery.trim()
+              ? songGroupLabel(entry.song.title, entry.history.lastDate, sortMode) : null;
+            const group = groupLabel(result);
+            const startsGroup = group !== null && group !== groupLabel(visibleSongSearchResults[position - 1]);
 
-            return (
+            return (<React.Fragment key={song.id}>
+              {startsGroup && <h3 data-song-group={group} className="px-1 pt-1 text-sm font-extrabold text-blue-700 dark:text-blue-300">{group}</h3>}
               <div
-                key={song.id}
                 id={`song-card-${song.id}`}
                 ref={isSelected ? expandedItemRef : null}
                 className={`rounded-2xl transition-colors border overflow-hidden ${
@@ -1357,11 +1383,13 @@ if (isEditing && !savingSongRef.current) {
                     <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 flex-wrap mt-0.5">
                       {song.artist && <span className="truncate">{song.artist}</span>}
                       {song.artist && <span className="opacity-30">•</span>}
-                      {upcomingSchedule ? (
+                      {sortMode === 'most-sung' && history.sungCount > 0 ? (
+                        <span className="text-slate-400 dark:text-slate-500 text-[11px]">Sung {history.sungCount} {history.sungCount === 1 ? 'time' : 'times'}</span>
+                      ) : upcomingSchedule ? (
                         <span className="text-slate-400 dark:text-slate-500 text-[11px]">Currently scheduled · {formatDateStr(upcomingSchedule.date)}</span>
                       ) : history.relativeTimeAgo ? (
                         <span className="text-slate-400 dark:text-slate-500 flex items-center gap-1 text-[11px]">
-                          <Clock className="w-3 h-3" />Last sung: {history.relativeTimeAgo}
+                          <Clock className="w-3 h-3" />Last sung: {sortMode === 'recently-sung' || sortMode === 'least-recently-sung' ? history.formattedLastDate : history.relativeTimeAgo}
                         </span>
                       ) : (
                         <span className="text-slate-400 dark:text-slate-500 text-[11px]">Not scheduled yet</span>
@@ -1827,15 +1855,15 @@ if (isEditing && !savingSongRef.current) {
                     </div>
                   </div></SongExpansion>}
               </div>
-            );
+            </React.Fragment>);
           })}
-          {visibleResultCount < songSearchResults.length && (
+          {firstVisibleResult + visibleResultCount < songSearchResults.length && (
             <button
               type="button"
               onClick={() => setVisibleResultCount((count) => count + SONG_PAGE_SIZE)}
               className="w-full py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
             >
-              Show more songs ({songSearchResults.length - visibleResultCount} remaining)
+              Show more songs ({songSearchResults.length - firstVisibleResult - visibleResultCount} remaining)
             </button>
           )}
         </div></KeepReadingPlace>

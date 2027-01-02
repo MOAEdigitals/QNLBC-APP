@@ -271,6 +271,8 @@ export interface SongUsageHistory {
   isRecent: boolean; // Kept for type compatibility
   isInCooldown: boolean; // 1-week allowance rule (sung within 7 days or scheduled within 7 days)
   cooldownMessage?: string;
+  /** Times sung in past lineups; totalCount also includes upcoming ones. */
+  sungCount: number;
   totalCount: number;
   recentSetlistDate?: string;
   upcomingDate?: string | null;
@@ -383,6 +385,7 @@ export function getSongUsageHistoryFromMap(
       relativeTimeAgo: null,
       isRecent: false,
       isInCooldown: false,
+      sungCount: 0,
       totalCount: 0,
     };
   }
@@ -456,6 +459,7 @@ export function getSongUsageHistoryFromMap(
     isRecent: false, // Disabling generic "sung recently" warning badge in favor of clean last sung history
     isInCooldown,
     cooldownMessage,
+    sungCount: pastDates.length,
     totalCount: allDates.length,
     recentSetlistDate: lastDate || upcomingDate || undefined,
     upcomingDate,
@@ -473,6 +477,7 @@ export function getSongUsageHistory(songTitleOrId: string, setlists: Setlist[]):
       relativeTimeAgo: null,
       isRecent: false,
       isInCooldown: false,
+      sungCount: 0,
       totalCount: 0,
     };
   }
