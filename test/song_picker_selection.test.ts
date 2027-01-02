@@ -8,6 +8,7 @@ import { JSDOM } from 'jsdom';
 import ts from 'typescript';
 import * as search from '../src/utils/songSearch.ts';
 import * as tracks from '../src/utils/songTracks.ts';
+import * as songSort from '../src/utils/songSort.ts';
 
 test('searched songs select on a fresh tap after scrolling; drags, cancellations and duplicate clicks do not select', async () => {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
@@ -21,7 +22,7 @@ test('searched songs select on a fresh tap after scrolling; drags, cancellations
   const exports: any = {}; const ui = createUiTestLoader(dom, React);
   runInNewContext(ts.transpileModule(fs.readFileSync('src/components/AutofillInput.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText, {
     exports, window: dom.window, document: dom.window.document, CustomEvent: dom.window.CustomEvent, ResizeObserver: NoResize, setTimeout, clearTimeout,
-    require: (name: string) => (name.endsWith('BottomSheet') || name.endsWith('useModalFocus')) ? ui(name) : name.includes('songSearch') ? search : name.includes('songTracks') ? tracks : name.includes('pickerPlacement') ? { pickerPlacement: () => ({ top: 100, maxHeight: 300 }) } : name.includes('useBackLayer') ? { useBackLayer() {} } : require(name),
+    require: (name: string) => (name.endsWith('BottomSheet') || name.endsWith('useModalFocus')) ? ui(name) : name.includes('songSearch') ? search : name.includes('songTracks') ? tracks : name.includes('songSort') ? songSort : name.includes('pickerPlacement') ? { pickerPlacement: () => ({ top: 100, maxHeight: 300 }) } : name.includes('useBackLayer') ? { useBackLayer() {} } : require(name),
   });
   const root = createRoot(document.getElementById('root'));
   const selected: string[] = [];
@@ -77,9 +78,9 @@ test('searched songs select on a fresh tap after scrolling; drags, cancellations
     await act(() => document.querySelector('.ui-bottom-sheet-backdrop')!.dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true })));
     assert.equal(document.querySelector('[role="menu"]'), null, 'outside pointer closes sort menu while leaving picker open');
     async function sortBy(value: string, firstTitle: string) {
-      const labels: Record<string, string> = { az: 'Title: A–Z', za: 'Title: Z–A', 'tracks-first': 'Attached tracks first', 'recently-added': 'Recently Added', 'recently-sung': 'Recently Sung', 'least-recently-sung': 'Not Sung Recently', relevance: 'Relevance' };
+      const labels: Record<string, string> = { az: 'Title: A–Z', za: 'Title: Z–A', 'tracks-first': 'Attached tracks first', 'recently-added': 'Recently added', 'most-sung': 'Most sung', 'recently-sung': 'Recently sung', 'least-recently-sung': 'Not sung recently', relevance: 'Relevance' };
       await act(() => document.querySelector<HTMLButtonElement>('[aria-label^="Sort songs:"]')!.click());
-      assert.equal(document.querySelectorAll('[role="menuitemradio"]').length, 7, 'all six library sorts plus relevance are offered');
+      assert.equal(document.querySelectorAll('[role="menuitemradio"]').length, 8, 'all seven library sorts plus relevance are offered');
       const option = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find(button => button.textContent === labels[value])!;
       await act(() => option.click());
       assert.equal(document.querySelector('[role="menu"]'), null);
@@ -90,7 +91,9 @@ test('searched songs select on a fresh tap after scrolling; drags, cancellations
     await sortBy('tracks-first', 'Zulu Grace');
     await sortBy('recently-added', 'Alpha Grace');
     await sortBy('recently-sung', 'Zulu Grace');
-    await sortBy('least-recently-sung', 'Alpha Grace');
+    // The never-sung Alpha Grace stays behind songs that were sung, as in the Songs tab.
+    await sortBy('least-recently-sung', 'Amazing Grace');
+    await sortBy('most-sung', 'Zulu Grace');
     const filter = (label: string) => [...document.querySelectorAll('button')].find(button => button.textContent === label)!;
     await act(() => filter('Uncategorized').click());
     assert.equal(titles().length, 1, 'only uncategorized songs match the filter');

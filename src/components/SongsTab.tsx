@@ -15,6 +15,9 @@ import { scheduledSongMedia, type SongNavigationRequest } from '../utils/songMed
 import { supabase } from '../supabase';
 import { saveAppSettings } from '../services/supabaseData';
 import { compareTracksFirst } from '../utils/songTracks';
+import { isMissingLyrics } from '../utils/missingLyrics';
+import { letterTargets, loadSongSort, saveSongSort, songGroupLabel, sortSongs, SONG_SORT_OPTIONS, type SongSortMode } from '../utils/songSort';
+import { LetterStrip } from './LetterStrip';
 import { useBackLayer } from '../hooks/useBackLayer';
 import { LyricsScreenAwake } from './LyricsScreenAwake';
 import { useHeaderSearch } from './HeaderSearch';
@@ -80,17 +83,9 @@ import { KeepReadingPlace } from './KeepReadingPlace';
 export const VALID_SONG_CATEGORIES = ['Hymn', 'Special', 'Contemporary', 'Choir', 'Tagalog'] as const;
 export type SongCategory = string;
 const SONG_PAGE_SIZE = 80;
-type SongSortMode = 'tracks-first' | 'alpha-asc' | 'alpha-desc' | 'recently-sung' | 'least-recently-sung' | 'recently-added';
-
-let sessionSongSort: SongSortMode = 'alpha-asc';
-const SONG_SORT_OPTIONS: Array<{ value: SongSortMode; label: string; shortLabel: string }> = [
-  { value: 'alpha-asc', label: 'Title: A–Z', shortLabel: 'A–Z' },
-  { value: 'alpha-desc', label: 'Title: Z–A', shortLabel: 'Z–A' },
-  { value: 'tracks-first', label: 'Attached tracks first', shortLabel: 'Tracks first' },
-  { value: 'recently-sung', label: 'Recently Sung', shortLabel: 'Recently Sung' },
-  { value: 'least-recently-sung', label: 'Not Sung Recently', shortLabel: 'Not Sung Recently' },
-  { value: 'recently-added', label: 'Recently Added', shortLabel: 'Recently Added' },
-];
+const NO_LYRICS_FILTER = 'no-lyrics';
+// Songs kept above the letter jumped to, so scrolling up a little still shows what comes before it.
+const SONGS_BEFORE_JUMP = 20;
 
 export function getSongCategories(song: Song): SongCategory[] {
   if (Array.isArray(song.categories) && song.categories.length > 0) {
@@ -198,7 +193,8 @@ export const SongsTab: React.FC<SongsTabProps> = ({
   const scrollToSearchResults = useSearchResultsScroll(searchQuery, deferredSearchQuery);
   useHeaderSearch({ value: searchQuery, onChange: setSearchQuery, onOpen: scrollToSearchResults, placeholder: 'Search title, artist, or lyrics', label: 'Search songs' });
   const [visibleResultCount, setVisibleResultCount] = useState(SONG_PAGE_SIZE);
-  const [sortMode, setSortMode] = useState<SongSortMode>(sessionSongSort);
+  const [firstVisibleResult, setFirstVisibleResult] = useState(0);
+  const [sortMode, setSortMode] = useState<SongSortMode>(() => loadSongSort(userId));
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const sortMenuRef = useRef<HTMLDivElement>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -223,7 +219,7 @@ export const SongsTab: React.FC<SongsTabProps> = ({
     if (readOnly) return;
     const name = newCategory?.trim();
     if (!name || categoryLock.current) return;
-    if (['all', 'starred', 'uncategorized', ...allCategories.map(value => value.toLowerCase())].includes(name.toLowerCase()) || name.includes(',')) {
+    if (['all', 'starred', 'uncategorized', 'no lyrics', NO_LYRICS_FILTER, ...allCategories.map(value => value.toLowerCase())].includes(name.toLowerCase()) || name.includes(',')) {
       setCategoryError('Choose a new category name without commas.'); return;
     }
     categoryLock.current = true; setSavingCategory(true); setCategoryError('');
@@ -234,7 +230,7 @@ export const SongsTab: React.FC<SongsTabProps> = ({
     finally { categoryLock.current = false; setSavingCategory(false); }
   };
   const [isEditing, setIsEditing] = useState(false);
-  const [focusAbout, setFocusAbout] = useState(false);
+  const [editFocus, setEditFocus] = useState<'about' | 'lyrics' | null>(null);
   const [editingSong, setEditingSong] = useState<Partial<Song> | null>(null);
   const [isSavingSong, setIsSavingSong] = useState(false);
   const savingSongRef = useRef(false);
@@ -632,46 +628,15 @@ if (isEditing && !savingSongRef.current) {
     copyIndicatorTimer.current=setTimeout(() => setCopiedSongId(null),2500);
   };
 
-  useEffect(() => { sessionSongSort = sortMode; }, [sortMode]);
-
   // Fast O(1) cached usage map
   const usageMap = useMemo(() => buildSongUsageMap(setlists), [setlists]);
 
 
 
-  // Sort usage-based options by the last date a song was actually sung in a past setlist.
-  const sortedSongs = useMemo(() => {
-    return [...songs].sort((a, b) => {
-      if (sortMode === 'tracks-first') {
-        return compareTracksFirst(a, b);
-      }
-      if (sortMode === 'recently-sung' || sortMode === 'least-recently-sung') {
-        const historyA = getSongUsageHistoryFromMap(a.title, usageMap);
-        const historyB = getSongUsageHistoryFromMap(b.title, usageMap);
-        const dateA = historyA.lastDate || '';
-        const dateB = historyB.lastDate || '';
-
-        if (sortMode === 'recently-sung') {
-          if (dateA && !dateB) return -1;
-          if (!dateA && dateB) return 1;
-          if (dateA && dateB && dateA !== dateB) return dateB.localeCompare(dateA);
-        } else {
-          if (!dateA && dateB) return -1;
-          if (dateA && !dateB) return 1;
-          if (dateA && dateB && dateA !== dateB) return dateA.localeCompare(dateB);
-        }
-        return a.title.localeCompare(b.title);
-      }
-      if (sortMode === 'recently-added') {
-        const dateA = a.createdAt || '';
-        const dateB = b.createdAt || '';
-        return dateB.localeCompare(dateA) || a.title.localeCompare(b.title);
-      }
-      return sortMode === 'alpha-desc'
-        ? b.title.localeCompare(a.title)
-        : a.title.localeCompare(b.title);
-    });
-  }, [songs, sortMode, usageMap]);
+  const sortedSongs = useMemo(
+    () => sortSongs(songs, sortMode, song => getSongUsageHistoryFromMap(song.title, usageMap)),
+    [songs, sortMode, usageMap],
+  );
 
   // Category counts across library (multi-category compatible)
   const categoryCounts = useMemo(() => {
@@ -682,6 +647,7 @@ if (isEditing && !savingSongRef.current) {
     let tagalog = 0;
     let uncategorized = 0;
     let starred = 0;
+    let missingLyrics = 0;
     for (const s of songs) {
       const cats = getSongCategories(s);
       if (cats.includes('Hymn')) hymn++;
@@ -691,12 +657,15 @@ if (isEditing && !savingSongRef.current) {
       if (cats.includes('Tagalog')) tagalog++;
       if (cats.length === 0) uncategorized++;
       if (s.isStarred || (s as any).starred) starred++;
+      if (isMissingLyrics(s)) missingLyrics++;
     }
-    return { Hymn: hymn, Special: special, Contemporary: contemporary, Choir: choir, Tagalog: tagalog, uncategorized, starred };
+    return { Hymn: hymn, Special: special, Contemporary: contemporary, Choir: choir, Tagalog: tagalog, uncategorized, starred, missingLyrics };
   }, [songs]);
 
   const categoryBarRef = useRef<HTMLDivElement>(null);
   const hasUncategorized = categoryCounts.uncategorized > 0;
+  // A to-do list for members who can edit songs. Stays while it is open, so saving the last missing song does not hide the way back.
+  const showMissingLyrics = canEdit && categoryCounts.missingLyrics > 0 || categoryFilter === NO_LYRICS_FILTER;
   useLayoutEffect(() => {
     const bar = categoryBarRef.current;
     if (!bar) return;
@@ -738,6 +707,7 @@ if (isEditing && !savingSongRef.current) {
     if (categoryFilter === 'Starred') {
       return sortedSongs.filter((s) => Boolean(s.isStarred || (s as any).starred));
     }
+    if (categoryFilter === NO_LYRICS_FILTER) return sortedSongs.filter(isMissingLyrics);
     if (categoryFilter === 'uncategorized') {
       return sortedSongs.filter((s) => getSongCategories(s).length === 0);
     }
@@ -774,16 +744,59 @@ if (isEditing && !savingSongRef.current) {
 
   useEffect(() => {
     setVisibleResultCount(SONG_PAGE_SIZE);
+    setFirstVisibleResult(0);
   }, [deferredSearchQuery, categoryFilter, sortMode]);
 
   const visibleSongSearchResults = useMemo(() => {
-    const visible = songSearchResults.slice(0, visibleResultCount);
+    const visible = songSearchResults.slice(firstVisibleResult, firstVisibleResult + visibleResultCount);
     if (selectedSongId && !visible.some((result) => result.song.id === selectedSongId)) {
       const selectedResult = songSearchResults.find((result) => result.song.id === selectedSongId);
       if (selectedResult) visible.push(selectedResult);
     }
     return visible;
-  }, [songSearchResults, visibleResultCount, selectedSongId]);
+  }, [songSearchResults, firstVisibleResult, visibleResultCount, selectedSongId]);
+
+  // A to Z beside the list. Jumping moves the rendered part of the list instead of adding every song before the letter.
+  const isAlphabetical = (sortMode === 'alpha-asc' || sortMode === 'alpha-desc') && !deferredSearchQuery.trim();
+  const hasLetterStrip = isAlphabetical && songSearchResults.length > 30;
+  const letters = useMemo(
+    () => hasLetterStrip ? letterTargets(songSearchResults.map(result => result.song.title), sortMode === 'alpha-desc') : [],
+    [hasLetterStrip, songSearchResults, sortMode],
+  );
+  const [letterJump, setLetterJump] = useState<{ songId: string } | null>(null);
+  const jumpToResult = (index: number) => {
+    const target = songSearchResults[index];
+    if (!target) return;
+    if (index < firstVisibleResult || index >= firstVisibleResult + visibleResultCount - SONGS_BEFORE_JUMP) {
+      setFirstVisibleResult(Math.max(0, index - SONGS_BEFORE_JUMP));
+      setVisibleResultCount(SONG_PAGE_SIZE);
+    }
+    setLetterJump({ songId: target.song.id });
+  };
+  useLayoutEffect(() => {
+    if (!letterJump) return;
+    const card = document.getElementById(`song-card-${letterJump.songId}`);
+    const target = card?.previousElementSibling?.hasAttribute('data-song-group') ? card.previousElementSibling : card;
+    if (!target) return;
+    const headerHeight = document.querySelector('[data-app-header]')?.getBoundingClientRect().height ?? 56;
+    window.scrollTo({ top: Math.max(0, window.scrollY + target.getBoundingClientRect().top - headerHeight - 8), behavior: 'instant' });
+  }, [letterJump]);
+
+  // Earlier songs are added above the ones on screen, which must not move.
+  const earlierAnchorRef = useRef<{ id: string; top: number } | null>(null);
+  const showEarlierSongs = () => {
+    const first = visibleSongSearchResults[0] && document.getElementById(`song-card-${visibleSongSearchResults[0].song.id}`);
+    if (first) earlierAnchorRef.current = { id: first.id, top: first.getBoundingClientRect().top };
+    const start = Math.max(0, firstVisibleResult - SONG_PAGE_SIZE);
+    setVisibleResultCount(count => count + firstVisibleResult - start);
+    setFirstVisibleResult(start);
+  };
+  useLayoutEffect(() => {
+    const anchor = earlierAnchorRef.current;
+    earlierAnchorRef.current = null;
+    const card = anchor && document.getElementById(anchor.id);
+    if (card) window.scrollBy({ top: card.getBoundingClientRect().top - anchor.top, behavior: 'instant' });
+  }, [firstVisibleResult]);
 
   useLayoutEffect(() => {
     const songId = pendingInstantSongIdRef.current;
@@ -807,7 +820,7 @@ if (isEditing && !savingSongRef.current) {
   const newestUpcomingSetlist = upcomingSetlists.length > 0 ? upcomingSetlists[0] : null;
 
   const handleStartCreateSong = () => {
-    setFocusAbout(false);
+    setEditFocus(null);
     setEditingSong({
       id: generateUUID(),
       title: '',
@@ -819,9 +832,9 @@ if (isEditing && !savingSongRef.current) {
     setIsEditing(true);
   };
 
-  const handleStartEditSong = (song: Song, e?: React.MouseEvent, focusAbout = false) => {
+  const handleStartEditSong = (song: Song, e?: React.MouseEvent, focus: 'about' | 'lyrics' | null = null) => {
     if (e) e.stopPropagation();
-    setFocusAbout(focusAbout);
+    setEditFocus(focus);
     setOpenMenuSongId(null);
     setEditingSong(JSON.parse(JSON.stringify(song)));
     setIsEditing(true);
@@ -897,7 +910,9 @@ if (isEditing && !savingSongRef.current) {
       setActiveMedia(null);
       revealSong(savedSong.id);
     } else {
-      setSelectedSongId(wasAlreadySelected ? savedSong.id : null);
+      // A song leaves the No lyrics list once it has lyrics, so it cannot stay open there.
+      const leftList = categoryFilter === NO_LYRICS_FILTER && !isMissingLyrics(savedSong);
+      setSelectedSongId(wasAlreadySelected && !leftList ? savedSong.id : null);
     }
   };
 
@@ -1201,6 +1216,8 @@ if (isEditing && !savingSongRef.current) {
             ? 'All Songs'
             : categoryFilter === 'Starred'
             ? 'Starred Songs'
+            : categoryFilter === NO_LYRICS_FILTER
+            ? 'Songs without lyrics'
             : `${categoryFilter} Songs`} ({filteredSongs.length})
         </span>
 
@@ -1227,15 +1244,18 @@ if (isEditing && !savingSongRef.current) {
               role="menu"
               className="ui-sheet-options"
             >
-              {SONG_SORT_OPTIONS.map((option) => (
+              {SONG_SORT_OPTIONS.map((option, index) => (<React.Fragment key={option.value}>
+                {option.group !== SONG_SORT_OPTIONS[index - 1]?.group && (
+                  <p className="px-1 pb-1 pt-3 text-xs font-bold text-slate-500 first:pt-0 dark:text-slate-400">{option.group}</p>
+                )}
                 <button
-                  key={option.value}
                   type="button"
                   role="menuitemradio"
                   aria-checked={sortMode === option.value}
                   data-sheet-focus={sortMode === option.value || undefined}
                   onClick={() => {
                     setSortMode(option.value);
+                    saveSongSort(option.value, userId);
                     setIsSortMenuOpen(false);
                   }}
                   className={`w-full px-3 py-2 rounded-lg flex items-center justify-between gap-3 text-left text-sm transition-colors ${
@@ -1244,10 +1264,30 @@ if (isEditing && !savingSongRef.current) {
                       : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
-                  <span>{option.label}</span>
+                  <span>{option.shortLabel}</span>
                   {sortMode === option.value && <Check className="w-4 h-4 shrink-0" />}
                 </button>
-              ))}
+              </React.Fragment>))}
+              {showMissingLyrics && <>
+                <p className="px-1 pb-1 pt-3 text-xs font-bold text-slate-500 dark:text-slate-400">Show only</p>
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={categoryFilter === NO_LYRICS_FILTER}
+                  onClick={() => {
+                    setCategoryFilter(categoryFilter === NO_LYRICS_FILTER ? 'all' : NO_LYRICS_FILTER);
+                    setIsSortMenuOpen(false);
+                  }}
+                  className={`w-full px-3 py-2 rounded-lg flex items-center justify-between gap-3 text-left text-sm transition-colors ${
+                    categoryFilter === NO_LYRICS_FILTER
+                      ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-semibold'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span>No lyrics ({categoryCounts.missingLyrics})</span>
+                  {categoryFilter === NO_LYRICS_FILTER && <Check className="w-4 h-4 shrink-0" />}
+                </button>
+              </>}
             </div>
           </BottomSheet>
         </div>
@@ -1256,11 +1296,20 @@ if (isEditing && !savingSongRef.current) {
       {/* Songs List with In-Place Accordion Expansion */}
       {songSearchResults.length === 0 ? (
         <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs text-slate-500">
-          No songs found matching "{searchQuery}".
+          {categoryFilter === NO_LYRICS_FILTER && !searchQuery.trim()
+            ? 'Every song has lyrics now.'
+            : <>No songs found matching "{searchQuery}".</>}
         </div>
       ) : (
-        <KeepReadingPlace songId={selectedSongId}><div className="space-y-3" style={{ overflowAnchor: 'none' }}>
-          {visibleSongSearchResults.map((result) => {
+        <KeepReadingPlace songId={selectedSongId}><div className={`space-y-3 ${hasLetterStrip ? 'pr-2' : ''}`} style={{ overflowAnchor: 'none' }}>
+          {hasLetterStrip && !selectedSongId && <LetterStrip letters={letters} onPick={jumpToResult} />}
+          {firstVisibleResult > 0 && (
+            <button type="button" onClick={showEarlierSongs}
+              className="w-full py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+              Show earlier songs ({firstVisibleResult})
+            </button>
+          )}
+          {visibleSongSearchResults.map((result, position) => {
             const { song, history, matchedField, lyricSnippet } = result;
             const isSelected = selectedSongId === song.id;
             const attachments = song.attachments || [];
@@ -1271,10 +1320,14 @@ if (isEditing && !savingSongRef.current) {
             const hasAttachments = totalTrackCount > 0;
             const isMenuOpen = openMenuSongId === song.id;
             const upcomingSchedule = getUpcomingSongSchedule(song, setlists);
+            const groupLabel = (entry?: typeof result) => entry && !deferredSearchQuery.trim()
+              ? songGroupLabel(entry.song.title, entry.history.lastDate, sortMode) : null;
+            const group = groupLabel(result);
+            const startsGroup = group !== null && group !== groupLabel(visibleSongSearchResults[position - 1]);
 
-            return (
+            return (<React.Fragment key={song.id}>
+              {startsGroup && <h3 data-song-group={group} className="px-1 pt-1 text-sm font-extrabold text-blue-700 dark:text-blue-300">{group}</h3>}
               <div
-                key={song.id}
                 id={`song-card-${song.id}`}
                 ref={isSelected ? expandedItemRef : null}
                 className={`rounded-2xl transition-colors border overflow-hidden ${
@@ -1330,11 +1383,13 @@ if (isEditing && !savingSongRef.current) {
                     <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 flex-wrap mt-0.5">
                       {song.artist && <span className="truncate">{song.artist}</span>}
                       {song.artist && <span className="opacity-30">•</span>}
-                      {upcomingSchedule ? (
+                      {sortMode === 'most-sung' && history.sungCount > 0 ? (
+                        <span className="text-slate-400 dark:text-slate-500 text-[11px]">Sung {history.sungCount} {history.sungCount === 1 ? 'time' : 'times'}</span>
+                      ) : upcomingSchedule ? (
                         <span className="text-slate-400 dark:text-slate-500 text-[11px]">Currently scheduled · {formatDateStr(upcomingSchedule.date)}</span>
                       ) : history.relativeTimeAgo ? (
                         <span className="text-slate-400 dark:text-slate-500 flex items-center gap-1 text-[11px]">
-                          <Clock className="w-3 h-3" />Last sung: {history.relativeTimeAgo}
+                          <Clock className="w-3 h-3" />Last sung: {sortMode === 'recently-sung' || sortMode === 'least-recently-sung' ? history.formattedLastDate : history.relativeTimeAgo}
                         </span>
                       ) : (
                         <span className="text-slate-400 dark:text-slate-500 text-[11px]">Not scheduled yet</span>
@@ -1466,7 +1521,7 @@ if (isEditing && !savingSongRef.current) {
                           )}
                         </button>
 
-                        <AboutSong variant="icon" title={song.title} about={song.about} verseEnglish={song.aboutVerseEnglish} onEdit={canEdit && !readOnly ? () => handleStartEditSong(song, undefined, true) : undefined} />
+                        <AboutSong variant="icon" title={song.title} about={song.about} verseEnglish={song.aboutVerseEnglish} onEdit={canEdit && !readOnly ? () => handleStartEditSong(song, undefined, 'about') : undefined} />
 
                         {/* Stage Prompter / Fullscreen Stage View - One Icon Only */}
                         <button
@@ -1546,7 +1601,14 @@ if (isEditing && !savingSongRef.current) {
                       }`}
                     >
                       {song.lyrics || (
-                        <span className="text-slate-400 italic">No lyrics entered yet for this song.</span>
+                        <span className="flex flex-col items-start gap-3 text-base">
+                          <span className="text-slate-400 italic">No lyrics entered yet for this song.</span>
+                          {canEdit && !readOnly && (
+                            <button type="button" onClick={(e) => handleStartEditSong(song, e, 'lyrics')} className="ui-primary">
+                              Add lyrics
+                            </button>
+                          )}
+                        </span>
                       )}
                     </div>
 
@@ -1793,15 +1855,15 @@ if (isEditing && !savingSongRef.current) {
                     </div>
                   </div></SongExpansion>}
               </div>
-            );
+            </React.Fragment>);
           })}
-          {visibleResultCount < songSearchResults.length && (
+          {firstVisibleResult + visibleResultCount < songSearchResults.length && (
             <button
               type="button"
               onClick={() => setVisibleResultCount((count) => count + SONG_PAGE_SIZE)}
               className="w-full py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
             >
-              Show more songs ({songSearchResults.length - visibleResultCount} remaining)
+              Show more songs ({songSearchResults.length - firstVisibleResult - visibleResultCount} remaining)
             </button>
           )}
         </div></KeepReadingPlace>
@@ -2130,7 +2192,7 @@ if (isEditing && !savingSongRef.current) {
                 </label>
                 <AutoGrowTextarea
                   id="song-about-input"
-                  autoFocus={focusAbout}
+                  autoFocus={editFocus === 'about'}
                   name="library_song_about"
                   autoComplete="off"
                   autoCapitalize="sentences"
@@ -2153,7 +2215,7 @@ if (isEditing && !savingSongRef.current) {
                 </div>
                 <AutoGrowTextarea
                   id="song-lyrics-input"
-                  autoFocus={songNavigationTrigger?.repair === 'lyrics'}
+                  autoFocus={editFocus === 'lyrics' || songNavigationTrigger?.repair === 'lyrics'}
                   name="library_song_lyrics"
                   autoComplete="off"
                   autoCorrect="off"
