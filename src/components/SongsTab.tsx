@@ -15,6 +15,7 @@ import { scheduledSongMedia, type SongNavigationRequest } from '../utils/songMed
 import { supabase } from '../supabase';
 import { saveAppSettings } from '../services/supabaseData';
 import { compareTracksFirst } from '../utils/songTracks';
+import { isMissingLyrics } from '../utils/missingLyrics';
 import { useBackLayer } from '../hooks/useBackLayer';
 import { LyricsScreenAwake } from './LyricsScreenAwake';
 import { useHeaderSearch } from './HeaderSearch';
@@ -38,6 +39,7 @@ import {
   Paperclip,
   Trash2,
   Edit3,
+  FileText,
   X,
   CalendarPlus,
   Type,
@@ -80,6 +82,7 @@ import { KeepReadingPlace } from './KeepReadingPlace';
 export const VALID_SONG_CATEGORIES = ['Hymn', 'Special', 'Contemporary', 'Choir', 'Tagalog'] as const;
 export type SongCategory = string;
 const SONG_PAGE_SIZE = 80;
+const NO_LYRICS_FILTER = 'no-lyrics';
 type SongSortMode = 'tracks-first' | 'alpha-asc' | 'alpha-desc' | 'recently-sung' | 'least-recently-sung' | 'recently-added';
 
 let sessionSongSort: SongSortMode = 'alpha-asc';
@@ -223,7 +226,7 @@ export const SongsTab: React.FC<SongsTabProps> = ({
     if (readOnly) return;
     const name = newCategory?.trim();
     if (!name || categoryLock.current) return;
-    if (['all', 'starred', 'uncategorized', ...allCategories.map(value => value.toLowerCase())].includes(name.toLowerCase()) || name.includes(',')) {
+    if (['all', 'starred', 'uncategorized', 'no lyrics', NO_LYRICS_FILTER, ...allCategories.map(value => value.toLowerCase())].includes(name.toLowerCase()) || name.includes(',')) {
       setCategoryError('Choose a new category name without commas.'); return;
     }
     categoryLock.current = true; setSavingCategory(true); setCategoryError('');
@@ -234,7 +237,7 @@ export const SongsTab: React.FC<SongsTabProps> = ({
     finally { categoryLock.current = false; setSavingCategory(false); }
   };
   const [isEditing, setIsEditing] = useState(false);
-  const [focusAbout, setFocusAbout] = useState(false);
+  const [editFocus, setEditFocus] = useState<'about' | 'lyrics' | null>(null);
   const [editingSong, setEditingSong] = useState<Partial<Song> | null>(null);
   const [isSavingSong, setIsSavingSong] = useState(false);
   const savingSongRef = useRef(false);
@@ -682,6 +685,7 @@ if (isEditing && !savingSongRef.current) {
     let tagalog = 0;
     let uncategorized = 0;
     let starred = 0;
+    let missingLyrics = 0;
     for (const s of songs) {
       const cats = getSongCategories(s);
       if (cats.includes('Hymn')) hymn++;
@@ -691,12 +695,15 @@ if (isEditing && !savingSongRef.current) {
       if (cats.includes('Tagalog')) tagalog++;
       if (cats.length === 0) uncategorized++;
       if (s.isStarred || (s as any).starred) starred++;
+      if (isMissingLyrics(s)) missingLyrics++;
     }
-    return { Hymn: hymn, Special: special, Contemporary: contemporary, Choir: choir, Tagalog: tagalog, uncategorized, starred };
+    return { Hymn: hymn, Special: special, Contemporary: contemporary, Choir: choir, Tagalog: tagalog, uncategorized, starred, missingLyrics };
   }, [songs]);
 
   const categoryBarRef = useRef<HTMLDivElement>(null);
   const hasUncategorized = categoryCounts.uncategorized > 0;
+  // A to-do list for members who can edit songs. Stays while it is open, so saving the last missing song does not hide the way back.
+  const showMissingLyrics = canEdit && categoryCounts.missingLyrics > 0 || categoryFilter === NO_LYRICS_FILTER;
   useLayoutEffect(() => {
     const bar = categoryBarRef.current;
     if (!bar) return;
@@ -738,6 +745,7 @@ if (isEditing && !savingSongRef.current) {
     if (categoryFilter === 'Starred') {
       return sortedSongs.filter((s) => Boolean(s.isStarred || (s as any).starred));
     }
+    if (categoryFilter === NO_LYRICS_FILTER) return sortedSongs.filter(isMissingLyrics);
     if (categoryFilter === 'uncategorized') {
       return sortedSongs.filter((s) => getSongCategories(s).length === 0);
     }
@@ -807,7 +815,7 @@ if (isEditing && !savingSongRef.current) {
   const newestUpcomingSetlist = upcomingSetlists.length > 0 ? upcomingSetlists[0] : null;
 
   const handleStartCreateSong = () => {
-    setFocusAbout(false);
+    setEditFocus(null);
     setEditingSong({
       id: generateUUID(),
       title: '',
@@ -819,9 +827,9 @@ if (isEditing && !savingSongRef.current) {
     setIsEditing(true);
   };
 
-  const handleStartEditSong = (song: Song, e?: React.MouseEvent, focusAbout = false) => {
+  const handleStartEditSong = (song: Song, e?: React.MouseEvent, focus: 'about' | 'lyrics' | null = null) => {
     if (e) e.stopPropagation();
-    setFocusAbout(focusAbout);
+    setEditFocus(focus);
     setOpenMenuSongId(null);
     setEditingSong(JSON.parse(JSON.stringify(song)));
     setIsEditing(true);
@@ -897,7 +905,9 @@ if (isEditing && !savingSongRef.current) {
       setActiveMedia(null);
       revealSong(savedSong.id);
     } else {
-      setSelectedSongId(wasAlreadySelected ? savedSong.id : null);
+      // A song leaves the No lyrics list once it has lyrics, so it cannot stay open there.
+      const leftList = categoryFilter === NO_LYRICS_FILTER && !isMissingLyrics(savedSong);
+      setSelectedSongId(wasAlreadySelected && !leftList ? savedSong.id : null);
     }
   };
 
@@ -1194,6 +1204,19 @@ if (isEditing && !savingSongRef.current) {
       </form>}
       {categoryError && <p role="alert" className="text-red-600">{categoryError}</p>}
 
+      {/* Its own row: one more category pill would squeeze the labels on phones. */}
+      {showMissingLyrics && (
+        <button type="button" aria-pressed={categoryFilter === NO_LYRICS_FILTER}
+          onClick={() => setCategoryFilter(categoryFilter === NO_LYRICS_FILTER ? 'all' : NO_LYRICS_FILTER)}
+          className="ui-category-pill flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold transition-colors cursor-pointer select-none">
+          <FileText aria-hidden="true" className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            {categoryCounts.missingLyrics === 0 ? 'No songs left without lyrics' : categoryCounts.missingLyrics === 1 ? '1 song has no lyrics yet' : `${categoryCounts.missingLyrics} songs have no lyrics yet`}
+          </span>
+          <span className="shrink-0 text-xs">{categoryFilter === NO_LYRICS_FILTER ? 'Show all' : 'Show'}</span>
+        </button>
+      )}
+
       {/* Song list header with one compact sort menu */}
       <div className="flex items-center justify-between gap-2 px-1">
         <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
@@ -1201,6 +1224,8 @@ if (isEditing && !savingSongRef.current) {
             ? 'All Songs'
             : categoryFilter === 'Starred'
             ? 'Starred Songs'
+            : categoryFilter === NO_LYRICS_FILTER
+            ? 'Songs without lyrics'
             : `${categoryFilter} Songs`} ({filteredSongs.length})
         </span>
 
@@ -1256,7 +1281,9 @@ if (isEditing && !savingSongRef.current) {
       {/* Songs List with In-Place Accordion Expansion */}
       {songSearchResults.length === 0 ? (
         <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs text-slate-500">
-          No songs found matching "{searchQuery}".
+          {categoryFilter === NO_LYRICS_FILTER && !searchQuery.trim()
+            ? 'Every song has lyrics now.'
+            : <>No songs found matching "{searchQuery}".</>}
         </div>
       ) : (
         <KeepReadingPlace songId={selectedSongId}><div className="space-y-3" style={{ overflowAnchor: 'none' }}>
@@ -1466,7 +1493,7 @@ if (isEditing && !savingSongRef.current) {
                           )}
                         </button>
 
-                        <AboutSong variant="icon" title={song.title} about={song.about} verseEnglish={song.aboutVerseEnglish} onEdit={canEdit && !readOnly ? () => handleStartEditSong(song, undefined, true) : undefined} />
+                        <AboutSong variant="icon" title={song.title} about={song.about} verseEnglish={song.aboutVerseEnglish} onEdit={canEdit && !readOnly ? () => handleStartEditSong(song, undefined, 'about') : undefined} />
 
                         {/* Stage Prompter / Fullscreen Stage View - One Icon Only */}
                         <button
@@ -1546,7 +1573,14 @@ if (isEditing && !savingSongRef.current) {
                       }`}
                     >
                       {song.lyrics || (
-                        <span className="text-slate-400 italic">No lyrics entered yet for this song.</span>
+                        <span className="flex flex-col items-start gap-3 text-base">
+                          <span className="text-slate-400 italic">No lyrics entered yet for this song.</span>
+                          {canEdit && !readOnly && (
+                            <button type="button" onClick={(e) => handleStartEditSong(song, e, 'lyrics')} className="ui-primary">
+                              Add lyrics
+                            </button>
+                          )}
+                        </span>
                       )}
                     </div>
 
@@ -2130,7 +2164,7 @@ if (isEditing && !savingSongRef.current) {
                 </label>
                 <AutoGrowTextarea
                   id="song-about-input"
-                  autoFocus={focusAbout}
+                  autoFocus={editFocus === 'about'}
                   name="library_song_about"
                   autoComplete="off"
                   autoCapitalize="sentences"
@@ -2153,7 +2187,7 @@ if (isEditing && !savingSongRef.current) {
                 </div>
                 <AutoGrowTextarea
                   id="song-lyrics-input"
-                  autoFocus={songNavigationTrigger?.repair === 'lyrics'}
+                  autoFocus={editFocus === 'lyrics' || songNavigationTrigger?.repair === 'lyrics'}
                   name="library_song_lyrics"
                   autoComplete="off"
                   autoCorrect="off"
